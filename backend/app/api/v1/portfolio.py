@@ -24,11 +24,12 @@ from app.services.fund_returns import (
     MIN_PEERS,
     SUGGEST,
     by_group,
+    live_funds,
     peer_group,
     peer_median,
     plan,
 )
-from app.services.mutual_funds import match_funds
+from app.services.mutual_funds import fund_key, match_funds
 from app.services.portfolio_analytics import PortfolioAnalyticsEngine
 from app.services.portfolio_balance import (
     GLIDE_YEARS,
@@ -719,6 +720,58 @@ async def get_laggards(current_user: CurrentUser, db: DBSession) -> LaggardRevie
         keeping_up=sum(1 for h in rupees if (r := records.get(h.ticker)) and not r.lagging),
         unchecked=sorted(h.name for h in rupees if h.ticker not in records),
     )
+
+
+class DirectSwitch(BaseModel):
+    code: str = Field(..., description="the Regular plan's scheme code")
+    name: str
+    value: float | None
+    gain: float | None = Field(None, description="unrealised gain: switching is a sale, so this is what gets taxed")
+    direct_code: str
+    direct_name: str
+    years: int
+    regular_return: float = Field(..., description="compound a year over `years`")
+    direct_return: float
+    cost_per_year: float | None = Field(None, description="the gap in returns on today's value, in rupees a year")
+    held_in: list[str]
+
+
+class DirectSavings(BaseModel):
+    switches: list[DirectSwitch] = Field(..., description="costliest first")
+    cost_per_year: float
+    unchecked: list[str] = Field(..., description="Regular plans with no Direct twin or no track record to compare")
+
+
+@router.get("/direct-savings", response_model=DirectSavings)
+async def get_direct_savings(current_user: CurrentUser, db: DBSession) -> DirectSavings:
+    """What each Regular-plan fund held costs against its Direct twin: the gap in their returns (the distributor's
+    commission, mostly) over 3 years (else 1), on today's value."""
+    portfolios = (await db.execute(select(Portfolio).where(Portfolio.user_id == int(current_user["id"])))).scalars().all()
+    holdings, held_in = await _merged(db, portfolios)
+    regular = [h for h in holdings if h.kind == "fund" and h.currency == "INR" and h.shares > 0 and plan(h.name) == "regular"]
+    if not regular:
+        return DirectSavings(switches=[], cost_per_year=0, unchecked=[])
+    funds = await live_funds(db)
+    by_code = {str(f.scheme_code): f for f in funds}
+    directs = {k: f for f in funds if (k := fund_key(f.name))[1] == "direct"}  # same scheme words and option
+    switches, unchecked = [], []
+    for h in regular:
+        fund = by_code.get(h.ticker)
+        twin = fund and directs.get((fund_key(fund.name)[0], "direct", fund_key(fund.name)[2]))
+        years = fund and twin and next((y for y in (3, 1) if getattr(fund, f"return_{y}y_pct") is not None
+                                        and getattr(twin, f"return_{y}y_pct") is not None), None)
+        if not (fund and twin and years):
+            unchecked.append(h.name)
+            continue
+        ours, theirs = getattr(fund, f"return_{years}y_pct"), getattr(twin, f"return_{years}y_pct")
+        switches.append(DirectSwitch(
+            code=h.ticker, name=h.name, value=h.market_value, gain=h.unrealized_pnl, direct_code=str(twin.scheme_code),
+            direct_name=twin.name, years=years, regular_return=round(ours, 2), direct_return=round(theirs, 2),
+            cost_per_year=round(h.market_value * (theirs - ours) / 100) if h.market_value is not None else None,
+            held_in=held_in.get(h.ticker, [])))
+    switches.sort(key=lambda s: -(s.cost_per_year or 0))
+    return DirectSavings(switches=switches, cost_per_year=sum(s.cost_per_year or 0 for s in switches),
+                         unchecked=sorted(unchecked))
 
 
 @router.get("/sip-plan", response_model=SipPlan)

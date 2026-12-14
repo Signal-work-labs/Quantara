@@ -150,3 +150,33 @@ async def test_match_and_save_funds_then_value_them(client: AsyncClient, db_sess
 
     deleted = await client.delete(f"/api/v1/portfolio/{pid}", headers=headers)
     assert deleted.status_code == 204
+
+
+@pytest.mark.asyncio
+async def test_direct_savings_prices_each_regular_plan_against_its_direct_twin(client: AsyncClient, db_session):
+    today = date.today()
+
+    def fund(code, name, r3=None, r1=None):
+        return MutualFund(scheme_code=code, name=name, category="Equity Scheme - Mid Cap Fund", nav=100.0,
+                          nav_date=today, return_3y_pct=r3, return_1y_pct=r1)
+    db_session.add_all([
+        fund(300001, "Example Mid Cap Fund - Regular Plan - Growth", r3=18.0),
+        fund(300002, "Example Mid Cap Fund - Direct Plan - Growth", r3=19.2),
+        fund(300003, "Example Mid Cap Fund - Direct Plan - IDCW", r3=30.0),   # other option: not the twin
+        fund(300004, "Example Value Fund - Regular Plan - Growth", r1=10.0),
+        fund(300005, "Example Value Fund - Direct Plan - Growth", r1=11.0),  # no 3y for either: compared on 1y
+        fund(300006, "Example Lonely Fund - Regular Plan - Growth", r3=12.0),
+    ])
+    await db_session.commit()
+    headers = await _headers(client)
+    url = "/api/v1/portfolio/direct-savings"
+    assert (await client.get(url, headers=headers)).json() == {"switches": [], "cost_per_year": 0, "unchecked": []}
+
+    await client.post("/api/v1/portfolio/", headers=headers, json={"name": "Funds", "funds": [
+        {"scheme_code": 300001, "units": 1000, "cost_basis": 80}, {"scheme_code": 300004, "units": 500, "cost_basis": 100},
+        {"scheme_code": 300006, "units": 10}, {"scheme_code": 300002, "units": 10}]})  # a Direct plan isn't listed
+    body = (await client.get(url, headers=headers)).json()
+    got = [(s["code"], s["direct_code"], s["years"], s["cost_per_year"], s["gain"], s["held_in"]) for s in body["switches"]]
+    assert got == [("300001", "300002", 3, 1200, 20000.0, ["Funds"]), ("300004", "300005", 1, 500, 0.0, ["Funds"])]
+    assert body["cost_per_year"] == 1700 and body["unchecked"] == ["Example Lonely Fund - Regular Plan - Growth"]
+    assert (await client.get(url)).status_code in (401, 403)
