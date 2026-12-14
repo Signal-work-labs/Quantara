@@ -302,6 +302,27 @@ export const useLaggards = () => {
     });
 };
 
+export interface DirectSwitch {
+    code: string; // the Regular plan's scheme code
+    name: string;
+    value: number | null;
+    gain: number | null; // switching is a sale: this gain gets taxed
+    direct_code: string;
+    direct_name: string;
+    years: number;
+    regular_return: number;
+    direct_return: number;
+    cost_per_year: number | null;
+    held_in: string[];
+}
+
+export const useDirectSavings = () => {
+    return useQuery({
+        queryKey: ['direct-savings'],
+        queryFn: async () => (await apiClient.get<{ switches: DirectSwitch[]; cost_per_year: number; unchecked: string[] }>('/portfolio/direct-savings')).data,
+    });
+};
+
 export interface RetirementGoal {
     age: number; // a year older for each year since saved_on
     retire_age: number;

@@ -16,6 +16,7 @@ import PortfolioTotals from "@/components/PortfolioTotals"
 import ValueHistoryCard from "@/components/ValueHistoryCard"
 import BalanceCheck from "@/components/BalanceCheck"
 import DividendIncome from "@/components/DividendIncome"
+import DirectPlanSavings from "@/components/DirectPlanSavings"
 import LaggardReview from "@/components/LaggardReview"
 import { sumTotals } from "@/lib/money"
 import {
@@ -428,6 +429,7 @@ export default function Portfolios() {
             {valued.length > 1 && <BalanceCheck id="all" />}
             {valued.length > 0 && <DividendIncome />}
             {valued.length > 0 && <LaggardReview />}
+            {valued.length > 0 && <DirectPlanSavings />}
         </div>
     )
 }

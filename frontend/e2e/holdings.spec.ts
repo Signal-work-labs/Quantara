@@ -403,3 +403,22 @@ test('a portfolio charts its return against the Nifty 50, and its value against 
   await card.getByRole('button', { name: 'Value', exact: true }).click();
   await expect(card).toContainText('What the holdings were worth each day');
 });
+
+test('regular-plan funds show what they cost against their direct twin', async ({ page }) => {
+  await signedIn(page);
+  const now = new Date().toISOString();
+  await page.route('**/api/v1/portfolio/', route => route.fulfill({ json: { portfolios: [
+    { id: 1, name: 'Main', description: null, initial_investment: 0, positions: [], funds: [], created_at: now, updated_at: now }], total_count: 1 } }));
+  await page.route('**/api/v1/portfolio/updates', route => route.fulfill({ json: { portfolios: [{ portfolio_id: 1, name: 'Main', updates: {},
+    performance: { portfolio_id: 1, prices_as_of: now, weight_only_tickers: [], holdings: [], totals: [{ currency: 'INR', market_value: 100000,
+      cost_value: 80000, unrealized_pnl: 20000, unrealized_pnl_pct: 25, day_change: 0, sector_allocation: {} }] } }] } }));
+  await page.route('**/api/v1/portfolio/direct-savings', route => route.fulfill({ json: {
+    switches: [{ code: '1', name: 'Example Mid Cap Fund - Regular Plan - Growth', value: 100000, gain: 20000, direct_code: '2',
+      direct_name: 'Example Mid Cap Fund - Direct Plan - Growth', years: 3, regular_return: 18, direct_return: 19.2, cost_per_year: 1200, held_in: ['Main'] }],
+    cost_per_year: 1200, unchecked: ['Example Lonely Fund - Regular Plan - Growth'] } }));
+  await page.goto('/portfolios');
+  const card = page.getByRole('region', { name: 'Regular plans vs Direct' });
+  await expect(card).toContainText(/costs about ₹1,200(\.00)? a year/);
+  await expect(card.getByRole('row', { name: /Example Mid Cap Fund/ })).toContainText('3 years: 18.0% a year Regular vs 19.2% Direct · in Main');
+  await expect(card).toContainText('No Direct plan to compare yet: Example Lonely Fund');
+});
