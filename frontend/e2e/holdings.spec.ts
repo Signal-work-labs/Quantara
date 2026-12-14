@@ -422,3 +422,28 @@ test('regular-plan funds show what they cost against their direct twin', async (
   await expect(card.getByRole('row', { name: /Example Mid Cap Fund/ })).toContainText('3 years: 18.0% a year Regular vs 19.2% Direct · in Main');
   await expect(card).toContainText('No Direct plan to compare yet: Example Lonely Fund');
 });
+
+test('savings outside the portfolios can be added, and only FDs, PPF and EPF ask for a rate', async ({ page }) => {
+  await signedIn(page);
+  const saved: unknown[] = [];
+  await page.route('**/api/v1/assets/', async route => {
+    if (route.request().method() === 'POST') {
+      saved.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: {} });
+    }
+    return route.fulfill({ json: { total: saved.length ? 107000 : 0, by_class: {}, assets: saved.length ? [
+      { id: 1, kind: 'fd', name: 'Example FD', amount: 100000, as_of: '2025-12-14', rate_pct: 7, asset_class: 'debt', value: 107000 }] : [] } });
+  });
+  await page.goto('/portfolios');
+  const card = page.getByRole('region', { name: 'Other savings' });
+  const form = card.getByRole('form', { name: 'Add a saving' });
+  await form.getByLabel('Name').fill('Example FD');
+  await form.getByLabel('Amount').fill('100000');
+  await form.getByLabel('Interest a year').fill('7');
+  await form.getByRole('button', { name: 'Add' }).click();
+  await expect(card.getByRole('row', { name: /Example FD/ })).toContainText('₹1,07,000');
+  expect(saved[0]).toMatchObject({ kind: 'fd', name: 'Example FD', amount: 100000, rate_pct: 7 });
+  await card.getByLabel('Kind').click();
+  await page.getByRole('option', { name: 'Cash' }).click();
+  await expect(form.getByLabel('Interest a year')).toHaveCount(0);
+});

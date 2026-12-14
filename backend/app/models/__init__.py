@@ -6,6 +6,7 @@ from app.models.exchange_filing import ExchangeFiling
 from app.models.large_deal import LargeDeal
 from app.models.listed_security import ListedSecurity
 from app.models.mutual_fund import FundHolding, MutualFund
+from app.models.other_asset import OtherAsset
 from app.models.portfolio import (
     Portfolio,
     PortfolioFund,
@@ -45,6 +46,7 @@ __all__ = [
     "FundHolding",
     "DocumentChunk",
     "WatchlistItem",
+    "OtherAsset",
     "PriceAlert",
     "ListedSecurity",
     "VerdictSnapshot",

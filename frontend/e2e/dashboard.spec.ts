@@ -140,8 +140,10 @@ test('dashboard shows each portfolio with its holdings and their news', async ({
     ] },
   }] } }));
 
+  await page.route('**/api/v1/assets/', route => route.fulfill({ json: { assets: [], total: 900, by_class: { debt: 900 } } }));
   await page.goto('/');
   const money = page.getByRole('region', { name: 'Your money' });  // the headline: every portfolio together
+  await expect(money).toContainText('Net worth₹10,000');  // plus savings entered by hand
   await expect(money).toContainText('Value now₹9,100');
   await expect(money).toContainText('+₹90.00+1.00%today');
   await expect(money).toContainText('Gain or loss so far+₹1,100+13.75%');
