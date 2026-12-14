@@ -440,3 +440,30 @@ export const useStockExposure = (ticker: string) => {
         queryFn: async () => (await apiClient.get<StockExposure>(`/portfolio/exposure/${encodeURIComponent(ticker)}`)).data,
     });
 };
+
+export type AssetKind = 'fd' | 'ppf' | 'epf' | 'gold' | 'cash';
+export interface AssetInput { kind: AssetKind; name: string; amount: number; as_of: string; rate_pct: number | null }
+export interface OtherAsset extends AssetInput { id: number; asset_class: 'debt' | 'gold' | 'cash'; value: number }
+
+/** Savings outside the portfolios, entered by hand: FDs, PPF and EPF grow at their rate. */
+export const useOtherAssets = () => useQuery({
+    queryKey: ['other-assets'],
+    queryFn: async () => (await apiClient.get<{ assets: OtherAsset[]; total: number; by_class: Record<string, number> }>('/assets/')).data,
+});
+
+export const useSaveAsset = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ id, ...body }: AssetInput & { id?: number }) =>
+            (id ? await apiClient.put<OtherAsset>(`/assets/${id}`, body) : await apiClient.post<OtherAsset>('/assets/', body)).data,
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['other-assets'] }),
+    });
+};
+
+export const useDeleteAsset = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (id: number) => apiClient.delete(`/assets/${id}`),
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['other-assets'] }),
+    });
+};
