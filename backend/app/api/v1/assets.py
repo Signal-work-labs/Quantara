@@ -50,7 +50,7 @@ def _out(a: OtherAsset, today: date) -> AssetOut:
 
 def _check(body: AssetIn) -> None:
     if body.as_of > date.today():
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The balance date can't be in the future")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="The balance date can't be in the future")
 
 
 @router.get("/", response_model=AssetsOut)
