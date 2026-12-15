@@ -1,4 +1,5 @@
 import { useState } from "react"
+import FundGains from "@/components/FundGains"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import { Badge } from "@/components/ui/badge"
@@ -153,6 +154,7 @@ export default function TaxHarvest() {
                     <ul className="mt-1 list-disc pl-5">{skipped.slice(0, 50).map(s => <li key={s}>{s}</li>)}</ul>
                 </details>
             )}
+            <div className="max-w-6xl"><FundGains shares={plan} /></div>
             <p className="max-w-3xl text-xs text-muted-foreground">
                 Estimates under the rules for listed shares since 23 July 2024: 20% short-term, 12.5% long-term above ₹1.25 lakh a year,
                 plus 4% cess. They ignore surcharge, shares bought before February 2018 and demergers; a stock with a bonus or split since your first trade is left out.

@@ -103,3 +103,36 @@ test('a Groww P&L report becomes buys and sells, one lot per row', async ({ page
     { symbol: 'INE002A01018', date: '2023-05-05', side: 'buy', quantity: 8, price: 1200 },
   ] });
 });
+
+test('a detailed CAS gives mutual fund gains and their tax, per financial year', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('quantara_user', JSON.stringify({ id: '1', email: 'analyst@quantara.com' }));
+  });
+  await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/tax/fund-gains', route => {
+    return route.fulfill({ json: { errors: ['Example Gift Fund: gifted-in units'], rows: [
+      { fy: '2025-26', fund: 'Example Flexi Cap Fund [1/1]', isin: 'INF000A01AA1', equity: true, short_term: 0, long_term: 50000 },
+      { fy: '2026-27', fund: 'Example Flexi Cap Fund [1/1]', isin: 'INF000A01AA1', equity: true, short_term: 10000, long_term: 150000 },
+      { fy: '2026-27', fund: 'Example Bond Fund [1/1]', isin: 'INF000A01BB2', equity: false, short_term: 1000, long_term: 0 },
+    ] } });
+  });
+  await page.goto('/tax');
+  const panel = page.getByRole('region', { name: 'Mutual fund gains' });
+  await expect(panel.getByLabel('CAS statement PDF')).toBeDisabled();  // needs the password first
+  await panel.getByLabel('CAS password').fill('ABCDE1234F');
+  await panel.getByLabel('CAS statement PDF').setInputFiles({ name: 'cas.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7 example') });
+
+  // latest year first: (10,000 x 20% + (1,50,000 - 1,25,000) x 12.5%) x 1.04 = 5,330; the bond fund's gain is at the slab rate
+  await expect(panel).toContainText('Estimated tax (besides slab-rate gains)₹5,330');
+  await expect(panel).toContainText('Tax-free long-term allowance left₹0');
+  await expect(panel).toContainText('Other funds, short-term₹1,000');
+  await expect(panel.getByRole('row', { name: /Example Bond Fund/ })).toContainText('Debt or other fund');
+  await expect(panel).toContainText('Left out: Example Gift Fund: gifted-in units');
+  await expect(panel.getByLabel('CAS password')).toHaveValue('');  // not kept once used
+
+  await panel.getByRole('combobox', { name: 'Financial year' }).click();
+  await page.getByRole('option', { name: 'FY 2025-26' }).click();
+  await expect(panel).toContainText('Estimated tax₹0');
+  await expect(panel).toContainText('Tax-free long-term allowance left₹75,000');
+});
