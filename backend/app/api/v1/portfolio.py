@@ -24,6 +24,7 @@ from app.services.fund_returns import (
     MIN_PEERS,
     SUGGEST,
     by_group,
+    current_return_history,
     live_funds,
     peer_group,
     peer_median,
@@ -659,6 +660,7 @@ async def _track_records(
     known = (await db.execute(select(MutualFund).where(
         MutualFund.returns_checked_at.is_not(None),
         MutualFund.nav_date >= date.today() - timedelta(days=LIVE_NAV_DAYS)))).scalars().all()
+    known = [f for f in known if current_return_history(f)]
     groups = by_group(known)
     records: dict[str, TrackRecord] = {}
     for fund in known:
@@ -758,7 +760,11 @@ async def get_direct_savings(current_user: CurrentUser, db: DBSession) -> Direct
     for h in regular:
         fund = by_code.get(h.ticker)
         twin = fund and directs.get((fund_key(fund.name)[0], "direct", fund_key(fund.name)[2]))
-        years = fund and twin and next((y for y in (3, 1) if getattr(fund, f"return_{y}y_pct") is not None
+        if not (fund and twin and current_return_history(fund) and current_return_history(twin)
+                and fund.returns_as_of == twin.returns_as_of):
+            unchecked.append(h.name)
+            continue
+        years = next((y for y in (3, 1) if getattr(fund, f"return_{y}y_pct") is not None
                                         and getattr(twin, f"return_{y}y_pct") is not None), None)
         if not (fund and twin and years):
             unchecked.append(h.name)

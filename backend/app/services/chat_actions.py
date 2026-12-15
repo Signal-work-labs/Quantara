@@ -124,7 +124,13 @@ FUND_OPTIONS = 5
 
 
 async def fund_options(user: dict, db: Any, asset_class: str) -> dict:
-    from app.services.fund_returns import LIVE_NAV_DAYS, SUGGEST, by_group, peer_median
+    from app.services.fund_returns import (
+        LIVE_NAV_DAYS,
+        SUGGEST,
+        by_group,
+        current_return_history,
+        peer_median,
+    )
 
     group = SUGGEST.get(asset_class)
     if not group:
@@ -132,7 +138,7 @@ async def fund_options(user: dict, db: Any, asset_class: str) -> dict:
     known = (await db.execute(select(MutualFund).where(
         MutualFund.returns_checked_at.is_not(None),
         MutualFund.nav_date >= date.today() - timedelta(days=LIVE_NAV_DAYS)))).scalars().all()
-    peers = by_group(known).get((group, "direct"), [])
+    peers = by_group(f for f in known if current_return_history(f)).get((group, "direct"), [])
     held = {f.scheme_code for p in (await db.execute(select(Portfolio).where(Portfolio.user_id == int(user["id"])))).scalars()
             for f in p.funds}
     in_plan = {s["code"] for s in (await my_plan(user, db))["steps"] if s["action"] == "buy"}

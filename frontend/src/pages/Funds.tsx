@@ -13,6 +13,7 @@ import { Chips, Segmented } from "@/components/ui/tabs"
 
 interface FundRow {
     scheme_code: number; name: string; category: string | null; group: string; plan: string; nav: number; nav_date: string
+    returns_as_of?: string | null
     day_change_pct: number | null; return_1y_pct: number | null; return_3y_pct: number | null; return_5y_pct: number | null
     vs_peers_3y: number | null
 }
@@ -43,7 +44,7 @@ export default function Funds() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Mutual funds" description="Every live fund's growth option, by peer group and track record. NAVs from AMFI, returns from each fund's NAV history." />
+            <PageHeader title="Mutual funds" description="Compare growth plans by peer group. Returns are shown only when the history matches the latest verified NAV." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <SearchInput aria-label="Search funds" value={query} onValueChange={reset(setQuery)} placeholder="Fund or AMC name…" className="w-full sm:w-72" />
                 <Segmented label="Plan" value={plan} onValueChange={reset(setPlan)}
@@ -58,7 +59,7 @@ export default function Funds() {
             )}
             <Panel id="fund-list" title={data ? `${data.total.toLocaleString()} fund${data.total === 1 ? "" : "s"}` : "Funds"}
                 description={data && data.with_returns < data.total
-                    ? `${data.with_returns.toLocaleString()} have a track record so far; the rest are new or still being fetched (about 100 an hour).`
+                    ? `${data.with_returns.toLocaleString()} have current return data. Older or unverified returns are left out.`
                     : "Yearly returns (compounded over 3 and 5 years). \"vs peers\" is the 3-year return against the group's median."}>
                 {isLoading && <PanelSkeleton rows={8} />}
                 {isError && <div className="p-4"><Notice tone="error" title="Funds are unavailable right now" action={<Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button>} /></div>}
@@ -67,7 +68,7 @@ export default function Funds() {
                     <>
                         <Table>
                             <THead><tr>
-                                <Th>Fund</Th><Th>Group</Th><Th numeric>NAV</Th><Th numeric>Today</Th>
+                                <Th>Fund</Th><Th>Group</Th><Th numeric>NAV</Th><Th numeric>Last NAV change</Th>
                                 <Th numeric>1 year</Th><Th numeric>3 years</Th><Th numeric>5 years</Th><Th numeric>vs peers</Th>
                             </tr></THead>
                             <TBody>
@@ -78,7 +79,10 @@ export default function Funds() {
                                             <span className="text-xs text-muted-foreground">{f.plan === "direct" ? "Direct" : "Regular"} · Growth</span>
                                         </Td>
                                         <Td className="text-muted-foreground whitespace-nowrap">{title(f.group)}</Td>
-                                        <Td numeric title={`NAV of ${f.nav_date}`}>₹{f.nav.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</Td>
+                                        <Td numeric>
+                                            ₹{f.nav.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                                            <time dateTime={f.nav_date} className="block whitespace-nowrap text-xs text-muted-foreground">{f.nav_date}</time>
+                                        </Td>
                                         <Td numeric><Change value={f.day_change_pct} /></Td>
                                         <Td numeric><Change value={f.return_1y_pct} /></Td>
                                         <Td numeric><Change value={f.return_3y_pct} /></Td>

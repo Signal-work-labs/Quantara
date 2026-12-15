@@ -1,5 +1,7 @@
 """Tests for the scheduled price refresh."""
 
+from datetime import datetime
+
 import pandas as pd
 import pytest
 from sqlalchemy import select
@@ -27,7 +29,7 @@ async def test_refresh_updates_quotes_and_keeps_missing(db_session, monkeypatch)
     ])
     await db_session.commit()
 
-    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"AAPL": (110.0, 100.0)})
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"AAPL": (110.0, 100.0, utcnow())})
     assert await price_service.refresh_prices(db_session) == 1
 
     aapl = (await db_session.execute(select(Stock).where(Stock.ticker == "AAPL"))).scalar_one()
@@ -60,7 +62,7 @@ def test_fetch_quotes_parses_batched_download(monkeypatch):
     frame = pd.DataFrame({"AAPL": [1.0, 2.0, 3.0], "NODATA": [None, None, None]}, index=idx)
     monkeypatch.setattr(price_service.yf, "download", lambda *a, **k: {"Close": frame})
 
-    assert price_service.fetch_quotes(["AAPL", "NODATA", "MISSING"]) == {"AAPL": (3.0, 2.0)}
+    assert price_service.fetch_quotes(["AAPL", "NODATA", "MISSING"]) == {"AAPL": (3.0, 2.0, datetime(2026, 10, 21, 20))}
 
 
 @pytest.mark.asyncio
@@ -142,7 +144,7 @@ async def test_prices_download_in_batches_and_one_failed_batch_keeps_the_rest(db
         batches.append(tickers)
         if len(batches) == 2:
             raise ConnectionError("throttled")
-        return dict.fromkeys(tickers, (10.0, 9.0))
+        return dict.fromkeys(tickers, (10.0, 9.0, utcnow()))
 
     monkeypatch.setattr(price_service, "fetch_quotes", fetch)
     monkeypatch.setattr(price_service, "PRICE_BATCH", 2)
@@ -190,7 +192,7 @@ async def test_a_hung_yahoo_call_is_abandoned_and_the_pass_carries_on(db_session
     def fetch(tickers):
         if tickers[0] == "S0.NS":
             release.wait(5)  # the first batch never answers in time
-        return dict.fromkeys(tickers, (10.0, 9.0))
+        return dict.fromkeys(tickers, (10.0, 9.0, utcnow()))
 
     monkeypatch.setattr(price_service, "fetch_quotes", fetch)
     monkeypatch.setattr(price_service, "PRICE_BATCH", 2)
@@ -314,7 +316,7 @@ async def test_sme_stocks_yahoo_lacks_are_priced_from_nse_without_overwriting_fr
         return session_end.date(), {"EXSME.NS": (50.5, 50.0), "LIVE.NS": (99.0, 98.0), "BIG.NS": (1.0, 1.0)}
 
     monkeypatch.setattr(nse_closes, "session_before", bhav)
-    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"BIG.NS": (200.0, 190.0)})
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"BIG.NS": (200.0, 190.0, utcnow())})
     assert await price_service.refresh_prices(db_session) == 2
     db_session.expire_all()
     got = {s.ticker: s for s in (await db_session.execute(select(Stock))).scalars()}
@@ -322,3 +324,32 @@ async def test_sme_stocks_yahoo_lacks_are_priced_from_nse_without_overwriting_fr
     assert got["EXSME.NS"].price_updated_at.date() == session_end.date()  # dated to NSE's session, not now
     assert got["LIVE.NS"].price == 101.0  # fresher than NSE's file: kept
     assert got["BIG.NS"].price == 200.0  # Yahoo's live price wins
+
+
+def test_daily_quotes_ignore_open_sessions_and_nonfinite_prices(monkeypatch):
+    frame = pd.DataFrame({"DEMO.NS": [99.0, 100.0, float("inf"), 110.0]},
+                         index=pd.to_datetime(["2026-12-10", "2026-12-11", "2026-12-14", "2026-12-15"]))
+    monkeypatch.setattr(price_service.yf, "download", lambda *a, **k: {"Close": frame})
+    monkeypatch.setattr(price_service, "utcnow", lambda: datetime(2026, 12, 15, 8))
+    assert price_service.fetch_quotes(["DEMO.NS"]) == {"DEMO.NS": (100.0, 99.0, datetime(2026, 12, 11, 10))}
+
+
+async def test_old_batch_does_not_look_new_or_fire_an_alert(monkeypatch):
+    from datetime import timedelta
+    from unittest.mock import AsyncMock, Mock
+
+    now = utcnow()
+    old = now - timedelta(days=2)
+    stock = Stock(ticker="EXAMPLE", price=50)
+    db_session = AsyncMock()
+    db_session.execute.return_value = Mock(**{"scalars.return_value.all.return_value": [stock]})
+    fire = AsyncMock(return_value=[])
+    monkeypatch.setattr(price_service, "_trigger_price_alerts", fire)
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"EXAMPLE": (150.0, 100.0, old)})
+    assert await price_service.refresh_prices(db_session) == 1
+    assert stock.price_updated_at == old
+    assert fire.await_args.args[1] == {}
+    stock.price, stock.price_updated_at = 151, now
+    await db_session.commit()
+    assert await price_service.refresh_prices(db_session) == 0
+    assert (stock.price, stock.price_updated_at) == (151, now)

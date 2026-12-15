@@ -14,7 +14,7 @@ async def test_explorer_filters_sorts_and_compares_with_peers(client, db_session
 
     def fund(code, name, category="Equity Scheme - Mid Cap Fund", r3=None, r1=None, **kw):
         return MutualFund(scheme_code=code, name=name, category=category, nav=kw.get("nav", 10.0), prev_nav=kw.get("prev"),
-                          nav_date=kw.get("nav_date", today), return_1y_pct=r1, return_3y_pct=r3)
+                          nav_date=kw.get("nav_date", today), return_1y_pct=r1, return_3y_pct=r3, returns_as_of=today if r1 is not None or r3 is not None else None)
 
     mids = [fund(700000 + i, f"Example Mid {i} Fund - Direct Plan - Growth", r3=10.0 + i, r1=5.0) for i in range(5)]  # median 3y 12
     db_session.add_all([
@@ -48,3 +48,22 @@ async def test_explorer_filters_sorts_and_compares_with_peers(client, db_session
     assert len(page["funds"]) == 2 and page["total"] == 7
     assert (await client.get("/api/v1/funds?sort=bogus", headers=headers)).status_code == 422
     assert (await client.get("/api/v1/funds")).status_code == 401
+
+
+async def test_outdated_fund_returns_are_not_ranked(client, db_session):
+    today = date.today()
+    common = {"category": "Equity Scheme - Mid Cap Fund", "nav": 10, "nav_date": today}
+    db_session.add_all([
+        MutualFund(scheme_code=701001, name="Unverified Fund Direct Growth", return_3y_pct=99, **common),
+        MutualFund(scheme_code=701002, name="Behind Fund Direct Growth", return_3y_pct=90,
+                   returns_as_of=today - timedelta(days=1), **common),
+        MutualFund(scheme_code=701003, name="Current Fund Direct Growth", return_3y_pct=12,
+                   returns_as_of=today, **common),
+        MutualFund(scheme_code=701004, name="Future Fund Direct Growth", nav=10, return_3y_pct=90,
+                   nav_date=today + timedelta(days=1), returns_as_of=today + timedelta(days=1), category=common["category"]),
+    ])
+    await db_session.commit()
+    body = (await client.get("/api/v1/funds", headers=await _auth_headers(client))).json()
+    assert [f["scheme_code"] for f in body["funds"]] == [701003, 701002, 701001]
+    assert [f["return_3y_pct"] for f in body["funds"]] == [12, None, None]
+    assert body["funds"][0]["returns_as_of"] == today.isoformat()

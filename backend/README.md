@@ -330,3 +330,17 @@ Mount the directory read-only into the backend when running in Docker.
 These adapters do not sign up for paid data or download vendor data. Quotes,
 historical prices, research reports, and the separate personalized AI
 recommendation ranking still use the existing pipeline.
+
+#### Freshness policy
+
+Batch stock prices carry the date and time of the completed market session.
+The quote endpoint never replaces a newer price with an older observation or
+labels a delayed trade as live. Future/non-finite quotes are refused, and
+old observations cannot trigger price alerts. Last-known values can still be
+shown with their date rather than substituted for a current observation.
+
+Fund comparisons require NAV history to end on the latest stored NAV date
+and agree on the value for that same scheme. Results without that evidence,
+or with a NAV more than four days old, are left out of return sorting and
+comparisons. Existing return rows without an as-of date are not backfilled
+with guessed dates. The worker rechecks them from the underlying history.

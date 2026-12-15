@@ -40,7 +40,7 @@ async def test_refresh_fetches_held_funds_and_peers_first_then_every_live_fund_w
     today = date.today()
 
     def fund(code, name, category):
-        return MutualFund(scheme_code=code, name=f"{name} - Direct Plan - Growth", category=category, nav=10, nav_date=today)
+        return MutualFund(scheme_code=code, name=f"{name} - Direct Plan - Growth", category=category, nav=132, nav_date=today)
 
     db_session.add_all([
         fund(600001, "Example Mid Cap Fund", "Equity Scheme - Mid Cap Fund"),
@@ -74,3 +74,24 @@ async def test_refresh_fetches_held_funds_and_peers_first_then_every_live_fund_w
     assert (held.return_1y_pct, held.return_3y_pct, held.return_5y_pct) == (10.0, 9.7, None)
     assert await refresh_fund_returns(db_session, now + timedelta(days=3)) == 0
     assert await refresh_fund_returns(db_session, now + timedelta(days=8)) == 4
+
+
+async def test_history_cannot_replace_returns_when_sources_disagree(monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    today = date.today()
+    fund = MutualFund(scheme_code=711001, name="Example Fund Direct Growth", nav=105, nav_date=today,
+                      category="Equity Scheme - Flexi Cap Fund", returns_as_of=today - timedelta(days=1), return_3y_pct=10)
+    db_session = AsyncMock()
+    db_session.execute.return_value = Mock(**{"scalars.return_value.all.return_value": []})
+    monkeypatch.setattr(fund_returns, "live_funds", AsyncMock(return_value=[fund]))
+    monkeypatch.setattr(fund_returns, "PAUSE_SECONDS", 0)
+    now = utcnow()
+    for stamp, nav in ((today - timedelta(days=1), 105), (today + timedelta(days=1), 105), (today, 205)):
+        async def history(client, code, stamp=stamp, nav=nav):
+            return [(stamp, nav)]
+        monkeypatch.setattr(fund_returns, "fetch_history", history)
+        assert await refresh_fund_returns(db_session, now) == 0
+        assert fund.returns_as_of == today - timedelta(days=1)
+        assert not fund_returns.current_return_history(fund)
+        now += timedelta(hours=7)

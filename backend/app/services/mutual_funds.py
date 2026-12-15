@@ -149,6 +149,8 @@ async def refresh_funds(
             db.add(fund)
         elif fund.nav_date != row.nav_date:
             fund.prev_nav = fund.nav
+        if fund.nav != row.nav or fund.nav_date != row.nav_date:
+            fund.returns_as_of = None  # the verified return used a different NAV
         fund.name = names.get(code, row.name)[:255]
         fund.category = row.category[:150] if row.category else None
         fund.isin, fund.isin_reinvest = row.isin, row.isin_reinvest

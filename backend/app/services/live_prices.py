@@ -7,7 +7,8 @@ not the time we asked: if Yahoo's data runs late, "as of" shows it, and the lag 
 
 import asyncio
 import statistics
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from math import isfinite
 
 import sentry_sdk
 from sqlalchemy import select, union
@@ -44,9 +45,17 @@ def latest_minute(entry: dict) -> tuple[float, float | None, datetime] | None:
     points = [(t, c) for t, c in zip(entry.get("timestamp") or [], entry.get("close") or [], strict=False) if c is not None]
     if not points:
         return None
-    ts, price = points[-1]
-    prev = entry.get("chartPreviousClose") or entry.get("previousClose")
-    return float(price), float(prev) if prev else None, datetime.fromtimestamp(ts, UTC).replace(tzinfo=None)
+    ts, raw = points[-1]
+    try:
+        price = float(raw)
+        raw_prev = entry.get("chartPreviousClose") or entry.get("previousClose")
+        prev = float(raw_prev) if raw_prev else None
+        at = datetime.fromtimestamp(ts, UTC).replace(tzinfo=None)
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+    if not isfinite(price) or price <= 0:
+        return None
+    return price, prev if prev and isfinite(prev) and prev > 0 else None, at
 
 
 async def refresh_live(db: AsyncSession) -> int:
@@ -59,7 +68,8 @@ async def refresh_live(db: AsyncSession) -> int:
     if not tickers:
         return 0
     raw = await _spark(tickers, range_="1d", interval="1m")
-    quotes = {t: q for t in tickers if t in raw and (q := latest_minute(raw[t]))}
+    now = utcnow()
+    quotes = {t: q for t in tickers if t in raw and (q := latest_minute(raw[t])) and q[2] <= now}
     if not quotes:
         return 0
     from app.services.nse_closes import fix_previous_closes
@@ -67,6 +77,8 @@ async def refresh_live(db: AsyncSession) -> int:
     prevs = await fix_previous_closes({t: q[1] for t, q in quotes.items()})
     quotes = {t: (q[0], prevs[t], q[2]) for t, q in quotes.items()}
     stocks = (await db.execute(select(Stock).where(Stock.ticker.in_(list(quotes))))).scalars().all()
+    alert_prices = {}
+    applied = 0
     for stock in stocks:
         price, prev, at = quotes[stock.ticker]
         if stock.price_updated_at and at < stock.price_updated_at:
@@ -74,14 +86,16 @@ async def refresh_live(db: AsyncSession) -> int:
         stock.price, stock.price_updated_at = price, at
         if prev:
             stock.previous_close = prev
-    now = utcnow()
-    fired = await _trigger_price_alerts(db, {t: q[0] for t, q in quotes.items()}, now)
+        applied += 1
+        if now - at <= timedelta(minutes=5):
+            alert_prices[stock.ticker] = price
+    fired = await _trigger_price_alerts(db, alert_prices, now)
     await db.commit()
     for user_id, text in fired:
         await notify_slack(text, user_id)
     lags = [(now - at).total_seconds() for _, _, at in quotes.values()]
     last_lag.update(median_seconds=round(statistics.median(lags)), stocks=len(lags), measured_at=now.isoformat())
-    return len(quotes)
+    return applied
 
 
 async def run_periodic_live_prices() -> None:

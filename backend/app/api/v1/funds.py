@@ -1,13 +1,15 @@
 """Every live mutual fund: search, filter by peer group and plan, sort by track record."""
 
-import statistics
+from collections import defaultdict
+from datetime import date
+from statistics import median
 from typing import Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from app.core.dependencies import CurrentUser, DBSession
-from app.services.fund_returns import by_group, live_funds, plan
+from app.services.fund_returns import MIN_PEERS, by_group, current_return_history, live_funds, plan
 
 router = APIRouter()
 
@@ -23,6 +25,7 @@ class FundRow(BaseModel):
     nav: float
     nav_date: str
     day_change_pct: float | None
+    returns_as_of: str | None = None
     return_1y_pct: float | None
     return_3y_pct: float | None
     return_5y_pct: float | None
@@ -55,11 +58,12 @@ async def explore_funds(
     """Live growth funds (IDCW options left out: same portfolio, different payout), best track record first."""
     # shortcut: groups every live fund (~14,500 rows) per request; cache it if the page gets slow
     groups = by_group(await live_funds(db))
-    medians = {
-        key: statistics.median(vals)
-        for key, funds in groups.items()
-        if len(vals := [f.return_3y_pct for f in funds if f.return_3y_pct is not None]) >= 5
-    }
+    samples: dict[tuple[str, str, date], list[float]] = defaultdict(list)
+    for (g, p), funds in groups.items():
+        for fund in funds:
+            if current_return_history(fund) and fund.returns_as_of and fund.return_3y_pct is not None:
+                samples[g, p, fund.returns_as_of].append(fund.return_3y_pct)
+    medians = {key: median(values) for key, values in samples.items() if len(values) >= MIN_PEERS}
     words = q.lower().split()
     rows: list[FundRow] = []
     counts: dict[str, int] = {}
@@ -72,13 +76,17 @@ async def explore_funds(
             counts[g] = counts.get(g, 0) + 1
             if group and g != group:
                 continue
-            median = medians.get((g, p))
+            current = current_return_history(f)
+            peer = medians.get((g, p, f.returns_as_of)) if current and f.returns_as_of else None
             rows.append(FundRow(
                 scheme_code=f.scheme_code, name=f.name, category=f.category, group=g, plan=plan(f.name),
                 nav=f.nav, nav_date=f.nav_date.isoformat(),
                 day_change_pct=round((f.nav / f.prev_nav - 1) * 100, 2) if f.prev_nav else None,
-                return_1y_pct=f.return_1y_pct, return_3y_pct=f.return_3y_pct, return_5y_pct=f.return_5y_pct,
-                vs_peers_3y=round(f.return_3y_pct - median, 2) if f.return_3y_pct is not None and median is not None else None,
+                returns_as_of=f.returns_as_of.isoformat() if current and f.returns_as_of else None,
+                return_1y_pct=f.return_1y_pct if current else None,
+                return_3y_pct=f.return_3y_pct if current else None,
+                return_5y_pct=f.return_5y_pct if current else None,
+                vs_peers_3y=round(f.return_3y_pct - peer, 2) if f.return_3y_pct is not None and peer is not None else None,
             ))
     if sort == "name":
         rows.sort(key=lambda r: r.name.lower())

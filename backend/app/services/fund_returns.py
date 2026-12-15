@@ -9,6 +9,7 @@ import re
 import statistics
 from collections.abc import Iterable, Sequence
 from datetime import date, datetime, timedelta
+from math import isclose, isfinite
 
 import httpx
 from sqlalchemy import select
@@ -23,6 +24,8 @@ logger = get_logger(__name__)
 
 MFAPI = "https://api.mfapi.in/mf/{}"
 CHECK_EVERY = timedelta(days=7)
+STALE_RETRY = timedelta(hours=6)
+CURRENT_NAV_DAYS = 4  # accommodates weekends and ordinary publication gaps
 PER_PASS = 100  # funds fetched per background pass, so the price loop isn't held up
 PAUSE_SECONDS = 0.3
 MIN_PEERS = 5  # fewer funds than this with a track record: no verdict
@@ -74,18 +77,28 @@ def parse_history(data: dict) -> list[tuple[date, float]]:
     out = []
     for row in data.get("data") or []:
         try:
-            out.append((datetime.strptime(row["date"], "%d-%m-%Y").date(), float(row["nav"])))
+            day, nav = datetime.strptime(row["date"], "%d-%m-%Y").date(), float(row["nav"])
+            if isfinite(nav) and nav > 0:
+                out.append((day, nav))
         except (KeyError, TypeError, ValueError):
             continue
     return sorted(out)
 
 
+def current_return_history(fund: MutualFund, today: date | None = None) -> bool:
+    today = today or date.today()
+    as_of = fund.returns_as_of
+    return bool(as_of and today - timedelta(days=CURRENT_NAV_DAYS) <= as_of <= fund.nav_date <= today
+                and as_of == fund.nav_date)
+
+
 def peer_median(fund: MutualFund, peers: Iterable[MutualFund]) -> tuple[int, float, int] | None:
     """(years, median return, peer count) for `fund`'s horizon (3 years, else 1) among its peers, or None."""
     years = 3 if fund.return_3y_pct is not None else 1 if fund.return_1y_pct is not None else None
-    if years is None:
+    if years is None or not current_return_history(fund):
         return None
-    values = [v for p in peers if (v := getattr(p, f"return_{years}y_pct")) is not None]
+    values = [v for p in peers if current_return_history(p) and p.returns_as_of == fund.returns_as_of
+              and (v := getattr(p, f"return_{years}y_pct")) is not None]
     return (years, statistics.median(values), len(values)) if len(values) >= MIN_PEERS else None
 
 
@@ -105,8 +118,9 @@ async def fetch_history(client: httpx.AsyncClient, scheme_code: int) -> list[tup
 
 
 async def live_funds(db: AsyncSession, today: date | None = None) -> list[MutualFund]:
-    cutoff = (today or date.today()) - timedelta(days=LIVE_NAV_DAYS)
-    return list((await db.execute(select(MutualFund).where(MutualFund.nav_date >= cutoff))).scalars().all())
+    today = today or date.today()
+    cutoff = today - timedelta(days=LIVE_NAV_DAYS)
+    return list((await db.scalars(select(MutualFund).where(MutualFund.nav_date.between(cutoff, today)))).all())
 
 
 async def refresh_fund_returns(db: AsyncSession, now: datetime | None = None, limit: int = PER_PASS) -> int:
@@ -118,20 +132,27 @@ async def refresh_fund_returns(db: AsyncSession, now: datetime | None = None, li
     wanted = {key for key, funds in groups.items() if any(f.scheme_code in held_codes for f in funds)}
     wanted |= {(g, "direct") for g in SUGGEST.values()}
     due = [(key in wanted, f) for key, funds in groups.items() for f in funds
-           if f.returns_checked_at is None or f.returns_checked_at < now - CHECK_EVERY]
+           if f.returns_checked_at is None or f.returns_checked_at < now - CHECK_EVERY
+           or (f.returns_as_of != f.nav_date and f.returns_checked_at <= now - STALE_RETRY)]
     due.sort(key=lambda kf: (kf[1].scheme_code not in held_codes, not kf[0], kf[1].returns_checked_at or datetime.min))
     updated = 0
     async with httpx.AsyncClient(timeout=20) as client:
         for _, fund in due[:limit]:
-            fund.returns_checked_at = now  # found or not, the next try is a week away
+            fund.returns_checked_at = now  # attempt time, not the date of the data
             try:
                 history = await fetch_history(client, fund.scheme_code)
             except (httpx.HTTPError, ValueError) as e:
                 logger.warning(f"No NAV history for fund {fund.scheme_code}: {e}")
                 continue
+            finally:
+                await asyncio.sleep(PAUSE_SECONDS)
+            # Only compare when both sources agree on the exact NAV and date of the same plan.
+            # An incomplete or future-dated response can't overwrite a verified track record.
+            if not history or history[-1][0] != fund.nav_date or not isclose(history[-1][1], fund.nav, rel_tol=1e-8):
+                continue
             fund.return_1y_pct, fund.return_3y_pct, fund.return_5y_pct = (cagr(history, y) for y in (1, 3, 5))
+            fund.returns_as_of = fund.nav_date
             updated += 1
-            await asyncio.sleep(PAUSE_SECONDS)
     await db.commit()
     if updated:
         logger.info(f"Refreshed track records for {updated}/{len(due)} mutual funds")

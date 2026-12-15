@@ -88,7 +88,7 @@ async def test_sync_preserves_data_on_bad_file_future_date_or_rollback(tmp_path,
 async def test_file_nav_preserves_newer_and_rejects_nonfinite(tmp_path, monkeypatch):
     monkeypatch.setattr(mutual_funds, "utcnow", lambda: datetime(2026, 12, 15))
     fund = MutualFund(scheme_code=200001, name="Demo Direct Growth", nav=22,
-                      nav_date=TODAY, prev_nav=21)
+                      nav_date=TODAY, prev_nav=21, returns_as_of=TODAY)
     db = AsyncMock()
     db.scalar.return_value = None
     db.execute.return_value = Mock(**{"scalars.return_value": [fund]})
@@ -102,6 +102,7 @@ async def test_file_nav_preserves_newer_and_rejects_nonfinite(tmp_path, monkeypa
     path.write_text(header + "200001;-;-;Demo;Direct;Growth;22.5;15-Dec-2026\n")
     assert await mutual_funds.refresh_funds(db, provider=provider) == 1
     assert (fund.nav, fund.prev_nav) == (22.5, 21)
+    assert fund.returns_as_of is None  # a same-day correction invalidates the matching return
 
 
 async def test_stock_export_drives_screener_and_verdict(client, db_session, monkeypatch, tmp_path):

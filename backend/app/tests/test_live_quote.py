@@ -1,6 +1,6 @@
 """Live quotes: the latest price on demand, stored back, with an honest fallback."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -24,7 +24,7 @@ async def test_quote_is_live_and_updates_the_stored_price(client, db_session, mo
     db_session.add(Stock(ticker="EXAMPLE.NS", name="Example Foods", price=100.0, previous_close=100.0))
     await db_session.commit()
     calls = []
-    at = datetime(2030, 1, 2, 9, 45, tzinfo=UTC)
+    at = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=2)
 
     def bar(ticker):
         calls.append(ticker)
@@ -35,7 +35,7 @@ async def test_quote_is_live_and_updates_the_stored_price(client, db_session, mo
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["price"] == 103.0 and body["change_pct"] == 3.0 and body["live"] is True
-    assert body["as_of"].startswith("2030-01-02T09:45") and body["minutes_old"] < 0  # a test bar from the future
+    assert datetime.fromisoformat(body["as_of"]) == at and body["minutes_old"] in (2, 3)
     db_session.expire_all()
     assert (await db_session.get(Stock, "EXAMPLE.NS")).price == 103.0  # the rest of the app sees it too
 
@@ -57,7 +57,7 @@ async def test_without_a_fresh_quote_it_says_so(client, db_session, monkeypatch)
 async def test_the_assistant_tool_gives_the_live_price(db_session, monkeypatch):
     db_session.add(Stock(ticker="EXAMPLE.NS", name="Example Foods", price=100.0, previous_close=100.0))
     await db_session.commit()
-    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.5, datetime(2030, 1, 2, 9, 45, tzinfo=UTC)))
+    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.5, datetime.now(UTC) - timedelta(minutes=1)))
     out = await chat_api._run_tool("live_price", {"ticker": "EXAMPLE.NS"}, {"id": "1"}, db_session, None, "t")
     assert out["price"] == 101.5 and out["live"] is True
     assert "live_price" in [t["function"]["name"] for t in chat_api.TOOLS]
@@ -66,20 +66,20 @@ async def test_the_assistant_tool_gives_the_live_price(db_session, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_the_quote_wording_says_live_or_last_traded_in_ist(db_session, monkeypatch):
-    from datetime import timedelta
-
-    db_session.add(Stock(ticker="EXAMPLE.NS", name="Example Foods", price=100.0, previous_close=100.0))
-    await db_session.commit()
     now = datetime.now(UTC)
-    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.0, now - timedelta(minutes=2)))
-    fresh = await lq.live_quote(db_session, "EXAMPLE.NS")
-    assert fresh["quote"].startswith("live at ") and fresh["quote"].endswith(" IST")
-
-    lq._cache.clear()
-    closed_at = datetime(2030, 1, 2, 9, 59, tzinfo=UTC)  # 15:29 IST
-    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.0, closed_at))
+    traded_at = now.replace(hour=9, minute=59, second=0, microsecond=0) - timedelta(days=1)
+    db_session.add(Stock(ticker="EXAMPLE.NS", price=100.0, previous_close=98.0))
+    await db_session.commit()
+    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.0, traded_at))
     old = await lq.live_quote(db_session, "EXAMPLE.NS")
-    assert old["quote"] in ("live at 15:29 IST", "last traded at 15:29 IST on 02 Jan")  # future bar in a test
-    monkeypatch.setattr(lq, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: closed_at + timedelta(hours=3))}))
-    lq._cache.clear()
-    assert (await lq.live_quote(db_session, "EXAMPLE.NS"))["quote"] == "last traded at 15:29 IST on 02 Jan"
+    assert old["live"] is False and old["price"] == 101
+    assert old["quote"] == f"last traded at 15:29 IST on {traded_at:%d %b}"
+    saved = await db_session.get(Stock, "EXAMPLE.NS")
+    assert saved.price_updated_at == traded_at.replace(tzinfo=None)
+
+    for quote_at in (now + timedelta(minutes=1), traded_at - timedelta(days=1)):
+        lq._cache.clear()
+        monkeypatch.setattr(lq, "_latest_bar", lambda t, at=quote_at: (200, at))
+        fallback = await lq.live_quote(db_session, "EXAMPLE.NS")
+        assert fallback["price"] == 101 and fallback["as_of"] == traded_at.isoformat()
+        assert fallback["live"] is False

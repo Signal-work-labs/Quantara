@@ -76,7 +76,8 @@ export default function StockDetail() {
                     <p className="text-xs text-muted-foreground">
                         Market cap {stock?.cap && stock.cap !== "N/A" ? stock.cap : "—"}
                         {quote?.as_of ? ` · price as of ${quoteTime(quote.as_of)}${quote.live ? "" : " (no fresh quote right now)"}`
-                            : stock?.price_updated_at && ` · price from ${timeAgo(stock.price_updated_at)}`}
+                            : stock?.price_updated_at ? ` · price from ${timeAgo(stock.price_updated_at)}`
+                            : quote?.price != null || (stock?.price && stock.price !== "N/A") ? " · price date unverified" : ""}
                     </p>
                 </div>
                 <div className="flex flex-wrap gap-2 text-sm">

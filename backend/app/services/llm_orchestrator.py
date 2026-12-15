@@ -740,7 +740,6 @@ Generate a structured analysis based on this data.
                     beta=beta,
                     market_cap=market_cap_val,
                     price=price_val,
-                    price_updated_at=utcnow() if price_val is not None else None,
                 )
                 db.add(stock)
             else:
@@ -751,10 +750,9 @@ Generate a structured analysis based on this data.
                 stock.pe_ratio = pe_ratio
                 stock.beta = beta
                 stock.market_cap = market_cap_val
-                # Keep the last known quote rather than blanking it when this run had none
-                if price_val is not None:
+                # Untimed research inputs must not overwrite a dated market quote.
+                if stock.price is None and price_val is not None:
                     stock.price = price_val
-                    stock.price_updated_at = utcnow()
 
             await db.commit()
 
