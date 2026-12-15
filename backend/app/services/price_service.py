@@ -244,6 +244,9 @@ async def refresh_fundamentals(
             logger.warning(f"Yahoo is rate limiting; fundamentals pass stopped after {updated}/{len(due)}")
             break
         if data is None:
+            # Checked, nothing there (often SME stocks): left unstamped it went first again every pass, and
+            # 445 such stocks filled every batch, so held stocks went 5 days without fresh fundamentals
+            stock.fundamentals_updated_at = utcnow()
             continue
         for field, value in data.items():
             if value is not None:

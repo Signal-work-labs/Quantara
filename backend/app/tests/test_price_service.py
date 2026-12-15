@@ -166,6 +166,20 @@ async def test_fundamentals_refresh_is_capped_and_never_fetched_go_first(db_sess
 
 
 @pytest.mark.asyncio
+async def test_stocks_yahoo_has_nothing_for_wait_a_day_instead_of_blocking_the_queue(db_session, monkeypatch):
+    from datetime import timedelta
+
+    db_session.add_all([Stock(ticker="EMPTY.NS", name="Empty"),
+                        Stock(ticker="HELD.NS", name="Held", fundamentals_updated_at=utcnow() - timedelta(days=3))])
+    await db_session.commit()
+    calls: list[str] = []
+    monkeypatch.setattr(price_service, "fetch_fundamentals", lambda t: calls.append(t) or (None if t == "EMPTY.NS" else {"name": t}))
+    assert await price_service.refresh_fundamentals(db_session, limit=1) == 0  # EMPTY.NS first: nothing found
+    assert await price_service.refresh_fundamentals(db_session, limit=1) == 1  # then the stale one, not EMPTY.NS again
+    assert calls == ["EMPTY.NS", "HELD.NS"]
+
+
+@pytest.mark.asyncio
 async def test_a_hung_yahoo_call_is_abandoned_and_the_pass_carries_on(db_session, monkeypatch):
     import threading
 
