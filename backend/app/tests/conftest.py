@@ -1,6 +1,7 @@
 """Test configuration and fixtures."""
 
 import ipaddress
+import os
 import socket
 import zlib
 from collections.abc import AsyncGenerator, Generator
@@ -111,7 +112,9 @@ def _no_network(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
 
 
 # Test database URL
-TEST_DATABASE_URL = "postgresql+asyncpg://quantara:quantara@localhost:5432/quantara_test"
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL", "postgresql+asyncpg://quantara:quantara@localhost:5432/quantara_test"
+)
 
 
 @pytest_asyncio.fixture

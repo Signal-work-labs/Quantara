@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Float, Index, String, Text
+from sqlalchemy import JSON, Date, DateTime, Float, Index, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.clock import utcnow
@@ -72,6 +72,8 @@ class Stock(Base):
     fundamentals_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True, comment="When market cap / P/E / beta were last fetched"
     )
+
+    sourced_fundamentals: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     # Earnings filing (transcript / results PDF) the user linked, used as research context
     filing_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)

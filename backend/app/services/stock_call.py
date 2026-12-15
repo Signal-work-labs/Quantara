@@ -5,8 +5,13 @@ nothing but the fundamentals, prices and signals already stored, so every tracke
 """
 
 from dataclasses import dataclass, field
+from datetime import date
+from math import isfinite
 
+from app.core.clock import utcnow
+from app.core.config import settings
 from app.models.stock import Stock
+from app.providers.stock_fundamentals import MARKET_METRICS, METRICS, Observation
 
 # Stricter than the AI verdict's 65: at 65, 4 in 10 Nifty 500 stocks were Buys, too many to mean anything
 BUY_SCORE = 70.0
@@ -25,76 +30,138 @@ class StockCall:
     pros: list[str] = field(default_factory=list)
     cons: list[str] = field(default_factory=list)
     metrics_used: int = 0
+    inputs: list["ScoreInput"] = field(default_factory=list)
+    adjustments: list["ScoreAdjustment"] = field(default_factory=list)
+
+
+@dataclass
+class ScoreInput:
+    label: str
+    value: float | None
+    state: str
+    points: float | None = None
+    source: str | None = None
+    source_url: str | None = None
+    as_of: date | None = None
+    basis: str | None = None
+
+
+@dataclass
+class ScoreAdjustment:
+    reason: str
+    points: float
+
+
+def max_input_age(key: str) -> int:
+    return 7 if key in MARKET_METRICS else 150 if key == "promoter_change_pp" else 460
+
+
+def sourced_for(ticker: str) -> bool:
+    return bool(settings.stock_fundamentals_file and ticker.endswith((".NS", ".BO")))
+
+
+def _input(stock: Stock, key: str, sourced: bool, today: date) -> ScoreInput:
+    label = METRICS[key]
+    if sourced:
+        raw = (stock.sourced_fundamentals or {}).get(key)
+        if raw is None:
+            return ScoreInput(label, None, "missing")
+        obs = Observation.model_validate(raw)
+        max_days = max_input_age(key)
+        age = (today - obs.as_of).days
+        return ScoreInput(label, obs.value, "used" if 0 <= age <= max_days else "stale",
+                          source=obs.source, source_url=str(obs.source_url), as_of=obs.as_of, basis=obs.basis)
+    value = getattr(stock, key)
+    if value is None or not isfinite(value):
+        return ScoreInput(label, None, "missing")
+    # A batch check time isn't a per-value publication date (or proof of a successful update).
+    return ScoreInput(label, value, "used", source="Legacy stored data")
+
 
 
 def _pct(v: float) -> str:
     return f"{v:.0f}%" if abs(v) >= 10 else f"{v:.1f}%"
 
 
-def data_call(stock: Stock, risk_level: str = "Moderate", signal_score: float | None = None) -> StockCall:
+def live_data_call(stock: Stock, risk_level: str = "Moderate", signal_score: float | None = None) -> StockCall:
+    return data_call(stock, risk_level, signal_score, sourced=sourced_for(stock.ticker or ""))
+
+
+def data_call(stock: Stock, risk_level: str = "Moderate", signal_score: float | None = None,
+              *, sourced: bool = False, today: date | None = None) -> StockCall:
     """Score around a neutral 50 from each known metric; unknown metrics count neither way."""
     points: list[tuple[float, str]] = []  # (+ is a pro, - a con, text)
+    inputs: list[ScoreInput] = []
+    adjustments: list[ScoreAdjustment] = []
+    today = today or utcnow().date()
     known = 0
 
-    def rule(value: float | None, checks: list[tuple[bool, float, str]]) -> None:
+    def rule(key: str, checks: list[tuple[bool, float, str]]) -> None:
         nonlocal known
-        if value is None:
+        item = evidence[key]
+        inputs.append(item)
+        if item.state != "used":
             return
         known += 1
+        item.points = 0
         for hit, pts, text in checks:
             if hit:
+                item.points = pts
                 points.append((pts, text))
                 return
 
-    s = stock
-    rule(s.roe_pct, [] if s.roe_pct is None else [
+    evidence = {key: _input(stock, key, sourced, today) for key in METRICS}
+    s = Stock(**{key: item.value if item.state == "used" else None for key, item in evidence.items()},
+              risk_score=stock.risk_score, sector=stock.sector)
+    rule("roe_pct", [] if s.roe_pct is None else [
         (s.roe_pct >= 20, 8, f"High return on equity ({_pct(s.roe_pct)})"),
         (s.roe_pct >= 15, 4, f"Healthy return on equity ({_pct(s.roe_pct)})"),
         (s.roe_pct < 8, -6, f"Weak return on equity ({_pct(s.roe_pct)})"),
     ])
-    rule(s.roce_pct, [] if s.roce_pct is None else [
+    rule("roce_pct", [] if s.roce_pct is None else [
         (s.roce_pct >= 20, 6, f"High return on capital employed ({_pct(s.roce_pct)})"),
         (s.roce_pct < 8, -5, f"Low return on capital employed ({_pct(s.roce_pct)})"),
     ])
-    rule(s.revenue_cagr_3y_pct, [] if s.revenue_cagr_3y_pct is None else [
+    rule("revenue_cagr_3y_pct", [] if s.revenue_cagr_3y_pct is None else [
         (s.revenue_cagr_3y_pct >= 15, 6, f"Revenue grew {_pct(s.revenue_cagr_3y_pct)} a year over 3 years"),
         (s.revenue_cagr_3y_pct < 0, -6, f"Revenue shrank {_pct(-s.revenue_cagr_3y_pct)} a year over 3 years"),
     ])
-    rule(s.profit_cagr_3y_pct, [] if s.profit_cagr_3y_pct is None else [
+    rule("profit_cagr_3y_pct", [] if s.profit_cagr_3y_pct is None else [
         (s.profit_cagr_3y_pct >= 15, 6, f"Profit grew {_pct(s.profit_cagr_3y_pct)} a year over 3 years"),
         (s.profit_cagr_3y_pct < 0, -6, f"Profit fell {_pct(-s.profit_cagr_3y_pct)} a year over 3 years"),
     ])
-    rule(s.revenue_growth_pct, [] if s.revenue_growth_pct is None else [
+    rule("revenue_growth_pct", [] if s.revenue_growth_pct is None else [
         (s.revenue_growth_pct >= 15, 3, f"Revenue up {_pct(s.revenue_growth_pct)} in the latest year"),
         (s.revenue_growth_pct < 0, -4, f"Revenue down {_pct(-s.revenue_growth_pct)} in the latest year"),
     ])
-    rule(s.profit_margin_pct, [] if s.profit_margin_pct is None else [
+    rule("profit_margin_pct", [] if s.profit_margin_pct is None else [
         (s.profit_margin_pct >= 15, 3, f"Strong profit margin ({_pct(s.profit_margin_pct)})"),
         (s.profit_margin_pct < 3, -4, f"Thin profit margin ({_pct(s.profit_margin_pct)})"),
     ])
     if not any(word in (s.sector or "").lower() for word in _FINANCIALS):
-        rule(s.debt_to_equity, [] if s.debt_to_equity is None else [
+        rule("debt_to_equity", [] if s.debt_to_equity is None else [
             (s.debt_to_equity <= 0.3, 4, f"Little debt (debt/equity {s.debt_to_equity:.2f})"),
             (s.debt_to_equity > 1.5, -6, f"Heavy debt (debt/equity {s.debt_to_equity:.2f})"),
         ])
-    rule(s.pe_ratio, [] if s.pe_ratio is None else [
+    rule("pe_ratio", [] if s.pe_ratio is None else [
         (s.pe_ratio <= 0, -8, "Loss-making (no positive earnings)"),
         (s.pe_ratio <= 20, 4, f"Reasonable valuation (P/E {s.pe_ratio:.0f})"),
         (s.pe_ratio > 60, -6, f"Expensive (P/E {s.pe_ratio:.0f})"),
         (s.pe_ratio > 40, -2, f"Rich valuation (P/E {s.pe_ratio:.0f})"),
     ])
-    rule(s.return_1y_pct, [] if s.return_1y_pct is None else [
+    rule("return_1y_pct", [] if s.return_1y_pct is None else [
         (s.return_1y_pct >= 25, 4, f"Strong 1-year price trend (+{_pct(s.return_1y_pct)})"),
         (s.return_1y_pct <= -25, -6, f"Weak 1-year price trend ({_pct(s.return_1y_pct)})"),
     ])
-    rule(s.promoter_change_pp, [] if s.promoter_change_pp is None else [
+    rule("promoter_change_pp", [] if s.promoter_change_pp is None else [
         (s.promoter_change_pp >= 1, 4, f"Promoters raised their stake by {s.promoter_change_pp:.1f} points last quarter"),
         (s.promoter_change_pp <= -2, -5, f"Promoters cut their stake by {-s.promoter_change_pp:.1f} points last quarter"),
     ])
-    rule(s.dividend_yield_pct, [] if s.dividend_yield_pct is None else [
+    rule("dividend_yield_pct", [] if s.dividend_yield_pct is None else [
         (s.dividend_yield_pct >= 2.5, 2, f"Pays a {s.dividend_yield_pct:.1f}% dividend yield"),
     ])
-    if signal_score is not None and signal_score != 50.0:
+    scored_metrics = len(points)
+    if not sourced and signal_score is not None and signal_score != 50.0:
         points += [(4, "Recent signals lean bullish")] if signal_score >= 65 else []
         points += [(-4, "Recent signals lean bearish")] if signal_score <= 35 else []
 
@@ -107,8 +174,9 @@ def data_call(stock: Stock, risk_level: str = "Moderate", signal_score: float | 
             too_risky = True
             points.append((0, f"Riskier than a {risk_level.lower()} profile ({s.risk_score:.0f}/100)"))
 
+    adjustments = [ScoreAdjustment(text, p) for p, text in points[scored_metrics:]]
     if known < MIN_METRICS:
-        return StockCall("Unrated", None, metrics_used=known)
+        return StockCall("Unrated", None, metrics_used=known, inputs=inputs)
     score = max(0.0, min(100.0, 50 + sum(p for p, _ in points)))
     major_con = any(p <= MAJOR_CON for p, _ in points)
     buy = score >= BUY_SCORE and not too_risky and not major_con
@@ -120,4 +188,6 @@ def data_call(stock: Stock, risk_level: str = "Moderate", signal_score: float | 
         pros=[t for p, t in ranked if p > 0][:5],
         cons=[t for p, t in ranked if p <= 0 and (p < 0 or "Riskier" in t)][:5],
         metrics_used=known,
+        inputs=inputs,
+        adjustments=adjustments,
     )

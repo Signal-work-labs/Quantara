@@ -12,6 +12,18 @@ interface Verdict {
     basis?: "ai" | "data"
     pros?: string[]
     cons?: string[]
+    sourced?: boolean
+    inputs?: {
+        label: string
+        value: number | null
+        points: number | null
+        state: "used" | "missing" | "stale"
+        source: string | null
+        source_url: string | null
+        as_of: string | null
+        basis: string | null
+    }[]
+    adjustments?: { reason: string; points: number }[]
 }
 
 const TONE: Record<Verdict["verdict"], string> = {
@@ -49,10 +61,12 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
             </div>
             {data && verdict !== "Unrated" && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                    {fromData ? "From the stock's numbers. The AI verdict replaces this once research is generated." : "From AI research, risk and signals."}
+                    {data.sourced ? "From dated stock inputs, with your risk profile applied separately."
+                        : fromData ? "From the stock's numbers. The AI verdict replaces this once research is generated."
+                        : "From AI research, risk and signals."}
                 </p>
             )}
-            {weakNumbers && (
+            {weakNumbers && !data?.sourced && (
                 <p className="mt-1 text-[11px] text-muted-foreground">
                     Its returns, profits or debt look weak. In a 2023–25 backtest, stocks like this did no worse than
                     the typical stock, so this describes the numbers and is not a call to sell.
@@ -82,6 +96,51 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
                     </div>
                 </div>
             ) : null}
+            {fromData && !!data?.inputs?.length && (
+                <details className="mt-4 border-t border-border/60 pt-3">
+                    <summary className="cursor-pointer text-sm font-medium text-foreground">
+                        {verdict === "Unrated" ? "What’s missing from this score?" : "Why this score?"}
+                    </summary>
+                    <p className="mt-2 text-xs text-muted-foreground">
+                        The score starts at 50 and needs at least four usable metrics. Stale or missing inputs add no points.
+                        {!data.sourced && " Older stored values don’t have verified per-metric dates."}
+                    </p>
+                    <ul className="mt-2 divide-y divide-border/60">
+                        {data.inputs.map(input => (
+                            <li key={input.label} className="flex justify-between gap-4 py-2 text-sm">
+                                <div className="min-w-0">
+                                    <div>{input.label}</div>
+                                    {(input.source || input.as_of) && (
+                                        <div className="break-words text-xs text-muted-foreground">
+                                            {input.source_url ? (
+                                                <a href={input.source_url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{input.source}</a>
+                                            ) : input.source}
+                                            {input.as_of && <> · <time dateTime={input.as_of}>{input.as_of}</time></>}
+                                            {input.basis && <> · {input.basis}</>}
+                                        </div>
+                                    )}
+                                </div>
+                                <div className="shrink-0 text-right tabular-nums text-muted-foreground">
+                                    {input.value != null && (
+                                        <div>{input.value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                                            {input.label === "Promoter stake change" ? " pp" : ["Debt / equity", "Price / earnings"].includes(input.label) ? "×" : "%"}
+                                        </div>
+                                    )}
+                                    <div className="text-xs">
+                                        {input.state === "stale" ? "Stale · excluded" : input.state === "missing" ? "Missing"
+                                            : input.points != null ? `${input.points > 0 ? "+" : ""}${input.points} pts` : ""}
+                                    </div>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    {data.adjustments?.map(adjustment => (
+                        <p key={adjustment.reason} className="mt-2 text-xs text-muted-foreground">
+                            {adjustment.reason}{adjustment.points !== 0 ? ` · ${adjustment.points > 0 ? "+" : ""}${adjustment.points} pts` : ""}
+                        </p>
+                    ))}
+                </details>
+            )}
         </section>
     )
 }

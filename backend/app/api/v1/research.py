@@ -107,9 +107,20 @@ def _directory_item(d: Any) -> StockSearchItem:
 
 def to_search_item(stock: Any) -> StockSearchItem:
     """Explorer row for a Stock record."""
-    from app.services.stock_call import data_call
+    from app.services.stock_call import live_data_call, sourced_for
 
-    call = data_call(stock).verdict
+    result = live_data_call(stock)
+    call = result.verdict
+    if sourced_for(stock.ticker):
+        from app.providers.stock_fundamentals import METRICS
+
+        by_label = {item.label: item.value for item in result.inputs if item.state == "used"}
+
+        def metric(key: str) -> float | None:
+            return by_label.get(METRICS[key])
+    else:
+        def metric(key: str) -> float | None:
+            return getattr(stock, key)
     sig_str = "Unrated"
     if stock.research_score is not None:
         sig_str = "Neutral"
@@ -136,19 +147,19 @@ def to_search_item(stock: Any) -> StockSearchItem:
         change_pct=change_pct,
         price_updated_at=stock.price_updated_at,
         sector=stock.sector,
-        pe=stock.pe_ratio,
+        pe=metric("pe_ratio"),
         beta=stock.beta,
-        roe_pct=stock.roe_pct,
-        debt_to_equity=stock.debt_to_equity,
-        revenue_growth_pct=stock.revenue_growth_pct,
-        profit_margin_pct=stock.profit_margin_pct,
-        dividend_yield_pct=stock.dividend_yield_pct,
-        return_1y_pct=stock.return_1y_pct,
-        roce_pct=stock.roce_pct,
-        revenue_cagr_3y_pct=stock.revenue_cagr_3y_pct,
-        profit_cagr_3y_pct=stock.profit_cagr_3y_pct,
+        roe_pct=metric("roe_pct"),
+        debt_to_equity=metric("debt_to_equity"),
+        revenue_growth_pct=metric("revenue_growth_pct"),
+        profit_margin_pct=metric("profit_margin_pct"),
+        dividend_yield_pct=metric("dividend_yield_pct"),
+        return_1y_pct=metric("return_1y_pct"),
+        roce_pct=metric("roce_pct"),
+        revenue_cagr_3y_pct=metric("revenue_cagr_3y_pct"),
+        profit_cagr_3y_pct=metric("profit_cagr_3y_pct"),
         promoter_pct=stock.promoter_pct,
-        promoter_change_pp=stock.promoter_change_pp,
+        promoter_change_pp=metric("promoter_change_pp"),
         rsi_14=stock.rsi_14,
         sma50_gap_pct=stock.sma50_gap_pct,
         sma200_gap_pct=stock.sma200_gap_pct,
@@ -215,9 +226,11 @@ async def search_stocks(
     """
     from sqlalchemy import and_, case, func, or_, select
 
+    from app.core.config import settings
     from app.models.listed_security import ListedSecurity
     from app.models.signal import Signal
     from app.models.stock import Stock
+    from app.services.stock_call import max_input_age
 
     if track and query and await db.get(Stock, query.strip().upper()) is None:
         if await db.get(ListedSecurity, query.strip().upper()) is not None:
@@ -262,12 +275,25 @@ async def search_stocks(
                 matching_tickers = set(sig_res.scalars().all())
                 stmt = stmt.where(Stock.ticker.in_(matching_tickers))
 
+    def metric(key: str) -> Any:
+        legacy = getattr(Stock, key)
+        if not settings.stock_fundamentals_file:
+            return legacy
+        today = utcnow().date()
+        observed = Stock.sourced_fundamentals[key]["as_of"].as_string()
+        return case(
+            (~or_(Stock.ticker.like("%.NS"), Stock.ticker.like("%.BO")), legacy),
+            (observed.between((today - timedelta(days=max_input_age(key))).isoformat(), today.isoformat()),
+             Stock.sourced_fundamentals[key]["value"].as_float()),
+            else_=None,
+        )
+
     if query:
         stmt = stmt.where(or_(Stock.ticker.ilike(f"%{query}%"), Stock.name.ilike(f"%{query}%")))
     if pe_min is not None:
-        stmt = stmt.where(Stock.pe_ratio >= pe_min)
+        stmt = stmt.where(metric("pe_ratio") >= pe_min)
     if pe_max is not None:
-        stmt = stmt.where(Stock.pe_ratio <= pe_max)
+        stmt = stmt.where(metric("pe_ratio") <= pe_max)
     if beta_min is not None:
         stmt = stmt.where(Stock.beta >= beta_min)
     if beta_max is not None:
@@ -277,12 +303,12 @@ async def search_stocks(
     if risk_max is not None:
         stmt = stmt.where(Stock.risk_score <= risk_max)
     for column, bound, is_min in (
-        (Stock.roe_pct, roe_min, True), (Stock.debt_to_equity, debt_to_equity_max, False),
-        (Stock.revenue_growth_pct, revenue_growth_min, True), (Stock.profit_margin_pct, profit_margin_min, True),
-        (Stock.dividend_yield_pct, dividend_yield_min, True), (Stock.return_1y_pct, return_1y_min, True),
-        (Stock.roce_pct, roce_min, True), (Stock.revenue_cagr_3y_pct, revenue_cagr_3y_min, True),
-        (Stock.profit_cagr_3y_pct, profit_cagr_3y_min, True), (Stock.promoter_pct, promoter_min, True),
-        (Stock.promoter_change_pp, promoter_change_min, True), (Stock.rsi_14, rsi_min, True),
+        (metric("roe_pct"), roe_min, True), (metric("debt_to_equity"), debt_to_equity_max, False),
+        (metric("revenue_growth_pct"), revenue_growth_min, True), (metric("profit_margin_pct"), profit_margin_min, True),
+        (metric("dividend_yield_pct"), dividend_yield_min, True), (metric("return_1y_pct"), return_1y_min, True),
+        (metric("roce_pct"), roce_min, True), (metric("revenue_cagr_3y_pct"), revenue_cagr_3y_min, True),
+        (metric("profit_cagr_3y_pct"), profit_cagr_3y_min, True), (Stock.promoter_pct, promoter_min, True),
+        (metric("promoter_change_pp"), promoter_change_min, True), (Stock.rsi_14, rsi_min, True),
         (Stock.rsi_14, rsi_max, False), (Stock.sma50_gap_pct, sma50_gap_min, True),
         (Stock.sma50_gap_pct, sma50_gap_max, False), (Stock.sma200_gap_pct, sma200_gap_min, True),
         (Stock.sma200_gap_pct, sma200_gap_max, False), (Stock.from_high_52w_pct, from_high_min, True),
@@ -295,11 +321,11 @@ async def search_stocks(
 
     total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
     sort_columns: dict[str, Any] = {
-        "ticker": Stock.ticker, "market_cap": Stock.market_cap, "pe": Stock.pe_ratio, "roe": Stock.roe_pct,
-        "revenue_growth": Stock.revenue_growth_pct, "profit_margin": Stock.profit_margin_pct,
-        "dividend_yield": Stock.dividend_yield_pct, "return_1y": Stock.return_1y_pct, "risk": Stock.risk_score,
-        "roce": Stock.roce_pct, "revenue_cagr_3y": Stock.revenue_cagr_3y_pct, "profit_cagr_3y": Stock.profit_cagr_3y_pct,
-        "promoter": Stock.promoter_pct, "promoter_change": Stock.promoter_change_pp,
+        "ticker": Stock.ticker, "market_cap": Stock.market_cap, "pe": metric("pe_ratio"), "roe": metric("roe_pct"),
+        "revenue_growth": metric("revenue_growth_pct"), "profit_margin": metric("profit_margin_pct"),
+        "dividend_yield": metric("dividend_yield_pct"), "return_1y": metric("return_1y_pct"), "risk": Stock.risk_score,
+        "roce": metric("roce_pct"), "revenue_cagr_3y": metric("revenue_cagr_3y_pct"), "profit_cagr_3y": metric("profit_cagr_3y_pct"),
+        "promoter": Stock.promoter_pct, "promoter_change": metric("promoter_change_pp"),
         "rsi": Stock.rsi_14, "turnover": Stock.turnover_1d, "from_high": Stock.from_high_52w_pct,
     }
     # Traded value is in the listing currency, so rupee filters and rankings cover Indian listings only

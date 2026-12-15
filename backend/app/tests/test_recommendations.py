@@ -84,6 +84,7 @@ async def test_get_recommendations_with_db_stocks(mock_current_user, sample_stoc
     assert len(response.recommendations) > 0
     assert "NEW" not in {r.ticker for r in response.recommendations}  # no invented scores
     assert all(r.reasoning_metadata["risk_score"] is not None for r in response.recommendations)
+    assert all(r.reasoning_metadata["score_weights"] == RecommendationEngine.WEIGHTS for r in response.recommendations)
 
     # Ensure recommendations were added to DB
     assert mock_db.add.called

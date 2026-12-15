@@ -11,6 +11,7 @@ from app.models.recommendation import Recommendation
 from app.models.signal import Signal
 from app.models.stock import Stock
 from app.services.recommendation_engine import RecommendationEngine, signal_score
+from app.services.stock_call import ScoreAdjustment, ScoreInput
 
 router = APIRouter()
 recommendation_engine = RecommendationEngine()
@@ -183,6 +184,9 @@ class VerdictResponse(BaseModel):
     basis: str = "ai"  # ai: research report + risk + signals; data: the stock's numbers only
     pros: list[str] = []
     cons: list[str] = []
+    inputs: list[ScoreInput] = []
+    adjustments: list[ScoreAdjustment] = []
+    sourced: bool = False
 
 
 @router.get("/{ticker}/verdict", response_model=VerdictResponse)
@@ -191,7 +195,7 @@ async def get_verdict(ticker: str, current_user: CurrentUser, db: DBSession) -> 
     from app.models.research import ResearchReport
     from app.models.signal import Signal
     from app.services.recommendation_engine import signal_score
-    from app.services.stock_call import data_call
+    from app.services.stock_call import live_data_call, sourced_for
 
     user_risk_level = current_user.get("risk_level") or "Moderate"
     tolerance = current_user.get("volatility_tolerance")
@@ -206,11 +210,12 @@ async def get_verdict(ticker: str, current_user: CurrentUser, db: DBSession) -> 
                                missing=missing, user_risk_level=user_risk_level)
     signals = (await db.execute(select(Signal.strength, Signal.data).where(Signal.ticker == stock.ticker))).all()
     signal = signal_score([tuple(r) for r in signals])
-    if missing:
-        call = data_call(stock, user_risk_level, signal)
+    if missing or sourced_for(stock.ticker):
+        call = live_data_call(stock, user_risk_level, signal)
         return VerdictResponse(ticker=stock.ticker, verdict=call.verdict, final_score=call.score, reasons=[],
                                missing=missing, user_risk_level=user_risk_level, basis="data",
-                               pros=call.pros, cons=call.cons)
+                               pros=call.pros, cons=call.cons, inputs=call.inputs, adjustments=call.adjustments,
+                               sourced=sourced_for(stock.ticker))
 
     from app.services.verdict_tracking import verdict_for
 
@@ -221,7 +226,7 @@ async def get_verdict(ticker: str, current_user: CurrentUser, db: DBSession) -> 
     pros = [str(x) for x in report.get("strengths") or []][:4]
     cons = [str(x) for x in (report.get("weaknesses") or []) + (report.get("threats") or [])][:4]
     if not pros and not cons:  # an older report without them: fall back to what the numbers say
-        call = data_call(stock, user_risk_level, signal)
+        call = live_data_call(stock, user_risk_level, signal)
         pros, cons = call.pros, call.cons
     return VerdictResponse(ticker=stock.ticker, verdict=v.verdict, final_score=round(v.final_score, 1),
                            reasons=v.reasons, missing=[], user_risk_level=user_risk_level,

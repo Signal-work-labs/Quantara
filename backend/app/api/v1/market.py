@@ -231,6 +231,7 @@ class DataHealthResponse(BaseModel):
     tracked: int = 0  # stocks the background jobs maintain
     with_fundamentals: int = 0  # of those, how many have fundamentals so far (a call needs them)
     nse_open: bool = False
+    stock_export_enabled: bool = False
     # Median age of Yahoo's latest trade for held and watched stocks at the last minute-by-minute pass (market hours)
     quote_lag_seconds: float | None = None
     quote_lag_measured_at: str | None = None
@@ -243,6 +244,7 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
     from sqlalchemy import func, select
 
     from app.core.clock import utcnow
+    from app.core.config import settings
     from app.core.market_hours import nse_open
     from app.models.listed_security import ListedSecurity
     from app.models.stock import Stock
@@ -261,6 +263,7 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
         directory_stale=directory is not None and now - directory > timedelta(hours=DIRECTORY_STALE_AFTER_HOURS),
         tracked=tracked,
         with_fundamentals=with_fundamentals,
+        stock_export_enabled=bool(settings.stock_fundamentals_file),
         nse_open=nse_open(),
         quote_lag_seconds=last_lag["median_seconds"],
         quote_lag_measured_at=last_lag["measured_at"],
