@@ -1,7 +1,7 @@
 """Maturity date for FDs, PPF and EPF entered by hand
 
 Revision ID: 20261216_0040
-Revises: 20261215_0039
+Revises: 20261215_passkeys
 Create Date: 2026-12-16 12:00:00
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = '20261216_0040'
-down_revision: str | None = '20261215_0039'
+down_revision: str | None = '20261215_passkeys'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
