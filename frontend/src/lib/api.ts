@@ -36,13 +36,21 @@ api.interceptors.request.use((config) => {
     return Promise.reject(error);
 });
 
+export const APP_LOCKED_EVENT = 'quantara:app-locked';
+/** The server's answer when this device has the app lock on and the app was opened fresh or left in the background. */
+export const isAppLocked = (err: unknown) =>
+    axios.isAxiosError(err) && err.response?.status === 401 && err.response.data?.detail === 'app_locked';
+
 // One shared refresh so a burst of 401s triggers a single /auth/refresh call.
 let refreshInFlight: Promise<string> | null = null;
 
 /** Trade the refresh cookie for a new access token. */
 export function refreshAccessToken(): Promise<string> {
     refreshInFlight ??= axios
-        .post<{ access_token: string }>(`${API_BASE_URL}/auth/refresh`, null, { withCredentials: true })
+        // The current token, even expired, tells a locked device's server the app is still running
+        .post<{ access_token: string }>(`${API_BASE_URL}/auth/refresh`, null, {
+            withCredentials: true, headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+        })
         .then(({ data }) => {
             accessToken = data.access_token;
             return data.access_token;
@@ -68,7 +76,11 @@ api.interceptors.response.use((response) => {
             const token = await refreshAccessToken();
             original.headers.Authorization = `Bearer ${token}`;
             return api(original);
-        } catch {
+        } catch (refreshError) {
+            if (isAppLocked(refreshError)) {
+                window.dispatchEvent(new Event(APP_LOCKED_EVENT));  // the lock screen, not the login page
+                return Promise.reject(error);
+            }
             // fall through to logout
         }
     }

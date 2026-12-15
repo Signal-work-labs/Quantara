@@ -48,12 +48,12 @@ async def test_access_and_refresh_tokens_need_the_same_browser(client):
     assert (await client.get(PREFIX + "/users/me", headers=auth)).status_code == 401
 
 
-def credential(options, private, cred_id, *, registering, origin=ORIGIN, verified=True):
+def credential(options, private, cred_id, *, registering, origin=ORIGIN, verified=True, counter=1):
     challenge = options["challenge"]
     client_data = json.dumps({"challenge": challenge, "origin": origin,
                               "type": "webauthn.create" if registering else "webauthn.get"}).encode()
     flags = 1 | (4 if verified else 0) | (64 if registering else 0)
-    data = sha256(RP_ID.encode()).digest() + bytes([flags]) + (0 if registering else 1).to_bytes(4, "big")
+    data = sha256(RP_ID.encode()).digest() + bytes([flags]) + (0 if registering else counter).to_bytes(4, "big")
     response = {"clientDataJSON": b64(client_data)}
     if registering:
         pub = private.public_key().public_numbers()
@@ -120,3 +120,57 @@ async def test_real_passkey_proof_and_fallback(client, db_session, monkeypatch):
     user.token_version += 1
     await db_session.commit()
     assert (await authenticate(held)).status_code == 401
+
+
+async def test_app_lock_needs_a_passkey_to_reopen_but_not_while_the_app_is_running(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "passkey_origin", ORIGIN)
+    auth = await sign_in(client)
+    user = await db_session.scalar(select(User).where(User.email == LOGIN["email"]))
+    secret = pyotp.random_base32()
+    user.totp_secret, user.totp_enabled = encrypt_credential(secret), True
+    await db_session.commit()
+    o = {"Origin": ORIGIN}
+    lock = await client.post(PASSKEYS + "/lock", headers={**auth, **o}, json={"on": True})
+    assert lock.status_code == 400  # no passkey yet
+
+    private, key_id = ec.generate_private_key(ec.SECP256R1()), b"quantara-test-lock-credential"
+    body = {"password": LOGIN["password"], "code": pyotp.TOTP(secret).now(), "label": "My phone"}
+    begin = (await client.post(PASSKEYS + "/register/options", headers={**auth, **o}, json=body)).json()
+    assert (await client.post(PASSKEYS + "/register/verify", headers={**auth, **o}, json={
+        "ceremony": begin["ceremony"], "credential": credential(begin["options"], private, key_id, registering=True)})).status_code == 204
+
+    lock = await client.post(PASSKEYS + "/lock", headers={**auth, **o}, json={"on": True})
+    assert lock.status_code == 200, lock.text
+    running = {"Authorization": f"Bearer {lock.json()['access_token']}"}
+    assert (await client.get(PASSKEYS, headers=running)).json()["app_lock"] is True
+
+    # Opened fresh (no token in memory): locked. Still running (its token, however old): carries on.
+    closed = await client.post(PREFIX + "/auth/refresh")
+    assert closed.status_code == 401 and closed.json()["detail"] == "app_locked"
+    assert (await client.post(PREFIX + "/auth/refresh", headers={"Authorization": "Bearer forged.token.here"})).status_code == 401
+    kept = await client.post(PREFIX + "/auth/refresh", headers=running)
+    assert kept.status_code == 200
+    running = {"Authorization": f"Bearer {kept.json()['access_token']}"}
+
+    # A stolen refresh cookie can't be unlocked in another browser
+    async with httpx.AsyncClient(transport=client._transport, base_url=str(client.base_url)) as other:
+        other.cookies.set("quantara_refresh", client.cookies.get("quantara_refresh"))
+        assert (await other.post(PASSKEYS + "/unlock/options", headers=o)).status_code == 401
+
+    async def unlock(counter, **kwargs):
+        start = await client.post(PASSKEYS + "/unlock/options", headers=o)
+        assert start.status_code == 200, start.text
+        b = start.json()
+        return await client.post(PASSKEYS + "/unlock/verify", headers=o, json={
+            "ceremony": b["ceremony"], "credential": credential(b["options"], private, key_id, registering=False,
+                                                                counter=counter, **kwargs)})
+
+    assert (await unlock(1, verified=False)).status_code == 401  # no fingerprint/face check
+    opened = await unlock(1)
+    assert opened.status_code == 200, opened.text
+    assert (await client.post(PREFIX + "/auth/refresh")).json()["detail"] == "app_locked"  # locked again next open
+
+    off = await client.post(PASSKEYS + "/lock", headers={**{"Authorization": f"Bearer {opened.json()['access_token']}"}, **o},
+                            json={"on": False})
+    assert off.status_code == 200
+    assert (await client.post(PREFIX + "/auth/refresh")).status_code == 200  # unlocked opens need nothing
