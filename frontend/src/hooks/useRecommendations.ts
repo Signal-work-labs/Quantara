@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api';
 
+type ScoreWeights = { research: number; signal: number; risk_alignment: number; macro_fit: number }
+
 interface RecommendationResponse {
     recommendations: Array<{
         ticker: string;
@@ -32,7 +34,10 @@ export const useRecommendations = (options = {}) => {
                 risk: Number(r.reasoning_metadata.risk_score),
                 research: Math.round(r.scores.research_score),
                 signal: r.scores.signal_score > 70 ? 'up' : 'right' as "up" | "up-right" | "right" | "down",
-                score: r.scores.final_score.toFixed(1),
+                score: r.scores.final_score,
+                rank: r.rank,
+                factors: r.scores,
+                weights: r.reasoning_metadata.score_weights as ScoreWeights | undefined,
                 alignment: `${r.scores.risk_alignment_score.toFixed(1)}%`,
             }));
         },

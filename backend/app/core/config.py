@@ -85,6 +85,9 @@ class Settings(BaseSettings):
 
     # Background Tasks
     enable_background_tasks: bool = True
+    # Optional operator-managed exports with permission for the intended use.
+    stock_fundamentals_file: str | None = None
+    fund_nav_file: str | None = None
 
     @field_validator("cors_origins")
     @classmethod

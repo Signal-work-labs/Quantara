@@ -178,7 +178,7 @@ export default function ResearchExplorer() {
     const totalCount = data?.total_count || 0
     const { data: health } = useQuery({
         queryKey: ["dataHealth"],
-        queryFn: async () => (await apiClient.get<{ tracked?: number; with_fundamentals?: number }>("/market/data-health")).data,
+        queryFn: async () => (await apiClient.get<{ tracked?: number; with_fundamentals?: number; stock_export_enabled?: boolean }>("/market/data-health")).data,
         staleTime: 5 * 60 * 1000,
     })
     // Newly tracked stocks have no call until their fundamentals arrive (about 600 an hour)
@@ -383,7 +383,7 @@ export default function ResearchExplorer() {
             )}
 
             <Panel id="screener-results" title={isLoading ? "Stocks" : `${totalCount.toLocaleString("en-IN")} stocks`}
-                description={stillLoading > 25 ? `Data still loading for ${stillLoading.toLocaleString("en-IN")} newly tracked stocks; their calls arrive over the next few hours.` : undefined}>
+                description={health?.stock_export_enabled ? "Indian fundamental filters use dated data from the configured stock feed. Missing or stale values are left out." : stillLoading > 25 ? `Data still loading for ${stillLoading.toLocaleString("en-IN")} newly tracked stocks; their calls arrive over the next few hours.` : undefined}>
                 {isLoading && results.length === 0 ? <SkeletonRows rows={8} />
                     : results.length === 0 ? (
                         <EmptyState icon={Search} title="No stocks match" action={<Button variant="outline" size="sm" onClick={handleResetAll}>Reset filters</Button>}>

@@ -372,6 +372,7 @@ class RecommendationEngine:
                         "macro_fit_score": scores.macro_fit_score,
                         "user_risk_level": user_risk_level,
                         "stock_sector": stock.get("sector"),
+                        "score_weights": self.WEIGHTS.copy(),
                     },
                     rank=0,  # Will be set after sorting
                 )

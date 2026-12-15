@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test"
+
+for (const width of [390, 1280]) {
+    test(`stock score explains sourced, stale and missing values at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 850 })
+        await page.addInitScript(() => localStorage.setItem("quantara_user", JSON.stringify({ id: "1", email: "test@example.com" })))
+        await page.route("**/api/v1/**", route => route.fulfill({ json: {} }))
+        await page.route("**/api/v1/auth/refresh", route => route.fulfill({ json: { access_token: "local-test" } }))
+        await page.route("**/api/v1/stocks/search?**", route => route.fulfill({ json: {
+            stocks: [{ ticker: "DEMO.NS", name: "Demo Industries", price: "₹90", cap: "N/A", sector: "Industrials", tracked: true }],
+            total_count: 1,
+        } }))
+        await page.route("**/api/v1/recommendations/DEMO.NS/verdict", route => route.fulfill({ json: {
+            verdict: "Hold", final_score: 68, reasons: [], missing: [], user_risk_level: "Moderate",
+            basis: "data", sourced: true,
+            inputs: [
+                { label: "Return on equity", value: 24, state: "used", points: 8,
+                    source: "Demo filing", source_url: "https://example.com/filing", as_of: "2026-09-30", basis: "consolidated" },
+                { label: "Price / earnings", value: 12, state: "stale", points: null,
+                    source: "Demo close", as_of: "2026-12-01", basis: "market" },
+                { label: "Profit margin", value: null, state: "missing", points: null },
+            ],
+        } }))
+        await page.goto("/research/DEMO.NS")
+        await page.getByText("Why this score?", { exact: true }).click()
+        await expect(page.getByRole("link", { name: "Demo filing" })).toHaveAttribute("href", "https://example.com/filing")
+        await expect(page.getByText("+8 pts")).toBeVisible()
+        await expect(page.getByText("Stale · excluded")).toBeVisible()
+        await expect(page.getByText("Missing", { exact: true })).toBeVisible()
+    })
+}
+
+test("dashboard match explains all four weighted inputs", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("quantara_user", JSON.stringify({ id: "1", email: "test@example.com" })))
+    await page.route("**/api/v1/**", route => route.fulfill({ json: {} }))
+    await page.route("**/api/v1/auth/refresh", route => route.fulfill({ json: { access_token: "local-test" } }))
+    await page.route("**/api/v1/recommendations", route => route.fulfill({ json: {
+        recommendations: [{ ticker: "DEMO.NS", rank: 1, scores: {
+            research_score: 80, signal_score: 60, risk_alignment_score: 75, macro_fit_score: 50, final_score: 70,
+        }, explanation: "", reasoning_metadata: { risk_score: 40, stock_sector: "Industrials",
+            score_weights: { research: 0.4, signal: 0.3, risk_alignment: 0.2, macro_fit: 0.1 },
+        } }], total_count: 1, user_risk_level: "Moderate",
+    } }))
+    await page.goto("/")
+    await page.getByLabel("Why DEMO.NS ranks #1").click()
+    await expect(page.getByText("Research 80.0/100 · 40% weight")).toBeVisible()
+    await expect(page.getByText("Sector fit 50.0/100 · 10% weight")).toBeVisible()
+})

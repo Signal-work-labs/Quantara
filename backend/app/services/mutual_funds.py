@@ -4,20 +4,26 @@ AMFI publishes every scheme's latest NAV daily (NAVAll.txt) and a scheme master 
 the plan and option. Both are free and need no key.
 """
 
+import asyncio
 import csv
 import io
+import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Protocol
 
 import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utcnow
+from app.core.config import settings
 from app.core.logging import get_logger
 from app.models.listed_security import ListedSecurity
 from app.models.mutual_fund import MutualFund
+from app.providers.stock_fundamentals import read_bounded
 
 logger = get_logger(__name__)
 
@@ -62,6 +68,8 @@ def parse_nav_all(text: str) -> dict[int, FundNav]:
             nav_date = datetime.strptime(cells[date_at], "%d-%b-%Y").date()
         except ValueError:  # "N.A." for schemes without a NAV today
             continue
+        if not math.isfinite(nav) or nav <= 0:
+            continue
         # Newer rows spell out plan and option in their own columns; older ones leave them blank
         parts = [cells[name_at]] + [cells[i] for i in (plan_at, option_at) if i >= 0 and cells[i]]
         isins = [c if _ISIN.match(c) else None for c in (cells[1], cells[reinvest_at] if reinvest_at >= 0 else "")]
@@ -88,26 +96,54 @@ async def _download(url: str) -> str | None:
         return None
 
 
-async def refresh_funds(db: AsyncSession, max_age: timedelta = FUNDS_MAX_AGE) -> int:
-    """Reload every scheme's NAV unless that happened within `max_age`; returns how many rows changed."""
+class FundNavProvider(Protocol):
+    async def load(self) -> tuple[dict[int, FundNav], dict[int, str]]: ...
+
+
+class AmfiNavProvider:
+    async def load(self) -> tuple[dict[int, FundNav], dict[int, str]]:
+        nav_text = await _download(NAV_ALL)
+        if not nav_text:
+            return {}, {}
+        master = await _download(SCHEME_MASTER)
+        return parse_nav_all(nav_text), parse_scheme_master(master) if master else {}
+
+
+class FileNavProvider:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    async def load(self) -> tuple[dict[int, FundNav], dict[int, str]]:
+        raw = await asyncio.to_thread(read_bounded, self.path)
+        return parse_nav_all(raw.decode("utf-8-sig")), {}
+
+
+async def refresh_funds(
+    db: AsyncSession, max_age: timedelta = FUNDS_MAX_AGE, provider: FundNavProvider | None = None,
+) -> int:
+    """Refresh from the configured source; never replace a NAV with an older one."""
     newest = await db.scalar(select(func.max(MutualFund.updated_at)))
     if newest is not None and newest > utcnow() - max_age:
         return 0
-    nav_text = await _download(NAV_ALL)
-    if nav_text is None:
+    if provider is None:
+        provider = FileNavProvider(Path(settings.fund_nav_file)) if settings.fund_nav_file else AmfiNavProvider()
+    try:
+        navs, names = await provider.load()
+    except (OSError, ValueError) as exc:
+        logger.warning("NAV input rejected; keeping last known NAVs", error_type=type(exc).__name__)
         return 0
-    master = await _download(SCHEME_MASTER)
-    # Without the master, NAVs still load; schemes with blank plan/option columns keep their short names
-    names = parse_scheme_master(master) if master else {}
-    navs = parse_nav_all(nav_text)
-    if not navs:
-        logger.warning("AMFI NAV file had no schemes; keeping the old NAVs")
+    today = utcnow().date()
+    if not navs or any(row.nav_date > today for row in navs.values()):
+        logger.warning("NAV input empty or future-dated; keeping last known NAVs")
         return 0
 
     existing = {f.scheme_code: f for f in (await db.execute(select(MutualFund))).scalars()}
     now = utcnow()
+    updated = 0
     for code, row in navs.items():
         fund = existing.get(code)
+        if fund is not None and fund.nav_date > row.nav_date:
+            continue
         if fund is None:
             fund = MutualFund(scheme_code=code, nav=row.nav, nav_date=row.nav_date)
             db.add(fund)
@@ -117,9 +153,10 @@ async def refresh_funds(db: AsyncSession, max_age: timedelta = FUNDS_MAX_AGE) ->
         fund.category = row.category[:150] if row.category else None
         fund.isin, fund.isin_reinvest = row.isin, row.isin_reinvest
         fund.nav, fund.nav_date, fund.updated_at = row.nav, row.nav_date, now
+        updated += 1
     await db.commit()
-    logger.info(f"Refreshed NAVs for {len(navs)} mutual fund schemes")
-    return len(navs)
+    logger.info(f"Refreshed NAVs for {updated} mutual fund schemes")
+    return updated
 
 
 _NOT_GROWTH = {"idcw", "dividend", "payout", "reinvestment", "bonus", "income", "distribution", "withdrawal"}

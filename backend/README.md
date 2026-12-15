@@ -287,3 +287,46 @@ For issues or questions, please contact the development team.
 ---
 
 **Built with ❤️ for intelligent investment research**
+
+### Approved data exports (optional)
+
+The existing market refresh worker can ingest two read-only files. With both
+settings unset, sources are unchanged. Use only data you're authorized to
+store and display. Deploy the Alembic migration before enabling the stock feed.
+Write replacement files to a temporary sibling, then rename them atomically.
+Mount the directory read-only into the backend when running in Docker.
+
+- `STOCK_FUNDAMENTALS_FILE`: JSON with `version: 1` and `rows`. Each row has a
+  tracked `ticker` (exact NSE/BSE listing key) and `metrics`. An example with
+  fictional values:
+
+  ```json
+  {
+    "version": 1,
+    "rows": [{
+      "ticker": "DEMO.NS",
+      "metrics": {
+        "roe_pct": {"value": 24, "as_of": "2026-09-30", "source": "Example filing", "source_url": "https://example.com/filing", "basis": "consolidated"}
+      }
+    }]
+  }
+  ```
+
+  Supported keys live in `app/providers/stock_fundamentals.py`. Percentages
+  are percentage points (24 means 24%), D/E and P/E are ratios. Do not mix
+  standalone and consolidated inputs in a row. Effective dates must come from
+  the actual observation, never the export date. Each included ticker replaces
+  its previous set of inputs; omitted tickers keep their last set, aging
+  normally. Unreadable/invalid files leave existing values alone. The stock
+  page and fundamental filters use these inputs for Indian listings in this
+  mode, without filling holes from Yahoo. Market inputs expire after seven
+  days, promoter change after 150 days and filing-derived ratios after 460 days.
+  The verdict needs at least four usable metrics.
+- `FUND_NAV_FILE`: UTF-8 semicolon-delimited AMFI-format file from an approved
+  source. Include scheme code, correct plan and option, NAV, and NAV date.
+  Older rows cannot roll back a scheme's NAV. This does not change holdings
+  or historical NAV sources.
+
+These adapters do not sign up for paid data or download vendor data. Quotes,
+historical prices, research reports, and the separate personalized AI
+recommendation ranking still use the existing pipeline.

@@ -223,9 +223,11 @@ async def refresh_fundamentals(
     Only fields Yahoo returns are overwritten, so a missing P/E never erases a known one.
     """
     cutoff = utcnow() - max_age
+    scope = (~Stock.ticker.like("%.NS") & ~Stock.ticker.like("%.BO")) if settings.stock_fundamentals_file else true()
     due = (
         await db.execute(
             select(Stock)
+            .where(scope)
             .where(or_(Stock.fundamentals_updated_at.is_(None), Stock.fundamentals_updated_at < cutoff))
             .where(_alive(utcnow()))
             .order_by(Stock.fundamentals_updated_at.asc().nulls_first())
@@ -348,17 +350,19 @@ async def refresh_pass(db: AsyncSession) -> None:
     from app.services.fund_returns import refresh_fund_returns
     from app.services.mutual_funds import refresh_funds
     from app.services.portfolio_history import snapshot_values
+    from app.services.sourced_fundamentals import refresh_sourced_fundamentals
     from app.services.statements import refresh_statements
     from app.services.verdict_tracking import snapshot_verdicts
 
+    await refresh_sourced_fundamentals(db)
     await refresh_prices(db)
-    await refresh_funds(db)  # AMFI NAVs; no-op unless 6 hours have passed
+    await refresh_funds(db)  # configured NAV feed; no-op unless 6 hours have passed
     await refresh_fund_holdings(db)  # what held funds own; no-op unless a fund wasn't checked this week
     await refresh_fund_returns(db)  # held funds' peers' track records, weekly, 100 per pass
     # One Yahoo request per stock: in market hours, passes come every 5 minutes and this load got the server
     # rate limited, live prices included. The ~70 passes outside market hours cover every stock daily.
     if not nse_open():
-        await refresh_fundamentals(db)  # no-op unless a stock is >24h stale
+        await refresh_fundamentals(db)  # source-configured India listings are excluded
         await refresh_technicals(db)  # no-op until a day has passed
         await score_unrated_stocks(db)
         await refresh_statements(db)  # weekly per stock, 50 per pass

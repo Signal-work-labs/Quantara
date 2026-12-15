@@ -44,7 +44,26 @@ export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
                                     <Link to={`/research/${o.ticker}`} className="font-medium text-foreground hover:text-primary">{o.ticker}</Link>
                                     <YourSectorTag sector={o.sector} />
                                 </Td>
-                                <Td numeric className="font-semibold">{o.score}</Td>
+                                <Td numeric className="font-semibold">
+                                    <details>
+                                        <summary aria-label={`Why ${o.ticker} ranks #${o.rank}`} className="cursor-pointer underline decoration-dotted underline-offset-4">
+                                            {o.score.toFixed(1)}
+                                        </summary>
+                                        <div className="mt-2 min-w-28 text-left text-xs font-normal text-muted-foreground">
+                                            <p className="font-medium text-foreground">Rank #{o.rank} · match factors</p>
+                                            <ul className="mt-1 space-y-1">
+                                                {([
+                                                    ["Research", o.factors.research_score, o.weights?.research],
+                                                    ["Signals", o.factors.signal_score, o.weights?.signal],
+                                                    ["Risk fit", o.factors.risk_alignment_score, o.weights?.risk_alignment],
+                                                    ["Sector fit", o.factors.macro_fit_score, o.weights?.macro_fit],
+                                                ] as const).map(([label, value, weight]) => (
+                                                    <li key={label}>{label} {value.toFixed(1)}/100{weight != null ? ` · ${Math.round(weight * 100)}% weight` : ""}</li>
+                                                ))}
+                                            </ul>
+                                        </div>
+                                    </details>
+                                </Td>
                                 <Td numeric className="text-xs">{riskWord(o.risk)} <span className="text-muted-foreground">· {Number.isFinite(o.risk) ? o.risk.toFixed(1) : "—"}</span></Td>
                                 <Td numeric>{o.research}</Td>
                                 <Td numeric className="text-xs">{o.signal === "up" ? "Strong" : o.signal === "down" ? "Weak" : "Neutral"}</Td>
