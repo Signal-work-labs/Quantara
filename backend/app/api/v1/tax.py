@@ -1,10 +1,11 @@
-"""Tax harvesting from an uploaded tradebook. Nothing is stored: the trades are used for this one answer."""
+"""Tax harvesting from an uploaded tradebook, and mutual fund gains from a CAS statement. Nothing is stored: each
+upload is used for its one answer."""
 
 import asyncio
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -70,3 +71,16 @@ async def tax_harvest(request: HarvestRequest, current_user: CurrentUser, db: DB
     plan = harvest_plan(book, prices, today)
     plan["no_price"] = sorted(held - prices.keys())
     return plan
+
+
+@router.post("/fund-gains")
+async def fund_gains(current_user: CurrentUser, file: UploadFile = File(...), password: str = Form(..., max_length=100)) -> dict:
+    """Realised mutual fund gains per financial year, from a detailed CAMS/KFintech statement."""
+    from app.services.cas_import import CasError, read_cas
+    from app.services.cas_import import fund_gains as gains
+
+    data = await file.read()
+    try:
+        return await asyncio.to_thread(lambda: gains(read_cas(data, password)))
+    except CasError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e

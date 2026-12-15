@@ -54,3 +54,23 @@ def holdings(cas: dict[str, Any]) -> list[dict[str, Any]]:
          "cost_basis": float(r["cost"] / r["units"]) if r["has_cost"] and r["units"] else 0.0}
         for r in by_key.values()
     ]
+
+
+def fund_gains(cas: dict[str, Any]) -> dict[str, Any]:
+    """Realised gains per financial year and fund from a detailed statement (every transaction since the first
+    purchase), matched first in, first out by casparser, which also applies the holding-period rules (12 months for
+    equity funds; debt funds bought from April 2023 always short-term) and the 31 Jan 2018 grandfathering."""
+    from casparser.analysis.gains import CapitalGainsReport, IncompleteCASError
+    from casparser.types import CASData
+
+    if not any(s.get("transactions") for f in cas.get("folios") or [] for s in f.get("schemes") or []):
+        raise CasError("This statement has no transactions. Request a detailed CAS covering every transaction since your first purchase.")
+    try:
+        report = CapitalGainsReport(CASData(**cas))
+    except IncompleteCASError as e:
+        raise CasError("This statement starts after your first purchase in some funds, so their cost is missing. "
+                       "Request a detailed CAS for the period since your first purchase.") from e
+    rows = [{"fy": fy.removeprefix("FY"), "fund": name, "isin": isin, "equity": kind == "EQUITY",
+             "short_term": float(stcg), "long_term": float(ltcg_taxable)}
+            for fy, name, isin, kind, _ltcg, ltcg_taxable, stcg in report.get_summary()]
+    return {"rows": rows, "errors": [f"{name}: {why}" for name, why in report.errors]}
