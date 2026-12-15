@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Before a push: the fast half of CI for whichever of backend/ and frontend/ the push changes: lint, types, and a
+# single alembic head (two migrations on one parent broke a deploy on 15 Dec 2026). Tests stay in CI.
+# Enable once per clone: git config core.hooksPath .githooks    Skip once: git push --no-verify
+# shortcut: checks the working tree, not the pushed commits; commit or stash first for an exact answer.
+set -uo pipefail
+root=$(git rev-parse --show-toplevel)
+zero=0000000000000000000000000000000000000000
+changed=""
+while read -r _ local_sha _ remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue  # deleting a remote branch
+  base=$remote_sha
+  [ "$base" = "$zero" ] && base=$(git merge-base origin/main "$local_sha" 2>/dev/null || echo "")
+  if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null; then changed+=$'backend/\nfrontend/\n'; continue; fi
+  changed+=$(git diff --name-only "$base" "$local_sha")$'\n'
+done
+
+failed=()
+step() { echo "pre-push: $1"; shift; "$@" || failed+=("$*"); }
+
+if grep -q '^backend/' <<<"$changed"; then
+  cd "$root/backend"
+  step "ruff" uv run --quiet ruff check app alembic
+  step "mypy" uv run --quiet mypy app/
+  heads=$(uv run --quiet alembic heads 2>/dev/null | grep -c '(head)')
+  if [ "$heads" != 1 ]; then
+    echo "pre-push: alembic has $heads heads; point the newer migration's down_revision at the other"; failed+=("alembic heads")
+  fi
+fi
+
+if grep -q '^frontend/' <<<"$changed"; then
+  cd "$root/frontend"
+  command -v node >/dev/null || PATH="$(ls -d "$HOME"/.nvm/versions/node/*/bin 2>/dev/null | tail -1):$PATH"
+  info_was_dirty=$(git status --porcelain tsconfig.tsbuildinfo)
+  step "tsc" ./node_modules/.bin/tsc -b
+  [ -z "$info_was_dirty" ] && git checkout -q -- tsconfig.tsbuildinfo 2>/dev/null  # tsc rewrites it
+  step "eslint" ./node_modules/.bin/eslint .
+fi
+
+if [ ${#failed[@]} -gt 0 ]; then
+  echo "pre-push: failed: ${failed[*]}. Fix it, or push anyway with --no-verify." >&2
+  exit 1
+fi

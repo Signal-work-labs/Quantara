@@ -99,6 +99,8 @@ pnpm run dev
 
 **Frontend will be running on:** `http://localhost:5173`
 
+**Pre-push check:** run `git config core.hooksPath .githooks` once per clone. Each push then runs lint, type checks and the single-migration-head check for the parts it changes (about 10 seconds). Tests still run in CI. Use `git push --no-verify` to skip it once.
+
 ### Run it day to day (Docker)
 
 For real use, run the whole app in Docker rather than the dev servers: every service restarts
