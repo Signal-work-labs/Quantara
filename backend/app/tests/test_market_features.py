@@ -83,6 +83,7 @@ def test_indicators_on_known_series():
 
 async def _headers(client):
     login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    assert login.status_code == 200
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
@@ -120,7 +121,7 @@ async def test_overview_movers_skip_stale_prices_and_report_a_missing_feed(clien
 
 
 @pytest.mark.asyncio
-async def test_saved_screens_replace_by_name_and_stay_private(client):
+async def test_saved_screens_replace_by_name_and_stay_private(client, second_browser):
     headers = await _headers(client)
     first = await client.post("/api/v1/screens/", headers=headers, json={"name": "Value", "filters": {"roe_min": "15"}})
     assert first.status_code == 200
@@ -130,51 +131,51 @@ async def test_saved_screens_replace_by_name_and_stay_private(client):
     assert [(s["name"], s["filters"], s["sort"]) for s in listed] == [("Value", {"roe_min": "20"}, "-roe")]
     assert (await client.get("/api/v1/screens/")).status_code in (401, 403)
 
-    await client.post("/api/v1/auth/register", json={"email": "other@quantara.com", "password": "Sup3r-secret-pw!", "full_name": "O"})
-    login = await client.post("/api/v1/auth/login", json={"email": "other@quantara.com", "password": "Sup3r-secret-pw!"})
-    if login.status_code == 200:
-        other = {"Authorization": f"Bearer {login.json()['access_token']}"}
-        assert (await client.delete(f"/api/v1/screens/{first.json()['id']}", headers=other)).status_code == 404
+    other = await _other_user(second_browser)
+    assert (await second_browser.delete(f"/api/v1/screens/{first.json()['id']}", headers=other)).status_code == 404
     assert (await client.delete(f"/api/v1/screens/{first.json()['id']}", headers=headers)).status_code == 204
 
 
 async def _other_user(client):
     """A second signed-in user, to check what someone else can and can't read."""
     creds = {"email": "reader@quantara.com", "password": "Sup3r-secret-pw!"}
-    await client.post("/api/v1/auth/register", json={**creds, "full_name": "R"})
+    registration = await client.post("/api/v1/auth/register", json={**creds, "full_name": "R"})
+    assert registration.is_success
     login = await client.post("/api/v1/auth/login", json=creds)
+    assert login.status_code == 200
     return {"Authorization": f"Bearer {login.json()['access_token']}"}
 
 
 @pytest.mark.asyncio
-async def test_chats_are_saved_private_and_shared_only_with_signed_in_users(client):
-    headers, other = await _headers(client), await _other_user(client)
+async def test_chats_are_saved_private_and_shared_only_with_signed_in_users(client, second_browser):
+    headers, other = await _headers(client), await _other_user(second_browser)
     messages = [{"role": "user", "content": "Is TCS risky?", "tickers": []},
                 {"role": "assistant", "content": "Moderately.", "tickers": ["TCS.NS"]}]
     saved = await client.post("/api/v1/chat/saved", headers=headers, json={"messages": messages[:1]})
+    assert saved.is_success
     token = saved.json()["token"]
     assert len(token) >= 40
     updated = await client.put(f"/api/v1/chat/saved/{token}", headers=headers, json={"messages": messages})
     assert updated.json()["token"] == token
-    assert (await client.put(f"/api/v1/chat/saved/{token}", headers=other, json={"messages": messages})).status_code == 404
+    assert (await second_browser.put(f"/api/v1/chat/saved/{token}", headers=other, json={"messages": messages})).status_code == 404
 
     # Saved: the owner reads it; nobody else, and never without signing in
     assert (await client.get(f"/api/v1/chat/shared/{token}", headers=headers)).json()["messages"] == messages
-    assert (await client.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 404
+    assert (await second_browser.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 404
     assert (await client.get(f"/api/v1/chat/shared/{token}")).status_code in (401, 403)
 
     # Shared: the same chat (no copy) opens for other signed-in users, still not for the signed-out
     shared = await client.post("/api/v1/chat/share", headers=headers, json={"messages": messages, "listed": True, "token": token})
     assert shared.json()["token"] == token and shared.json()["listed"] is True
-    assert (await client.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 200
+    assert (await second_browser.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 200
     assert (await client.get(f"/api/v1/chat/shared/{token}")).status_code in (401, 403)
 
     # Stop sharing: private again, but kept for the owner
     await client.post("/api/v1/chat/share", headers=headers, json={"messages": messages, "listed": False, "token": token})
-    assert (await client.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 404
+    assert (await second_browser.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 404
     assert (await client.get(f"/api/v1/chat/shared/{token}", headers=headers)).status_code == 200
 
-    assert (await client.delete(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 404
+    assert (await second_browser.delete(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 404
     assert (await client.delete(f"/api/v1/chat/shared/{token}", headers=headers)).status_code == 204
     assert (await client.get(f"/api/v1/chat/shared/{token}", headers=headers)).status_code == 404
     assert (await client.get("/api/v1/market/status")).status_code in (401, 403)  # nothing is public
@@ -237,8 +238,8 @@ async def test_daily_digest_has_market_highlights_and_only_watched_stocks(db_ses
     assert "Other Co (" not in text and "OTHER.NS" not in text  # not watched: only in the market movers
 
 @pytest.mark.asyncio
-async def test_gallery_has_all_my_chats_and_only_others_shared_ones(client):
-    headers, other = await _headers(client), await _other_user(client)
+async def test_gallery_has_all_my_chats_and_only_others_shared_ones(client, second_browser):
+    headers, other = await _headers(client), await _other_user(second_browser)
     chat = [{"role": "user", "content": "Is TCS a buy?"}, {"role": "assistant", "content": "Hold.", "tickers": ["TCS.NS"]}]
     private = (await client.post("/api/v1/chat/saved", headers=headers, json={"messages": chat})).json()["token"]
     listed = (await client.post("/api/v1/chat/share", headers=headers, json={"messages": chat, "listed": True})).json()["token"]
@@ -247,7 +248,7 @@ async def test_gallery_has_all_my_chats_and_only_others_shared_ones(client):
     assert {(c["token"], c["mine"], c["listed"]) for c in mine} == {(private, True, False), (listed, True, True)}
     assert mine[0]["question"] == "Is TCS a buy?" and mine[0]["tickers"] == ["TCS.NS"] and mine[0]["messages"] == 2
 
-    theirs = (await client.get("/api/v1/chat/gallery", headers=other)).json()
+    theirs = (await second_browser.get("/api/v1/chat/gallery", headers=other)).json()
     assert [(c["token"], c["mine"]) for c in theirs] == [(listed, False)]  # never someone's private chat
     assert (await client.get("/api/v1/chat/gallery")).status_code in (401, 403)  # signed-in users only
 

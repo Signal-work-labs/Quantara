@@ -64,14 +64,13 @@ async def test_end_to_end_flow(
         assert reg_resp.status_code == 201
         reg_data = reg_resp.json()
         assert "access_token" in reg_data
-        token = reg_data["access_token"]
-        headers = {"Authorization": f"Bearer {token}"}
 
         # 3. Login
         login_payload = {"email": "e2e_user@quantara.com", "password": "securepassword123"}
         login_resp = await client.post("/api/v1/auth/login", json=login_payload)
         assert login_resp.status_code == 200
-        assert "access_token" in login_resp.json()
+        # Logging in rotates the browser cookie; use the token from that same response.
+        headers = {"Authorization": f"Bearer {login_resp.json()['access_token']}"}
 
         # 4. Fetch profile
         profile_resp = await client.get("/api/v1/users/me", headers=headers)

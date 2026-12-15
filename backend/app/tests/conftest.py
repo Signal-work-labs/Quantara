@@ -179,3 +179,12 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
         yield ac
 
     fastapi_app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def second_browser(client: AsyncClient) -> AsyncGenerator[AsyncClient, None]:
+    """Share the app's test database override, but never the first browser's cookies."""
+    async with AsyncClient(
+        transport=httpx.ASGITransport(app=fastapi_app), base_url=client.base_url
+    ) as ac:
+        yield ac
