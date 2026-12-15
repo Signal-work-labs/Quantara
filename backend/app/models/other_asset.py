@@ -19,4 +19,5 @@ class OtherAsset(Base):
     amount: Mapped[float] = mapped_column(Float, nullable=False, comment="Balance on as_of")
     as_of: Mapped[date] = mapped_column(Date, nullable=False)
     rate_pct: Mapped[float | None] = mapped_column(Float, nullable=True, comment="Interest a year, compounded yearly")
+    matures_on: Mapped[date | None] = mapped_column(Date, nullable=True, comment="Interest stops; reminded a week before")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
