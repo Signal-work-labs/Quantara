@@ -63,6 +63,7 @@ class User(Base):
 
     # Two-factor login (authenticator app). The secret is encrypted; it exists but is
     # unused until totp_enabled, which is set once the user proves their app has it.
+    passkeys: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
     totp_secret: Mapped[str | None] = mapped_column(String(512), nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(default=False, server_default="false", nullable=False)
     # Last accepted 30-second step, so a code can't be replayed

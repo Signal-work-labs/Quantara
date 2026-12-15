@@ -1,0 +1,99 @@
+import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import Panel from "@/components/Panel"
+import { Button } from "@/components/ui/button"
+import { Field, Input } from "@/components/ui/field"
+import api, { apiErrorDetail } from "@/lib/api"
+import { addPasskey, passkeySupported } from "@/lib/passkeys"
+
+interface PasskeyStatus {
+    available: boolean
+    two_factor_enabled: boolean
+    keys: { id: string; label: string; created_at: string }[]
+}
+
+export default function PasskeyCard() {
+    const { data, refetch } = useQuery({
+        queryKey: ["passkeys"],
+        queryFn: async () => (await api.get<PasskeyStatus>("/auth/passkeys")).data,
+        retry: false,
+    })
+    const [action, setAction] = useState<"add" | PasskeyStatus["keys"][number] | null>(null)
+    const [label, setLabel] = useState("My device")
+    const [password, setPassword] = useState("")
+    const [code, setCode] = useState("")
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState("")
+    const [success, setSuccess] = useState("")
+    const supported = passkeySupported()
+
+    if (!data?.available) return null
+
+    const pick = (next: typeof action) => {
+        setAction(next); setPassword(""); setCode(""); setError(""); setSuccess("")
+    }
+
+    async function submit(event: React.FormEvent) {
+        event.preventDefault()
+        if (!action || busy) return
+        setBusy(true); setError(""); setSuccess("")
+        try {
+            if (action === "add") await addPasskey(password, code, label.trim() || "My device")
+            else await api.post(`/auth/passkeys/${encodeURIComponent(action.id)}/delete`, { password, code, label: action.label })
+            setSuccess(action === "add" ? "Passkey added." : "Passkey removed.")
+            setAction(null)
+            await refetch()
+        } catch (err) {
+            setError(apiErrorDetail(err) ?? "Device verification did not finish. Try again with a new authenticator code.")
+        } finally {
+            setPassword(""); setCode(""); setBusy(false)
+        }
+    }
+
+    return (
+        <Panel id="device-passkeys" title="Device passkeys"
+            description="Use your phone’s fingerprint, face, or screen lock instead of an authenticator code after entering your password. Quantara never receives your biometric data.">
+            <div className="space-y-4 p-4 text-sm">
+                {!data.two_factor_enabled && <p>Turn on two-factor login first, then add a passkey here.</p>}
+                {data.keys.length > 0 && (
+                    <ul className="divide-y divide-border">
+                        {data.keys.map(key => (
+                            <li key={key.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                <div>{key.label}<span className="block text-xs text-muted-foreground">Added {key.created_at}</span></div>
+                                <Button variant="outline" size="sm" disabled={busy} onClick={() => pick(key)} aria-label={`Remove ${key.label}`}>Remove</Button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                {data.two_factor_enabled && !action && supported && data.keys.length < 5 && (
+                    <Button size="sm" onClick={() => pick("add")}>Add a passkey</Button>
+                )}
+                {!supported && <p className="text-muted-foreground">Passkey setup needs a supported browser and a configured device screen lock.</p>}
+                {action && (
+                    <form className="space-y-3" onSubmit={submit}>
+                        <p>{action === "add" ? "Confirm your account before adding a device." : `Remove “${action.label}” from Quantara?`}</p>
+                        {action === "add" && (
+                            <Field label="Device name">
+                                <Input id="passkey-label" maxLength={48} value={label} onChange={e => setLabel(e.target.value)} required />
+                            </Field>
+                        )}
+                        <Field label="Current password">
+                            <Input id="passkey-password" type="password" autoComplete="current-password" maxLength={128}
+                                value={password} onChange={e => setPassword(e.target.value)} required />
+                        </Field>
+                        <Field label="Authenticator code">
+                            <Input id="passkey-code" autoComplete="one-time-code" inputMode="numeric" maxLength={8}
+                                value={code} onChange={e => setCode(e.target.value)} required />
+                        </Field>
+                        <div className="flex flex-wrap gap-2">
+                            <Button size="sm" type="submit" disabled={busy}>{busy ? "Verifying…" : action === "add" ? "Verify and add" : "Verify and remove"}</Button>
+                            <Button size="sm" type="button" variant="outline" disabled={busy} onClick={() => pick(null)}>Cancel</Button>
+                        </div>
+                    </form>
+                )}
+                {error && <p role="alert" className="text-destructive">{error}</p>}
+                {success && <p role="status">{success}</p>}
+            </div>
+        </Panel>
+    )
+}

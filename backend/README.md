@@ -330,3 +330,23 @@ Mount the directory read-only into the backend when running in Docker.
 These adapters do not sign up for paid data or download vendor data. Quotes,
 historical prices, research reports, and the separate personalized AI
 recommendation ranking still use the existing pipeline.
+
+### Browser-session protection and optional device passkeys
+
+An API access or refresh token is accepted only with its matching, independent
+HttpOnly browser-session cookie. Deploying this change signs out sessions
+issued by older builds. Integrations using only bearer tokens must migrate to
+an explicitly scoped integration scheme; don't disable the browser check.
+In production the separate cookie is Secure and host-only. This protects
+against theft of one token, not a compromised browser or theft of both the
+token and its matching cookie.
+
+Set `PASSKEY_ORIGIN` to the exact HTTPS app origin without a trailing slash,
+then apply the database migration. HTTP localhost is allowed only outside
+production. Enroll under Account → Device passkeys with the current password
+and a fresh authenticator code. A user can then choose a verified device
+passkey after entering their password. Existing authenticator codes and
+recovery codes still work; disabling two-factor removes enrolled passkeys.
+The browser can use a supported fingerprint, face or device PIN; Quantara
+receives only a signed WebAuthn proof. This protects sign-in, not every app
+resume. Test an installed app on a real Android/iOS device before enabling.

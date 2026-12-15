@@ -309,7 +309,7 @@ async def test_two_factor_login(client: AsyncClient):
     assert setup.status_code == 200 and setup.json()["otpauth_uri"].startswith("otpauth://totp/")
     totp = pyotp.TOTP(setup.json()["secret"])
     # Not on until the app proves it has the secret
-    assert (await client.post("/api/v1/auth/login", json=creds)).status_code == 200
+    headers = await _auth_headers(client)  # a fresh login rotates the browser binding
     wrong = await client.post("/api/v1/auth/2fa/enable", json={"code": "000000"}, headers=headers)
     assert wrong.status_code == 400
     enable_code = totp.now()
@@ -337,6 +337,7 @@ async def test_two_factor_login(client: AsyncClient):
         "/api/v1/auth/login", json={**creds, "totp_code": recovery[0].replace("-", "").upper()}
     )
     assert rec.status_code == 200
+    headers = {"Authorization": f"Bearer {rec.json()['access_token']}"}
     again = await client.post("/api/v1/auth/login", json={**creds, "totp_code": recovery[0]})
     assert again.status_code == 401
 

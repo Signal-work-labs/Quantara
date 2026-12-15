@@ -50,6 +50,9 @@ class Settings(BaseSettings):
         "Quantara admin@example.com", description="SEC EDGAR User-Agent string"
     )
 
+    # Exact origin of the installed web app, opt-in per deployment.
+    passkey_origin: str | None = None
+
     # Slack incoming webhook for price alerts, watchlist signals and password-reset links (unset: off).
     # Every reset link goes to this one channel, so only use it when you own every account.
     slack_webhook_url: str | None = None

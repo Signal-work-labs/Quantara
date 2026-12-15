@@ -1,11 +1,11 @@
 """FastAPI main application."""
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
 import sentry_sdk
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -213,6 +213,14 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def prevent_api_caching(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    response = await call_next(request)
+    if request.url.path.startswith("/api/v1/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/health")
 async def health_check() -> dict:
     """Health check endpoint."""
@@ -242,6 +250,7 @@ from app.api.v1 import (
     chat,
     funds,
     market,
+    passkeys,
     portfolio,
     price_alerts,
     protection,
@@ -257,6 +266,7 @@ from app.api.v1 import (
 
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
+app.include_router(passkeys.router, prefix="/api/v1/auth/passkeys", tags=["auth"])
 app.include_router(research.router, prefix="/api/v1", tags=["research"])
 app.include_router(
     recommendations.router, prefix="/api/v1/recommendations", tags=["recommendations"]

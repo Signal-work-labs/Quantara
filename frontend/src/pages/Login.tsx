@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import AuthLayout, { AuthError, AuthField } from "@/components/AuthLayout"
 import { Button } from "@/components/ui/button"
 import { api, apiErrorDetail } from "@/lib/api"
+import { passkeySupported, signInWithPasskey } from "@/lib/passkeys"
 import { useAuth } from "@/context/AuthContext"
 import type { User } from "@/types"
 
@@ -16,6 +17,25 @@ export default function Login() {
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
+    const completeSignIn = async (token: string) => {
+        const { data: profile } = await api.get<User & { id: number }>("/users/me", {
+            headers: { Authorization: `Bearer ${token}` },
+        })
+        login(token, { ...profile, id: String(profile.id) })
+    }
+
+    const signInWithDevice = async () => {
+        setIsLoading(true)
+        setError(null)
+        try {
+            await completeSignIn(await signInWithPasskey(email, password))
+        } catch (err) {
+            setError(apiErrorDetail(err) ?? "Passkey sign-in didn’t finish. Try again or use your authenticator code.")
+        } finally {
+            setIsLoading(false)
+        }
+    }
+
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault()
         setIsLoading(true)
@@ -28,13 +48,7 @@ export default function Login() {
                 ...(needsCode ? { totp_code: totpCode } : {}),
             })
 
-            // Token isn't stored yet, so pass it explicitly to fetch the real profile
-            const { data: profile } = await api.get<User & { id: number }>("/users/me", {
-                headers: { Authorization: `Bearer ${data.access_token}` },
-            })
-            const user: User = { ...profile, id: String(profile.id) }
-
-            login(data.access_token, user)  // GuestRoute then sends them on to where they were headed
+            await completeSignIn(data.access_token)
         } catch (err) {
             if (apiErrorDetail(err) === "two_factor_required") {
                 setNeedsCode(true)
@@ -58,6 +72,10 @@ export default function Login() {
                     <AuthField id="totp-code" label="Two-factor code" autoComplete="one-time-code" inputMode="numeric" placeholder="123456" autoFocus
                         hint={<>The 6-digit code from your authenticator app, or a recovery code. <Link to="/reset-password" className="text-primary hover:underline">Lost both?</Link></>}
                         value={totpCode} onChange={e => setTotpCode(e.target.value)} required />
+                )}
+                {needsCode && passkeySupported() && (
+                    <Button type="button" variant="outline" className="w-full" onClick={() => void signInWithDevice()}
+                        disabled={isLoading || !email || !password}>Use a device passkey</Button>
                 )}
                 {error && <AuthError>{error}</AuthError>}
                 <Button type="submit" className="w-full" disabled={isLoading}>{isLoading ? "Signing in…" : "Sign in"}</Button>

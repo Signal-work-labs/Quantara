@@ -8,6 +8,13 @@ from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 
 from app.api.v1.audit import create_audit_log
+from app.core.browser_session import (
+    browser_proof,
+    clear_browser_cookie,
+    issue_browser_cookie,
+    matches_browser,
+    proof_digest,
+)
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
 from app.core.security import (
@@ -91,8 +98,10 @@ REFRESH_COOKIE = "quantara_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 
 
-def _issue_tokens(user: User, response: Response) -> TokenResponse:
-    claims = {"sub": str(user.id), "email": user.email, "ver": user.token_version}
+def _issue_tokens(user: User, response: Response, proof: str | None = None) -> TokenResponse:
+    digest = proof_digest(issue_browser_cookie(response, proof))
+    claims = {"sub": str(user.id), "email": user.email, "ver": user.token_version, "bnd": digest}
+    response.headers["Cache-Control"] = "no-store"
     response.set_cookie(
         REFRESH_COOKIE,
         create_refresh_token(data=claims),
@@ -109,7 +118,7 @@ async def _user_from_refresh_cookie(request: Request, db: DBSession) -> User | N
     """The active user a still-valid refresh cookie belongs to, else None."""
     token = request.cookies.get(REFRESH_COOKIE)
     payload = verify_token(token, token_type="refresh") if token else None
-    if not payload or not payload.get("sub"):
+    if not payload or not payload.get("sub") or not matches_browser(request, payload):
         return None
     user = (
         await db.execute(select(User).where(User.id == int(payload["sub"])))
@@ -267,7 +276,7 @@ async def refresh(request: Request, response: Response, db: DBSession) -> TokenR
             detail="Invalid or expired refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return _issue_tokens(user, response)
+    return _issue_tokens(user, response, browser_proof(request))
 
 
 @router.post("/change-password", response_model=TokenResponse)
@@ -427,6 +436,7 @@ class TwoFactorDisableRequest(BaseModel):
 
 def _clear_two_factor(user: User) -> None:
     user.totp_enabled = False
+    user.passkeys = None
     user.totp_secret = None
     user.totp_last_counter = None
     user.totp_recovery_codes = None
@@ -533,7 +543,9 @@ async def logout(request: Request, response: Response, db: DBSession) -> None:
     Keyed on the refresh cookie rather than the access token, so logging out still
     works after the short-lived access token has expired.
     """
-    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH)
+    response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=settings.is_production,
+                           httponly=True, samesite="strict")
+    clear_browser_cookie(response)
     user = await _user_from_refresh_cookie(request, db)
     if user is None:
         return
