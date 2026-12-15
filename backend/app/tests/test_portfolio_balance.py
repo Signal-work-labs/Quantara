@@ -278,7 +278,7 @@ async def test_retirement_goal_saves_ages_and_counts_what_you_hold(client: Async
     login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     url = "/api/v1/portfolio/retirement-goal"
-    assert (await client.get(url, headers=headers)).json() == {"goal": None, "invested": 0}
+    assert (await client.get(url, headers=headers)).json() == {"goal": None, "invested": 0, "set_aside": 0}
 
     for name in ("One", "Two"):  # every portfolio counts
         await client.post("/api/v1/portfolio/", headers=headers, json={
@@ -295,6 +295,22 @@ async def test_retirement_goal_saves_ages_and_counts_what_you_hold(client: Async
     user.retirement_goal = {**user.retirement_goal, "saved_on": (date.today() - timedelta(days=731)).isoformat()}
     await db_session.commit()
     assert (await client.get(url, headers=headers)).json()["goal"]["age"] == 32  # two years on
+
+    # Money set aside for other goals isn't counted toward retirement
+    goals_url = "/api/v1/portfolio/goals"
+    assert (await client.get(goals_url, headers=headers)).json() == {"goals": []}
+    house = {"name": "House", "target": 1500000, "by": (date.today() + timedelta(days=1830)).isoformat(), "set_aside": 1500}
+    put = await client.put(goals_url, headers=headers, json={"goals": [house, {**house, "name": "Car", "set_aside": 2000}]})
+    assert put.status_code == 200 and put.json()["goals"][0]["inflation"] == 6
+    body = (await client.get(url, headers=headers)).json()
+    assert body["set_aside"] == 3500 and body["invested"] == 0  # never below zero
+    await client.put(goals_url, headers=headers, json={"goals": [house]})
+    assert (await client.get(url, headers=headers)).json()["invested"] == 500
+    assert (await client.put(goals_url, headers=headers, json={"goals": [{**house, "target": 0}]})).status_code == 422
+    assert (await client.put(goals_url, headers=headers, json={"goals": [house] * 11})).status_code == 422
+    assert (await client.put(goals_url, headers=headers, json={"goals": []})).json() == {"goals": []}
+    assert (await client.get(url, headers=headers)).json()["invested"] == 2000
+    assert (await client.get(goals_url)).status_code in (401, 403)
 
     bad = await client.put(url, headers=headers, json={**goal, "retire_age": 25})
     assert bad.status_code == 422 and "Ages must run" in bad.text

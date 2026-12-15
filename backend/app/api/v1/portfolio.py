@@ -461,7 +461,40 @@ class RetirementGoal(BaseModel):
 
 class RetirementProgress(BaseModel):
     goal: RetirementGoal | None = Field(None, description="null until saved")
-    invested: float = Field(..., description="today's value of every rupee holding across your portfolios")
+    invested: float = Field(..., description="today's value of every rupee holding, less what other goals set aside")
+    set_aside: float = Field(0, description="set aside for your other goals, so not counted here")
+
+
+class Goal(BaseModel):
+    """A savings goal other than retirement: a target in today's rupees by a date."""
+    name: str = Field(..., min_length=1, max_length=60)
+    target: float = Field(..., gt=0, le=1e10, description="cost in today's rupees")
+    by: date
+    inflation: float = Field(6, ge=0, le=30, description="% a year the cost rises")
+    return_pct: float = Field(12, ge=0, le=50, description="% a year expected on the money")
+    set_aside: float = Field(0, ge=0, le=1e10, description="already saved for it (not counted toward retirement)")
+    monthly_now: float = Field(0, ge=0, le=1e8, description="what you invest for it each month now")
+
+
+class Goals(BaseModel):
+    goals: list[Goal] = Field(default_factory=list, max_length=10)
+
+
+@router.get("/goals", response_model=Goals)
+async def get_goals(current_user: CurrentUser, db: DBSession) -> Goals:
+    user = await db.get(User, int(current_user["id"]))
+    return Goals(goals=(user.goals if user else None) or [])
+
+
+@router.put("/goals", response_model=Goals)
+async def save_goals(body: Goals, current_user: CurrentUser, db: DBSession) -> Goals:
+    """Replace the whole list (an empty list forgets them all)."""
+    user = await db.get(User, int(current_user["id"]))
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user.goals = [g.model_dump(mode="json") for g in body.goals] or None
+    await db.commit()
+    return body
 
 
 @router.get("/retirement-goal", response_model=RetirementProgress)
@@ -476,7 +509,8 @@ async def get_retirement_goal(current_user: CurrentUser, db: DBSession) -> Retir
     if goal and goal.saved_on:
         years = (date.today() - goal.saved_on).days * 4 // 1461  # whole years, leap days included
         goal.age = min(goal.age + years, goal.retire_age)
-    return RetirementProgress(goal=goal, invested=round(invested, 2))
+    set_aside = sum(float(g.get("set_aside") or 0) for g in (user.goals if user else None) or [])
+    return RetirementProgress(goal=goal, invested=round(max(0.0, invested - set_aside), 2), set_aside=round(set_aside, 2))
 
 
 @router.put("/retirement-goal", response_model=RetirementGoal)
