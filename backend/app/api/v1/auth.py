@@ -1,5 +1,6 @@
 """Authentication API endpoints."""
 
+import time
 from datetime import timedelta
 from urllib.parse import quote
 
@@ -20,6 +21,7 @@ from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_r
 from app.core.security import (
     create_access_token,
     create_refresh_token,
+    decode_ignoring_expiry,
     encrypt_credential,
     get_password_hash,
     verify_password,
@@ -98,9 +100,12 @@ REFRESH_COOKIE = "quantara_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth"
 
 
-def _issue_tokens(user: User, response: Response, proof: str | None = None) -> TokenResponse:
+def _issue_tokens(user: User, response: Response, proof: str | None = None, locked: bool = False) -> TokenResponse:
+    """Fresh tokens; `locked`: this device asked for a passkey whenever the app opens (see refresh)."""
     digest = proof_digest(issue_browser_cookie(response, proof))
-    claims = {"sub": str(user.id), "email": user.email, "ver": user.token_version, "bnd": digest}
+    claims: dict[str, object] = {"sub": str(user.id), "email": user.email, "ver": user.token_version, "bnd": digest}
+    if locked:
+        claims["lck"] = True
     response.headers["Cache-Control"] = "no-store"
     response.set_cookie(
         REFRESH_COOKIE,
@@ -114,8 +119,8 @@ def _issue_tokens(user: User, response: Response, proof: str | None = None) -> T
     return TokenResponse(access_token=create_access_token(data=claims))
 
 
-async def _user_from_refresh_cookie(request: Request, db: DBSession) -> User | None:
-    """The active user a still-valid refresh cookie belongs to, else None."""
+async def refresh_session(request: Request, db: DBSession) -> tuple[User, dict] | None:
+    """The active user a still-valid refresh cookie from this browser belongs to, with its claims; else None."""
     token = request.cookies.get(REFRESH_COOKIE)
     payload = verify_token(token, token_type="refresh") if token else None
     if not payload or not payload.get("sub") or not matches_browser(request, payload):
@@ -125,7 +130,26 @@ async def _user_from_refresh_cookie(request: Request, db: DBSession) -> User | N
     ).scalar_one_or_none()
     if user is None or not user.is_active or payload.get("ver", 0) != user.token_version:
         return None
-    return user
+    return user, payload
+
+
+async def _user_from_refresh_cookie(request: Request, db: DBSession) -> User | None:
+    session = await refresh_session(request, db)
+    return session[0] if session else None
+
+
+LIVE_SESSION_GRACE_SECONDS = 24 * 3600
+
+
+def live_session(request: Request, refresh_claims: dict) -> bool:
+    """The app still holds this device's access token, expired or not: it hasn't been closed or left in the
+    background (the app drops the token then), so a locked device needn't unlock again to keep going."""
+    auth = request.headers.get("authorization", "")
+    claims = decode_ignoring_expiry(auth[7:]) if auth[:7].lower() == "bearer " else None
+    return bool(claims and claims.get("type", "access") == "access"
+                and claims.get("sub") == refresh_claims.get("sub") and claims.get("bnd") == refresh_claims.get("bnd")
+                and claims.get("ver") == refresh_claims.get("ver")
+                and float(claims.get("exp", 0)) > time.time() - LIVE_SESSION_GRACE_SECONDS)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -267,16 +291,21 @@ async def register(
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(request: Request, response: Response, db: DBSession) -> TokenResponse:
-    """Exchange the refresh cookie for a new access token (and rotated cookie)."""
-    user = await _user_from_refresh_cookie(request, db)
-    if user is None:
+    """Exchange the refresh cookie for a new access token (and rotated cookie). A device with the app lock on gets
+    401 app_locked instead, unless the app is still running (live_session): it then unlocks with a passkey."""
+    session = await refresh_session(request, db)
+    if session is None:
         response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return _issue_tokens(user, response, browser_proof(request))
+    user, claims = session
+    locked = bool(claims.get("lck"))
+    if locked and not live_session(request, claims):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="app_locked")
+    return _issue_tokens(user, response, browser_proof(request), locked=locked)
 
 
 @router.post("/change-password", response_model=TokenResponse)

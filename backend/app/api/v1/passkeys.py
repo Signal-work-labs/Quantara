@@ -28,11 +28,12 @@ from webauthn.helpers.structs import (
 )
 
 from app.api.v1.audit import create_audit_log
-from app.api.v1.auth import TokenResponse, _issue_tokens
+from app.api.v1.auth import REFRESH_COOKIE, TokenResponse, _issue_tokens, refresh_session
+from app.core.browser_session import browser_proof
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
-from app.core.security import verify_password
+from app.core.security import verify_password, verify_token
 from app.core.two_factor import verify_totp
 from app.models.user import User
 
@@ -136,12 +137,15 @@ def descriptors(user: User) -> list[PublicKeyCredentialDescriptor]:
 
 
 @router.get("")
-async def get_passkeys(current_user: CurrentUser, db: DBSession) -> dict[str, Any]:
+async def get_passkeys(request: Request, current_user: CurrentUser, db: DBSession) -> dict[str, Any]:
     user = await db.get(User, int(current_user["id"]))
     keys = stored_keys(user) if user else []
+    cookie = request.cookies.get(REFRESH_COOKIE)
+    claims = verify_token(cookie, token_type="refresh") if cookie else None
     return {
         "available": relying_party() is not None,
         "two_factor_enabled": bool(user and user.totp_enabled),
+        "app_lock": bool(claims and claims.get("lck")),  # this device asks for a passkey whenever the app opens
         "keys": [{k: row[k] for k in ("id", "label", "created_at")} for row in keys],
     }
 
@@ -228,12 +232,8 @@ async def authentication_options(
     return {"ceremony": handle, "options": json.loads(options_to_json(options))}
 
 
-@router.post("/login/verify", response_model=TokenResponse)
-async def verify_authentication(
-    body: Proof, request: Request, response: Response, db: DBSession, redis: RedisClient,
-) -> TokenResponse:
-    origin, rp_id = origin_for(request)
-    pending = await take_challenge(redis, "login", body.ceremony)
+async def check_assertion(db: DBSession, body: Proof, origin: str, rp_id: str, pending: Challenge) -> User:
+    """The user whose stored passkey signed the challenge (its counter moved on), else 401."""
     user = await locked_user(db, pending.user_id)
     if user is None or not user_can_use(user, pending):
         raise HTTPException(401, FAILURE)
@@ -253,8 +253,69 @@ async def verify_authentication(
     if bytes_to_base64url(verified.credential_id) != credential_id:
         raise HTTPException(401, FAILURE)
     user.passkeys = [{**row, "counter": verified.new_sign_count} if row is entry else row for row in keys]
+    return user
+
+
+@router.post("/login/verify", response_model=TokenResponse)
+async def verify_authentication(
+    body: Proof, request: Request, response: Response, db: DBSession, redis: RedisClient,
+) -> TokenResponse:
+    origin, rp_id = origin_for(request)
+    pending = await take_challenge(redis, "login", body.ceremony)
+    user = await check_assertion(db, body, origin, rp_id, pending)
     await create_audit_log(db, user_id=user.id, action="passkey_login", entity="user", entity_id=str(user.id))
     return _issue_tokens(user, response)
+
+
+class AppLock(BaseModel):
+    on: bool
+
+
+@router.post("/lock", response_model=TokenResponse)
+async def set_app_lock(
+    body: AppLock, request: Request, response: Response, current_user: CurrentUser, db: DBSession,
+) -> TokenResponse:
+    """Turn the app lock on or off for this device: fresh tokens with or without the lock flag."""
+    origin_for(request)
+    user = await db.get(User, int(current_user["id"]))
+    if user is None or (body.on and not (user.totp_enabled and stored_keys(user))):
+        raise HTTPException(400, "Add a passkey on this device first.")
+    await create_audit_log(db, user_id=user.id, action="app_lock_on" if body.on else "app_lock_off",
+                           entity="user", entity_id=str(user.id))
+    return _issue_tokens(user, response, browser_proof(request), locked=body.on)
+
+
+@router.post("/unlock/options")
+async def unlock_options(request: Request, db: DBSession, redis: RedisClient) -> dict[str, Any]:
+    """A passkey challenge for the account this locked device is signed in to."""
+    _, rp_id = origin_for(request)
+    session = await refresh_session(request, db)
+    if session is None or not session[1].get("lck"):
+        raise HTTPException(401, "Sign in again.")
+    user = session[0]
+    await enforce_rate_limit(redis, f"passkeys:unlock:{user.id}", settings.login_rate_limit_per_minute, 60)
+    if not user.totp_enabled or not stored_keys(user):
+        raise HTTPException(401, "No passkey left for this account. Sign in again.")
+    options = generate_authentication_options(
+        rp_id=rp_id, allow_credentials=descriptors(user), user_verification=UserVerificationRequirement.REQUIRED,
+        timeout=90_000,
+    )
+    handle = await save_challenge(redis, "unlock", user, options.challenge)
+    return {"ceremony": handle, "options": json.loads(options_to_json(options))}
+
+
+@router.post("/unlock/verify", response_model=TokenResponse)
+async def unlock(
+    body: Proof, request: Request, response: Response, db: DBSession, redis: RedisClient,
+) -> TokenResponse:
+    """Unlock this device with a passkey; it stays locked for the next time the app opens."""
+    origin, rp_id = origin_for(request)
+    pending = await take_challenge(redis, "unlock", body.ceremony)
+    session = await refresh_session(request, db)
+    if session is None or not session[1].get("lck") or session[0].id != pending.user_id:
+        raise HTTPException(401, FAILURE)
+    user = await check_assertion(db, body, origin, rp_id, pending)
+    return _issue_tokens(user, response, browser_proof(request), locked=True)
 
 
 @router.post("/{key_id}/delete", status_code=204)

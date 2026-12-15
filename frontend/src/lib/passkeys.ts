@@ -31,3 +31,24 @@ export async function signInWithPasskey(email: string, password: string): Promis
     })
     return result.data.access_token
 }
+
+export const APP_LOCK_KEY = "quantara-app-lock"  // remembered so a fresh sign-in on this device turns it back on
+
+export async function unlockWithPasskey(): Promise<string> {
+    const { data } = await api.post<{ ceremony: string; options: PublicKeyCredentialRequestOptionsJSON }>("/auth/passkeys/unlock/options")
+    const credential = await navigator.credentials.get({
+        publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(data.options),
+    })
+    if (!(credential instanceof PublicKeyCredential)) throw new Error("Unlock was cancelled.")
+    const result = await api.post<{ access_token: string }>("/auth/passkeys/unlock/verify", {
+        ceremony: data.ceremony, credential: credential.toJSON(),
+    })
+    return result.data.access_token
+}
+
+export async function setAppLock(on: boolean): Promise<string> {
+    const { data } = await api.post<{ access_token: string }>("/auth/passkeys/lock", { on })
+    if (on) localStorage.setItem(APP_LOCK_KEY, "1")
+    else localStorage.removeItem(APP_LOCK_KEY)
+    return data.access_token
+}

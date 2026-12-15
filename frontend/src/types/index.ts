@@ -62,4 +62,6 @@ export interface AuthState {
     isLoading: boolean
     login: (token: string, user: User) => void
     logout: () => void
+    /** Swap in a fresh access token (e.g. after turning the app lock on or off). */
+    setSessionToken: (token: string) => void
 }

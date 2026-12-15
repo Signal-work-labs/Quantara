@@ -63,6 +63,14 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
         return None
 
 
+def decode_ignoring_expiry(token: str) -> dict[str, Any] | None:
+    """A correctly signed JWT's claims even after it has expired; None if forged or malformed."""
+    try:
+        return dict(jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm], options={"verify_exp": False}))
+    except JWTError:
+        return None
+
+
 def verify_token(token: str, token_type: str = "access") -> dict[str, Any] | None:
     """Verify a JWT and return its payload if it is the expected token type."""
     payload = decode_access_token(token)

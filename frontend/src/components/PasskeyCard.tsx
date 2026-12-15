@@ -4,11 +4,14 @@ import Panel from "@/components/Panel"
 import { Button } from "@/components/ui/button"
 import { Field, Input } from "@/components/ui/field"
 import api, { apiErrorDetail } from "@/lib/api"
-import { addPasskey, passkeySupported } from "@/lib/passkeys"
+import { Switch } from "@/components/ui/switch"
+import { useAuth } from "@/context/AuthContext"
+import { addPasskey, passkeySupported, setAppLock } from "@/lib/passkeys"
 
 interface PasskeyStatus {
     available: boolean
     two_factor_enabled: boolean
+    app_lock: boolean
     keys: { id: string; label: string; created_at: string }[]
 }
 
@@ -26,6 +29,20 @@ export default function PasskeyCard() {
     const [error, setError] = useState("")
     const [success, setSuccess] = useState("")
     const supported = passkeySupported()
+    const { setSessionToken } = useAuth()
+
+    async function toggleLock(on: boolean) {
+        setBusy(true); setError(""); setSuccess("")
+        try {
+            setSessionToken(await setAppLock(on))
+            setSuccess(on ? "This device now asks for its passkey whenever Quantara opens." : "App lock is off on this device.")
+            await refetch()
+        } catch (err) {
+            setError(apiErrorDetail(err) ?? "Couldn’t change the app lock. Try again.")
+        } finally {
+            setBusy(false)
+        }
+    }
 
     if (!data?.available) return null
 
@@ -64,6 +81,11 @@ export default function PasskeyCard() {
                             </li>
                         ))}
                     </ul>
+                )}
+                {data.two_factor_enabled && supported && data.keys.length > 0 && (
+                    <Switch checked={data.app_lock} onCheckedChange={on => void toggleLock(on)} disabled={busy}
+                        label="Lock with passkey on open"
+                        description="On this device: opening Quantara, or coming back after 5 minutes away, asks for your fingerprint, face or screen lock." />
                 )}
                 {data.two_factor_enabled && !action && supported && data.keys.length < 5 && (
                     <Button size="sm" onClick={() => pick("add")}>Add a passkey</Button>
