@@ -9,6 +9,7 @@ import { Segmented } from "@/components/ui/tabs"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelSkeleton } from "@/components/Panel"
 import ChangePasswordCard from "@/components/ChangePasswordCard"
+import PasskeyCard from "@/components/PasskeyCard"
 import TwoFactorCard from "@/components/TwoFactorCard"
 import RecentActivityCard from "@/components/RecentActivityCard"
 import YourDataCard from "@/components/YourDataCard"
@@ -131,6 +132,7 @@ export default function Account() {
 
             <ChangePasswordCard />
             <TwoFactorCard />
+            <PasskeyCard />
             <RecentActivityCard />
             <YourDataCard />
         </div>

@@ -3,11 +3,12 @@
 from collections.abc import AsyncGenerator
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.browser_session import matches_browser
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.logging import get_logger
@@ -29,6 +30,7 @@ async def get_redis() -> AsyncGenerator[Redis, None]:
 
 
 async def get_current_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials, Depends(security)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
@@ -36,7 +38,7 @@ async def get_current_user(
     token = credentials.credentials
     payload = verify_token(token)
 
-    if payload is None:
+    if payload is None or not matches_browser(request, payload):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Could not validate credentials",
