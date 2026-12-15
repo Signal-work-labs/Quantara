@@ -35,6 +35,8 @@ class User(Base):
     target_mix: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # The Retirement calculator's inputs, saved to track progress against
     retirement_goal: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    # Other savings goals (app.api.v1.portfolio.Goal); money set aside for them isn't counted toward retirement
+    goals: Mapped[list | None] = mapped_column(JSON, nullable=True)
     # asset class -> AMFI scheme code the monthly SIP buys in that class, instead of what is held
     sip_funds: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     # Household details for the insurance cover planner (app.services.protection.ProtectionProfile), plus saved_on

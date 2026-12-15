@@ -335,11 +335,40 @@ export interface RetirementGoal {
     saved_on?: string | null;
 }
 
-/** Your saved retirement goal (null until saved) and today's value of every rupee holding across your portfolios. */
+/** Your saved retirement goal (null until saved), today's value of every rupee holding across your portfolios less
+ *  what other goals set aside, and that set-aside amount. */
 export const useRetirementGoal = () => {
     return useQuery({
         queryKey: ['retirementGoal'],
-        queryFn: async () => (await apiClient.get<{ goal: RetirementGoal | null; invested: number }>('/portfolio/retirement-goal')).data,
+        queryFn: async () => (await apiClient.get<{ goal: RetirementGoal | null; invested: number; set_aside?: number }>('/portfolio/retirement-goal')).data,
+    });
+};
+
+/** A savings goal other than retirement: `target` in today's rupees by the date `by`. */
+export interface SavingsGoal {
+    name: string;
+    target: number;
+    by: string;
+    inflation: number;
+    return_pct: number;
+    set_aside: number;
+    monthly_now: number;
+}
+
+export const useSavingsGoals = () => useQuery({
+    queryKey: ['goals'],
+    queryFn: async () => (await apiClient.get<{ goals: SavingsGoal[] }>('/portfolio/goals')).data,
+});
+
+/** Save the whole list of goals; retirement's figures change with what they set aside. */
+export const useSaveSavingsGoals = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async (goals: SavingsGoal[]) => (await apiClient.put<{ goals: SavingsGoal[] }>('/portfolio/goals', { goals })).data,
+        onSuccess: () => Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['goals'] }),
+            queryClient.invalidateQueries({ queryKey: ['retirementGoal'] }),
+        ]),
     });
 };
 

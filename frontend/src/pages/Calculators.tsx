@@ -3,6 +3,7 @@ import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import RetirementGoal from "@/components/RetirementGoal"
 import RetirementSip from "@/components/RetirementSip"
+import SavingsGoals from "@/components/SavingsGoals"
 import { useRetirementGoal } from "@/hooks/usePortfolios"
 import { CALCULATORS, calculate, fromGoal, goalProgress, retirement } from "@/lib/calculators"
 import { cn } from "@/lib/utils"
@@ -28,8 +29,10 @@ export default function Calculators() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Calculators" description="SIP, lump sum, retirement and tax. Projections assume a constant rate; actual returns will vary. Tax results are estimates, not tax advice." />
-            <Segmented label="Calculator" value={calc.id} onValueChange={setActiveId} items={CALCULATORS.map(c => ({ value: c.id, label: c.name }))} className="flex-wrap" />
+            <PageHeader title="Calculators" description="SIP, lump sum, retirement, your other goals and tax. Projections assume a constant rate; actual returns will vary. Tax results are estimates, not tax advice." />
+            <Segmented label="Calculator" value={activeId} onValueChange={setActiveId}
+                items={[...CALCULATORS.map(c => ({ value: c.id, label: c.name })), { value: "goals", label: "Goals" }]} className="flex-wrap" />
+            {activeId === "goals" ? <div className="max-w-4xl"><SavingsGoals /></div> : <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
                 <Panel id="calc-inputs" title={calc.name}>
                     <div className="p-4 space-y-4">
@@ -55,10 +58,11 @@ export default function Calculators() {
             </div>
             {calc.id === "retirement" && results && (
                 <div className="max-w-4xl space-y-6">
-                    {invested !== undefined && <RetirementGoal values={values} invested={invested} saved={saved} />}
+                    {invested !== undefined && <RetirementGoal values={values} invested={invested} setAside={progress.data?.set_aside ?? 0} saved={saved} />}
                     {Math.round(sip) > 0 && <RetirementSip monthly={Math.round(sip)} years={values.retireAge - values.age} />}
                 </div>
             )}
+            </>}
         </div>
     )
 }

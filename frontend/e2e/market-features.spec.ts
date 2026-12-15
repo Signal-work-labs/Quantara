@@ -606,7 +606,47 @@ test('the fund explorer searches, filters by peer group and plan, and asks with 
   await expect(page.getByRole('row', { name: /New Mid Cap Fund/ })).toHaveCount(0);
   await page.getByRole('button', { name: /Liquid/ }).click();
   await page.getByRole('button', { name: 'Regular', exact: true }).click();
-  await expect.poll(() => asked.at(-1)?.searchParams.toString()).toContain('group=liquid');
-  expect(asked.at(-1)?.searchParams.get('plan')).toBe('regular');
+  // wait for the request after both clicks: the Liquid click alone already asks with group=liquid
+  await expect.poll(() => asked.at(-1)?.searchParams.get('plan')).toBe('regular');
+  expect(asked.at(-1)?.searchParams.get('group')).toBe('liquid');
   expect(asked.at(-1)?.searchParams.get('sort')).toBe('return_3y');
+});
+
+test('goals beyond retirement: add one, see the monthly amount it needs, and retirement leaves out what it sets aside', async ({ page }) => {
+  await signedIn(page);
+  let goals: Record<string, unknown>[] = [
+    { name: 'Car', target: 500000, by: '2099-01-01', inflation: 0, return_pct: 0, set_aside: 600000, monthly_now: 0 },
+  ];
+  const puts: { goals: Record<string, unknown>[] }[] = [];
+  await page.route('**/api/v1/portfolio/goals', route => {
+    if (route.request().method() === 'PUT') { const body = route.request().postDataJSON(); puts.push(body); goals = body.goals; }
+    return route.fulfill({ json: { goals } });
+  });
+  await page.route('**/api/v1/portfolio/retirement-goal', route =>
+    route.fulfill({ json: { goal: null, invested: 400000, set_aside: 600000 } }));
+  await page.goto('/calculators');
+  await page.getByRole('button', { name: 'Goals' }).click();
+  const panel = page.getByRole('region', { name: 'Your goals' });
+  await expect(panel).toContainText('Car');
+  await expect(panel).toContainText("What you've set aside (₹6,00,000) gets there on its own.");
+
+  const inTwoYears = new Date(Date.now() + 730 * 86400000).toISOString().slice(0, 10);
+  await panel.getByLabel('Goal', { exact: true }).fill('House down payment');
+  await panel.getByLabel('Need it by').fill(inTwoYears);
+  await panel.getByLabel('Costs today').fill('1200000');
+  await panel.getByLabel('Price rise a year').fill('0');
+  await panel.getByLabel('Return a year').fill('0');
+  await panel.getByRole('button', { name: 'Add goal' }).click();
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0].goals).toHaveLength(2);
+  expect(puts[0].goals[1]).toMatchObject({ name: 'House down payment', target: 1200000, by: inTwoYears, set_aside: 0, monthly_now: 0 });
+  await expect(panel).toContainText('Behind');
+  await expect(panel).toContainText('Investing ₹50,000 a month gets you there.');  // 12 lakh over 24 months at 0%
+
+  await panel.getByRole('button', { name: 'Delete Car' }).click();
+  await expect.poll(() => puts.length).toBe(2);
+  expect(puts[1].goals.map(g => g.name)).toEqual(['House down payment']);
+
+  await page.getByRole('button', { name: 'Retirement' }).click();
+  await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('leaving out ₹6,00,000 set aside for your other goals');
 });

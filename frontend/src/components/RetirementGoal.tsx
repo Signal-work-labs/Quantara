@@ -6,13 +6,13 @@ import { cn } from "@/lib/utils"
 
 /** Under the Retirement calculator: whether what you hold today plus the SIP you do now reaches the corpus, and the
  *  SIP that would. */
-export default function RetirementGoal({ values, invested, saved }: { values: Record<string, number>; invested: number; saved: Goal | null }) {
+export default function RetirementGoal({ values, invested, setAside, saved }: { values: Record<string, number>; invested: number; setAside: number; saved: Goal | null }) {
     const save = useSaveRetirementGoal()
     const { corpus, projected, needed, onTrack } = goalProgress(values, invested)
     const at = `at ${values.retireAge}`
     return (
         <Panel id="retirement-goal" title="Your progress"
-            description={`Counting ${inr(invested)} you hold across your portfolios today, growing at ${values.preReturn}% a year.`}>
+            description={`Counting ${inr(invested)} you hold across your portfolios today${setAside > 0 ? ` (leaving out ${inr(setAside)} set aside for your other goals)` : ""}, growing at ${values.preReturn}% a year.`}>
             <div className="p-4 space-y-3 text-sm">
                 <p className={cn("font-medium", onTrack ? "text-q-risk-low" : "text-q-risk-high")}>{onTrack ? "On track" : "Behind"}</p>
                 <p>

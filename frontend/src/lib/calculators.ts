@@ -1,5 +1,5 @@
 /** Investment calculators: plain compounding maths, no data or API. */
-import type { RetirementGoal as Goal } from "@/hooks/usePortfolios"
+import type { RetirementGoal as Goal, SavingsGoal } from "@/hooks/usePortfolios"
 
 export interface CalcField { key: string; label: string; initial: number }
 export interface CalcRow { label: string; value: string }
@@ -37,6 +37,20 @@ export function goalProgress(values: Record<string, number>, invested: number) {
     const perRupee = annuityDue(1, rate, months)
     const projected = grown + values.monthlyNow * perRupee
     return { corpus, projected, needed: perRupee > 0 ? Math.max(0, (corpus - grown) / perRupee) : 0, onTrack: projected >= corpus }
+}
+
+/** A savings goal on `today` (YYYY-MM-DD): its cost by then, where what's set aside plus the monthly amount lands, and
+ *  the monthly amount that gets there (0 when what's set aside is enough on its own). */
+export function savingsGoalProgress(g: SavingsGoal, today: string) {
+    const days = (Date.parse(`${g.by}T00:00Z`) - Date.parse(`${today}T00:00Z`)) / 86_400_000
+    const months = Math.max(0, Math.round(days / 30.4375)), rate = g.return_pct / 1200
+    const cost = g.target * Math.pow(1 + g.inflation / 100, months / 12)
+    const grown = g.set_aside * Math.pow(1 + rate, months)
+    const perRupee = annuityDue(1, rate, months)
+    const projected = grown + g.monthly_now * perRupee
+    // with no months left, nothing monthly can help: what's missing is due now
+    const needed = grown >= cost ? 0 : perRupee > 0 ? (cost - grown) / perRupee : Infinity
+    return { months, cost, projected, needed, onTrack: projected >= cost }
 }
 
 // The Retirement calculator's fields <-> a saved goal
