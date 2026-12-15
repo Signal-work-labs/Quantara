@@ -432,7 +432,8 @@ test('savings outside the portfolios can be added, and only FDs, PPF and EPF ask
       return route.fulfill({ status: 201, json: {} });
     }
     return route.fulfill({ json: { total: saved.length ? 107000 : 0, by_class: {}, assets: saved.length ? [
-      { id: 1, kind: 'fd', name: 'Example FD', amount: 100000, as_of: '2025-12-14', rate_pct: 7, asset_class: 'debt', value: 107000 }] : [] } });
+      { id: 1, kind: 'fd', name: 'Example FD', amount: 100000, as_of: '2025-12-14', rate_pct: 7, matures_on: '2027-03-01', asset_class: 'debt', value: 107000, tracks_gold: false },
+      { id: 2, kind: 'gold', name: 'Example coins', amount: 50000, as_of: '2025-12-14', rate_pct: null, matures_on: null, asset_class: 'gold', value: 62500, tracks_gold: true }] : [] } });
   });
   await page.goto('/portfolios');
   const card = page.getByRole('region', { name: 'Other savings' });
@@ -440,10 +441,14 @@ test('savings outside the portfolios can be added, and only FDs, PPF and EPF ask
   await form.getByLabel('Name').fill('Example FD');
   await form.getByLabel('Amount').fill('100000');
   await form.getByLabel('Interest a year').fill('7');
+  await form.getByLabel('Matures on').fill('2027-03-01');
   await form.getByRole('button', { name: 'Add' }).click();
   await expect(card.getByRole('row', { name: /Example FD/ })).toContainText('₹1,07,000');
-  expect(saved[0]).toMatchObject({ kind: 'fd', name: 'Example FD', amount: 100000, rate_pct: 7 });
+  expect(saved[0]).toMatchObject({ kind: 'fd', name: 'Example FD', amount: 100000, rate_pct: 7, matures_on: '2027-03-01' });
+  await expect(card.getByRole('row', { name: /Example FD/ })).toContainText('matures 2027-03-01');
+  await expect(card.getByRole('row', { name: /Example coins/ })).toContainText("at today's gold price");
   await card.getByLabel('Kind').click();
   await page.getByRole('option', { name: 'Cash' }).click();
   await expect(form.getByLabel('Interest a year')).toHaveCount(0);
+  await expect(form.getByLabel('Matures on')).toHaveCount(0);  // cash doesn't mature
 });

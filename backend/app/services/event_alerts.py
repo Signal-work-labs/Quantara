@@ -152,10 +152,25 @@ async def portfolio_section(db: AsyncSession, user_id: int, today: date) -> str 
         held |= set((await db.execute(select(WatchlistItem.ticker).where(WatchlistItem.user_id == user_id))).scalars())
         if line := await verdict_changes(db, held, user.risk_level, today, timedelta(days=1)):
             lines.append(line)
+    lines += await maturities(db, user_id, today)
     if not lines:
         return None
     url = f"{settings.frontend_url.rstrip('/')}/portfolios"
     return f"*<{url}|Your portfolios>*\n" + "\n".join(f"• {line}" for line in lines)
+
+
+MATURITY_NOTICE_DAYS = 7
+
+
+async def maturities(db: AsyncSession, user_id: int, today: date) -> list[str]:
+    """A line for each saving entered by hand that matures within a week, every day until it does."""
+    from app.models.other_asset import OtherAsset
+
+    due = (await db.execute(select(OtherAsset).where(
+        OtherAsset.user_id == user_id, OtherAsset.matures_on >= today,
+        OtherAsset.matures_on <= today + timedelta(days=MATURITY_NOTICE_DAYS)).order_by(OtherAsset.matures_on))).scalars()
+    return [f"{a.name} matures {'today' if a.matures_on == today else f'on {a.matures_on:%a %d %b}'}: "
+            "plan where the money goes next" for a in due if a.matures_on]
 
 
 async def verdict_changes(db: AsyncSession, tickers: set[str], risk_level: str, today: date, back: timedelta) -> str | None:

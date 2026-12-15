@@ -89,9 +89,13 @@ def benchmark_index(days: list[date], closes: dict[date, float]) -> list[float |
 
 async def benchmark_closes(currency: str, since: date) -> dict[date, float]:
     """Daily closes of the currency's benchmark from Yahoo, by IST date; {} when Yahoo can't be reached."""
+    return await daily_closes(BENCHMARKS[currency][0], since)
+
+
+async def daily_closes(symbol: str, since: date) -> dict[date, float]:
+    """Daily closes of a Yahoo symbol back to about `since` (5 years at most), by IST date; {} when unreachable."""
     from app.services.yahoo_market import _cached, _spark
 
-    symbol = BENCHMARKS[currency][0]
     span = (datetime.now(IST).date() - since).days
     range_ = "3mo" if span < 80 else "1y" if span < 360 else "5y"
 

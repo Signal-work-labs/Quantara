@@ -140,10 +140,16 @@ test('dashboard shows each portfolio with its holdings and their news', async ({
     ] },
   }] } }));
 
-  await page.route('**/api/v1/assets/', route => route.fulfill({ json: { assets: [], total: 900, by_class: { debt: 900 } } }));
+  const inTenDays = new Date(Date.now() + 10 * 864e5).toISOString().slice(0, 10);
+  await page.route('**/api/v1/assets/', route => route.fulfill({ json: { total: 900, by_class: { debt: 900 }, assets: [
+    { id: 1, kind: 'fd', name: 'Example FD', amount: 850, as_of: '2025-12-01', rate_pct: 7, matures_on: inTenDays, asset_class: 'debt', value: 900, tracks_gold: false },
+    { id: 2, kind: 'fd', name: 'Far FD', amount: 1, as_of: '2025-12-01', rate_pct: 7, matures_on: '2030-01-01', asset_class: 'debt', value: 1, tracks_gold: false }] } }));
   await page.goto('/');
   const money = page.getByRole('region', { name: 'Your money' });  // the headline: every portfolio together
   await expect(money).toContainText('Net worth₹10,000');  // plus savings entered by hand
+  const maturing = money.getByRole('list', { name: 'Maturing soon' });
+  await expect(maturing).toContainText('Example FD matures');
+  await expect(maturing).not.toContainText('Far FD');  // more than 90 days away
   await expect(money).toContainText('Value now₹9,100');
   await expect(money).toContainText('+₹90.00+1.00%today');
   await expect(money).toContainText('Gain or loss so far+₹1,100+13.75%');

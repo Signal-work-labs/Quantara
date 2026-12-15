@@ -442,8 +442,8 @@ export const useStockExposure = (ticker: string) => {
 };
 
 export type AssetKind = 'fd' | 'ppf' | 'epf' | 'gold' | 'cash';
-export interface AssetInput { kind: AssetKind; name: string; amount: number; as_of: string; rate_pct: number | null }
-export interface OtherAsset extends AssetInput { id: number; asset_class: 'debt' | 'gold' | 'cash'; value: number }
+export interface AssetInput { kind: AssetKind; name: string; amount: number; as_of: string; rate_pct: number | null; matures_on: string | null }
+export interface OtherAsset extends AssetInput { id: number; asset_class: 'debt' | 'gold' | 'cash'; value: number; tracks_gold: boolean }
 
 /** Savings outside the portfolios, entered by hand: FDs, PPF and EPF grow at their rate. */
 export const useOtherAssets = () => useQuery({

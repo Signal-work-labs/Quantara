@@ -16,6 +16,8 @@ const MIX = [
     { key: "cash", label: "Cash", className: "bg-muted-foreground/50" },
 ] as const
 
+const isoDay = (daysAhead: number) => new Date(Date.now() + daysAhead * 864e5).toISOString().slice(0, 10)
+
 /** The dashboard's headline: what all your portfolios are worth now, today's move, the gain so far, and the asset mix
  *  against your target. */
 export default function NetWorth() {
@@ -27,6 +29,9 @@ export default function NetWorth() {
     const { data: other } = useOtherAssets()
     const extra = typeof other?.total === "number" ? other.total : 0
     const invested = main?.currency === "INR" ? main.market_value : 0
+    const now = isoDay(0), soon = isoDay(90)
+    const maturing = (Array.isArray(other?.assets) ? other.assets : [])
+        .filter(a => a.matures_on && a.matures_on >= now && a.matures_on <= soon).sort((a, b) => a.matures_on!.localeCompare(b.matures_on!))
     // Savings entered by hand join the mix by value: the portfolios' mix is % of their own value
     const mix = balance?.mix?.INR && extra > 0 && invested > 0
         ? Object.fromEntries(MIX.map(m => [m.key, ((balance.mix.INR[m.key] ?? 0) * invested / 100 + (other?.by_class?.[m.key] ?? 0)) / (invested + extra) * 100]))
@@ -64,6 +69,16 @@ export default function NetWorth() {
                                 </div>
                                 <StackedBar label="Asset mix" segments={MIX.map(m => ({ label: m.label, pct: mix[m.key] ?? 0, className: m.className }))} />
                             </div>
+                        )}
+                        {maturing.length > 0 && (
+                            <ul aria-label="Maturing soon" className="space-y-1.5 border-t border-border pt-4 text-sm">
+                                {maturing.map(a => (
+                                    <li key={a.id} className="flex justify-between gap-3">
+                                        <Link to="/portfolios#other-assets" className="truncate text-foreground hover:text-primary">{a.name} matures</Link>
+                                        <span className="shrink-0 text-muted-foreground">{new Date(a.matures_on!).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · <Amount value={a.value} /></span>
+                                    </li>
+                                ))}
+                            </ul>
                         )}
                         {split.length > 1 && (
                             <ul aria-label="Split across portfolios" className="space-y-1.5 border-t border-border pt-4 text-sm">
