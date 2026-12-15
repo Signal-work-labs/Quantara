@@ -3,7 +3,7 @@
 
 import re
 from datetime import datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -120,7 +120,7 @@ def to_search_item(stock: Any) -> StockSearchItem:
             return by_label.get(METRICS[key])
     else:
         def metric(key: str) -> float | None:
-            return getattr(stock, key)
+            return cast(float | None, getattr(stock, key))
     sig_str = "Unrated"
     if stock.research_score is not None:
         sig_str = "Neutral"

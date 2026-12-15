@@ -30,7 +30,7 @@ async def refresh_sourced_fundamentals(
         logger.warning("Stock export rejected; last verified inputs retained", error_type=type(exc).__name__)
         return 0
 
-    stocks = {}
+    stocks: dict[str, Stock] = {}
     tickers = [row.ticker for row in batch.rows]
     for start in range(0, len(tickers), 500):
         stmt = select(Stock).where(Stock.ticker.in_(tickers[start:start + 500]))
