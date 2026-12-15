@@ -25,8 +25,11 @@ old=$(git rev-parse HEAD); new=$(git rev-parse "origin/$BRANCH")
 [ "$old" = "$new" ] && exit 0
 [ -f /tmp/quantara-deploy.skip ] && [ "$(cat /tmp/quantara-deploy.skip)" = "$new" ] && exit 0  # already refused
 
-# CI runs on pull requests, so a merge commit's checks live on the PR head (its second parent)
-ci_sha=$(git rev-parse -q --verify "$new^2" || echo "$new")
+# CI runs on pull requests, so a merge's checks live on the PR head: a merge commit's second parent, or for a
+# squash merge (one parent, no checks of its own: once read as "passed") the head of the PR GitHub links it to
+ci_sha=$(git rev-parse -q --verify "$new^2" || curl -fsS -m 20 "https://api.github.com/repos/$REPO/commits/$new/pulls" |
+  python3 -c 'import json, sys; prs = json.load(sys.stdin); print(prs[0]["head"]["sha"] if prs else "")' || true)
+ci_sha=${ci_sha:-$new}
 ci=$(curl -fsS -m 20 "https://api.github.com/repos/$REPO/commits/$ci_sha/check-runs?per_page=100" | python3 -c '
 import json, sys
 runs = json.load(sys.stdin).get("check_runs", [])
