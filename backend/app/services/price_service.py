@@ -82,6 +82,7 @@ def fetch_quotes(tickers: list[str]) -> dict[str, tuple[float, float | None]]:
         if t not in closes:
             continue
         series = closes[t].dropna()
+        series = series[series > 0]  # Yahoo gives rights entitlements (-RE) a close of 0
         if series.empty:
             continue
         prev = float(series.iloc[-2]) if len(series) > 1 else None
@@ -206,6 +207,15 @@ def fetch_fundamentals(ticker: str) -> dict[str, Any] | None:
     }
 
 
+# Values no real company has: Yahoo's errors (a 175% dividend yield; a 15-million-% margin on ₹80 of revenue).
+# Stored as None, which the refresh writes too, so an earlier junk value is cleared rather than kept.
+IMPLAUSIBLE = {"dividend_yield_pct": 25.0, "profit_margin_pct": 1000.0}
+
+
+def _plausible(data: dict[str, Any]) -> dict[str, Any]:
+    return {k: None if k in IMPLAUSIBLE and v is not None and abs(v) > IMPLAUSIBLE[k] else v for k, v in data.items()}
+
+
 def _scaled(value: Any, factor: float) -> float | None:
     """value * factor, rounded; None for missing or non-numeric values (Yahoo sometimes sends 'Infinity')."""
     try:
@@ -250,8 +260,8 @@ async def refresh_fundamentals(
             # 445 such stocks filled every batch, so held stocks went 5 days without fresh fundamentals
             stock.fundamentals_updated_at = utcnow()
             continue
-        for field, value in data.items():
-            if value is not None:
+        for field, value in _plausible(data).items():
+            if value is not None or (field in IMPLAUSIBLE and data[field] is not None):
                 setattr(stock, field, value)
         stock.fundamentals_updated_at = utcnow()
         updated += 1

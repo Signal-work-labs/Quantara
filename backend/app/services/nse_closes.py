@@ -109,10 +109,13 @@ async def fix_previous_closes(prevs: dict[str, float | None], now: datetime | No
     now = now or datetime.now(UTC)
     if not nse_traded_today(now) or not any(t.endswith(".NS") for t in prevs):
         return prevs
-    official = await closes_before(now.astimezone(IST).date())
+    _, official = await session_before(now.astimezone(IST).date())
     out = dict(prevs)
     for t, prev in prevs.items():
-        close = official.get(t)
-        if close and (not prev or abs(close / prev - 1) <= MAX_GAP):
+        close, before = official.get(t, (None, None))
+        # A gap over MAX_GAP is a split, unless Yahoo's close is NSE's one from the day before: then Yahoo skipped
+        # that day and the stock really moved that much (a 20% circuit, 15 Dec 2026)
+        skipped = prev is not None and before is not None and abs(before - prev) < 0.005
+        if close and (not prev or abs(close / prev - 1) <= MAX_GAP or skipped):
             out[t] = close
     return out
