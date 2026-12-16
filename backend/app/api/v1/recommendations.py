@@ -10,6 +10,7 @@ from app.core.dependencies import CurrentUser, DBSession
 from app.models.recommendation import Recommendation
 from app.models.signal import Signal
 from app.models.stock import Stock
+from app.services.price_service import DEAD_AFTER
 from app.services.recommendation_engine import RecommendationEngine, signal_score
 from app.services.stock_call import ScoreAdjustment, ScoreInput
 
@@ -84,7 +85,8 @@ async def get_recommendations(
     for ticker, strength, data in (await db.execute(select(Signal.ticker, Signal.strength, Signal.data))).all():
         by_ticker.setdefault(ticker, []).append((strength, data))
 
-    # Only stocks with computed risk and research scores can be ranked
+    # Only stocks with computed risk and research scores, still trading (priced within DEAD_AFTER), can be ranked
+    priced_since = utcnow() - DEAD_AFTER
     candidate_stocks = [
         {
             "ticker": s.ticker,
@@ -95,6 +97,7 @@ async def get_recommendations(
         }
         for s in stocks_db
         if s.risk_score is not None and s.research_score is not None
+        and s.price_updated_at is not None and s.price_updated_at >= priced_since
     ]
 
     # 4. Filter by risk band
