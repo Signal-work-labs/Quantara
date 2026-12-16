@@ -11,6 +11,7 @@ BHAV = """SYMBOL, SERIES, DATE1, PREV_CLOSE, OPEN_PRICE, HIGH_PRICE, LOW_PRICE, 
 EXLABS, EQ, 09-Dec-2026, 1603.00, 1605, 1640, 1600, 1629, 1629.00, 1620
 EXSME, SM, 09-Dec-2026, 50.00, 50, 51, 49, 50.5, 50.50, 50
 EXSPLIT, EQ, 09-Dec-2026, 680.00, 680, 700, 670, 691, 691.90, 690
+EXCIRCUIT, EQ, 09-Dec-2026, 30.00, 30, 36, 30, 36, 36.00, 35
 EXBOND, N1, 09-Dec-2026, 100.00, 100, 100, 100, 100, 100.00, 100
 """
 # Wednesday 10 Dec 2026, 12:30 IST (07:00 UTC), and the same day before the open
@@ -20,22 +21,25 @@ BEFORE_OPEN = datetime(2026, 12, 10, 3, 0, tzinfo=UTC)
 
 def test_parse_keeps_equity_series_only():
     assert nse_closes.parse_bhavcopy(BHAV) == {
-        "EXLABS.NS": (1629.0, 1603.0), "EXSME.NS": (50.5, 50.0), "EXSPLIT.NS": (691.9, 680.0)}
+        "EXLABS.NS": (1629.0, 1603.0), "EXSME.NS": (50.5, 50.0), "EXSPLIT.NS": (691.9, 680.0),
+        "EXCIRCUIT.NS": (36.0, 30.0)}
 
 
 @pytest.mark.asyncio
 async def test_official_close_replaces_yahoos_once_the_session_begins(monkeypatch):
-    async def closes(day):
+    async def session(day):
         assert day == date(2026, 12, 10)
-        return {t: close for t, (close, _) in nse_closes.parse_bhavcopy(BHAV).items()}
+        return date(2026, 12, 9), nse_closes.parse_bhavcopy(BHAV)
 
-    monkeypatch.setattr(nse_closes, "closes_before", closes)
-    yahoo = {"EXLABS.NS": 1603.0, "EXSPLIT.NS": 138.38, "EXSME.NS": None, "AAPL": 200.0, "GONE.NS": 10.0}
+    monkeypatch.setattr(nse_closes, "session_before", session)
+    yahoo = {"EXLABS.NS": 1603.0, "EXSPLIT.NS": 138.38, "EXSME.NS": None, "AAPL": 200.0, "GONE.NS": 10.0,
+             "EXCIRCUIT.NS": 30.0}
     fixed = await nse_closes.fix_previous_closes(yahoo, IN_SESSION)
     assert fixed["EXLABS.NS"] == 1629.0  # Yahoo had skipped 9 Dec and given 8 Dec's close
     assert fixed["EXSME.NS"] == 50.5
     assert fixed["EXSPLIT.NS"] == 138.38  # a 1:5 split goes ex today: Yahoo's adjusted close stays
     assert fixed["AAPL"] == 200.0 and fixed["GONE.NS"] == 10.0
+    assert fixed["EXCIRCUIT.NS"] == 36.0  # a 20% move Yahoo skipped (its close is NSE's day-before one), not a split
     assert await nse_closes.fix_previous_closes(yahoo, BEFORE_OPEN) == yahoo  # Yahoo's last bar is still yesterday's
 
 

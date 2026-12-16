@@ -57,17 +57,17 @@ async def test_refresh_survives_download_failure(db_session, monkeypatch):
 
 def test_fetch_quotes_parses_batched_download(monkeypatch):
     idx = pd.date_range("2026-10-19", periods=3)
-    frame = pd.DataFrame({"AAPL": [1.0, 2.0, 3.0], "NODATA": [None, None, None]}, index=idx)
+    frame = pd.DataFrame({"AAPL": [1.0, 2.0, 3.0], "NODATA": [None, None, None], "X-RE.NS": [0.0, 0.0, 0.0]}, index=idx)
     monkeypatch.setattr(price_service.yf, "download", lambda *a, **k: {"Close": frame})
 
-    assert price_service.fetch_quotes(["AAPL", "NODATA", "MISSING"]) == {"AAPL": (3.0, 2.0)}
+    assert price_service.fetch_quotes(["AAPL", "NODATA", "MISSING", "X-RE.NS"]) == {"AAPL": (3.0, 2.0)}
 
 
 @pytest.mark.asyncio
 async def test_refresh_fundamentals_maps_sector_and_keeps_known_values(db_session, monkeypatch):
 
     db_session.add_all([
-        Stock(ticker="TMCV.NS", name="TMCV.NS", pe_ratio=16.0),
+        Stock(ticker="TMCV.NS", name="TMCV.NS", pe_ratio=16.0, dividend_yield_pct=175.0, profit_margin_pct=12.0),
         Stock(ticker="AAPL", name="Apple", fundamentals_updated_at=utcnow()),  # fresh
     ])
     await db_session.commit()
@@ -76,7 +76,8 @@ async def test_refresh_fundamentals_maps_sector_and_keeps_known_values(db_sessio
     def _fake(ticker):
         calls.append(ticker)
         return {"name": "Tata Motors Limited", "sector": "Consumer Discretionary",
-                "market_cap": 1.46e12, "pe_ratio": None, "beta": 0.84}
+                "market_cap": 1.46e12, "pe_ratio": None, "beta": 0.84,
+                "dividend_yield_pct": 175.2, "profit_margin_pct": 15474338.0}
 
     monkeypatch.setattr(price_service, "fetch_fundamentals", _fake)
     assert await price_service.refresh_fundamentals(db_session) == 1
@@ -85,6 +86,8 @@ async def test_refresh_fundamentals_maps_sector_and_keeps_known_values(db_sessio
     tm = (await db_session.execute(select(Stock).where(Stock.ticker == "TMCV.NS"))).scalar_one()
     assert (tm.name, tm.market_cap, tm.beta) == ("Tata Motors Limited", 1.46e12, 0.84)
     assert tm.pe_ratio == 16.0  # missing P/E never erases a known one
+    # Yahoo's impossible values are dropped, and clear the junk one stored before
+    assert (tm.dividend_yield_pct, tm.profit_margin_pct) == (None, None)
     assert tm.fundamentals_updated_at is not None
 
 
