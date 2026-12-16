@@ -97,7 +97,7 @@ async def refresh_shareholding(db: AsyncSession) -> int:
     tracked = set((await db.execute(select(Stock.ticker).where(Stock.ticker.ilike("%.NS")))).scalars())
     if not tracked:
         return 0
-    async with httpx.AsyncClient(timeout=60.0, headers=_HEADERS) as client:
+    async with httpx.AsyncClient(timeout=60.0, headers=_HEADERS, follow_redirects=True) as client:
         latest = await _get_json(client, MASTER)
         await _store(db, [r for r in parse_rows(latest or []) if r["ticker"] in tracked])
         quarters: dict[str, list[tuple[date, float]]] = {}
@@ -199,7 +199,7 @@ async def shareholding_pattern(db: AsyncSession, ticker: str) -> list[Shareholdi
     rows = (await db.execute(query)).scalars().all()
     missing = [r for r in rows if r.fii_pct is None and links.get(r.quarter)]
     if missing:
-        async with httpx.AsyncClient(timeout=60.0, headers=_HEADERS) as client:
+        async with httpx.AsyncClient(timeout=60.0, headers=_HEADERS, follow_redirects=True) as client:
             parsed = await asyncio.gather(*(_fetch_pattern(client, links[r.quarter]) for r in missing))
         for row, values in zip(missing, parsed, strict=True):
             if values:
