@@ -1,10 +1,12 @@
 """Tests for Recommendations API and Engine."""
 
+from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from app.api.v1.recommendations import get_recommendations
+from app.core.clock import utcnow
 from app.models.recommendation import Recommendation
 from app.models.stock import Stock
 from app.services.recommendation_engine import RecommendationEngine
@@ -29,6 +31,7 @@ def sample_stocks():
             sector="Technology",
             risk_score=50.0,
             research_score=85.0,
+            price_updated_at=utcnow(),
         ),
         Stock(
             ticker="MSFT",
@@ -36,6 +39,7 @@ def sample_stocks():
             sector="Technology",
             risk_score=45.0,
             research_score=90.0,
+            price_updated_at=utcnow(),
         ),
         Stock(
             ticker="TSLA",
@@ -43,6 +47,7 @@ def sample_stocks():
             sector="Consumer Discretionary",
             risk_score=75.0,
             research_score=65.0,
+            price_updated_at=utcnow(),
         ),
     ]
 
@@ -56,8 +61,12 @@ async def test_get_recommendations_with_db_stocks(mock_current_user, sample_stoc
     # Setup mock executes
     # 1st execute: select(Stock)
     mock_stock_result = MagicMock()
-    unrated = Stock(ticker="NEW", name="Unscored", sector="Technology")
-    mock_stock_result.scalars().all.return_value = [*sample_stocks, unrated]
+    unrated = Stock(ticker="NEW", name="Unscored", sector="Technology", price_updated_at=utcnow())
+    # Scored but no longer trading (e.g. a demerged ticker): last priced 8 days ago, or never
+    gone = Stock(ticker="GONE", name="Demerged", sector="Technology", risk_score=45.0, research_score=99.0,
+                 price_updated_at=utcnow() - timedelta(days=8))
+    never = Stock(ticker="NEVER", name="Unpriced", sector="Technology", risk_score=45.0, research_score=99.0)
+    mock_stock_result.scalars().all.return_value = [*sample_stocks, unrated, gone, never]
 
     # 2nd execute: select(Signal.ticker, func.avg(Signal.strength)).group_by(Signal.ticker)
     mock_sig_result = MagicMock()
@@ -83,6 +92,7 @@ async def test_get_recommendations_with_db_stocks(mock_current_user, sample_stoc
     assert response.user_risk_level == "Moderate"
     assert len(response.recommendations) > 0
     assert "NEW" not in {r.ticker for r in response.recommendations}  # no invented scores
+    assert not {"GONE", "NEVER"} & {r.ticker for r in response.recommendations}  # dead tickers aren't recommended
     assert all(r.reasoning_metadata["risk_score"] is not None for r in response.recommendations)
     assert all(r.reasoning_metadata["score_weights"] == RecommendationEngine.WEIGHTS for r in response.recommendations)
 
