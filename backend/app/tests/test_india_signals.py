@@ -3,13 +3,15 @@
 import json
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from sqlalchemy import select
 
 from app.models.listed_security import ListedSecurity
+from app.models.shareholding import Shareholding
 from app.models.signal import Signal as DBSignal
 from app.models.stock import Stock
-from app.services import india_signals
+from app.services import india_signals, shareholding
 from app.services.india_signals import deal_signal, parse_deals, parse_pledges, pledge_signal
 from app.services.recommendation_engine import signal_score
 
@@ -67,3 +69,37 @@ async def test_run_stores_signals_for_tracked_nse_stocks_once(db_session, monkey
     await india_signals.run_india_signals(db_session)  # the hourly pass sees the same day's file again
     stored = (await db_session.execute(select(DBSignal.signal_type))).scalars().all()
     assert sorted(stored) == ["large_deal", "promoter_pledge"]
+
+
+def _nse_moved(monkeypatch, pages: dict[str, str]) -> None:
+    """Serve `pages` the way NSE does since Nov 2026: www.nseindia.com/api answers 301 to www.nseindia.in."""
+    def handle(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if url.startswith("https://www.nseindia.com/api/"):
+            return httpx.Response(301, headers={"Location": url.replace("nseindia.com", "nseindia.in", 1)})
+        return httpx.Response(200, text=pages[url]) if url in pages else httpx.Response(404)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handle), **kw))
+
+
+async def test_pledges_follow_nse_move_to_dot_in(db_session, monkeypatch):
+    db_session.add_all([
+        Stock(ticker="ACME.NS", name="Acme", price=100.0, market_cap=4e9),
+        ListedSecurity(ticker="ACME.NS", name="Acme Limited", exchange="NSE"),
+    ])
+    await db_session.commit()
+    _nse_moved(monkeypatch, {india_signals.PLEDGES.replace(".com/", ".in/"): json.dumps(PLEDGES)})
+    await india_signals.run_india_signals(db_session)
+    stored = (await db_session.execute(select(DBSignal.signal_type))).scalars().all()
+    assert stored == ["promoter_pledge"]
+
+
+async def test_shareholding_follows_nse_move_to_dot_in(db_session, monkeypatch):
+    db_session.add(Stock(ticker="ACME.NS", name="Acme"))
+    await db_session.commit()
+    rows = [{"symbol": "ACME", "date": "30-SEP-2026", "pr_and_prgrp": "60.00"}]
+    _nse_moved(monkeypatch, {shareholding.MASTER.replace(".com/", ".in/"): json.dumps(rows)})
+    await shareholding.refresh_shareholding(db_session)
+    stored = (await db_session.execute(select(Shareholding.ticker, Shareholding.promoter_pct))).all()
+    assert [tuple(r) for r in stored] == [("ACME.NS", 60.0)]

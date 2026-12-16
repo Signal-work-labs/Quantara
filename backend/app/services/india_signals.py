@@ -154,7 +154,8 @@ async def run_india_signals(db: AsyncSession) -> int:
     stocks = (await db.execute(select(Stock).where(Stock.ticker.ilike("%.NS")))).scalars().all()
     if not stocks:
         return 0
-    async with httpx.AsyncClient(timeout=30.0, headers=_HEADERS) as client:
+    # NSE moved www.nseindia.com/api to www.nseindia.in (301) in Nov 2026
+    async with httpx.AsyncClient(timeout=30.0, headers=_HEADERS, follow_redirects=True) as client:
         bulk, block, pledges = [await _fetch(client, u) for u in (BULK_DEALS, BLOCK_DEALS, PLEDGES)]
     deals = parse_deals(*(r.text for r in (bulk, block) if r is not None))
     pledge_by_name = parse_pledges(pledges.json()) if pledges is not None else {}
