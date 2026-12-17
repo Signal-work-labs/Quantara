@@ -171,7 +171,7 @@ async def login(
     """
     client_ip = http_request.client.host if http_request.client else "unknown"
     await enforce_rate_limit(
-        redis, f"login:{client_ip}:{request.email.lower()}", settings.login_rate_limit_per_minute, 60
+        redis, f"login:{client_ip}:{request.email.lower()}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
 
     stmt = select(User).where(User.email == request.email)
@@ -244,7 +244,7 @@ async def register(
     """
     client_ip = http_request.client.host if http_request.client else "unknown"
     await enforce_rate_limit(
-        redis, f"register:{client_ip}", settings.login_rate_limit_per_minute, 60
+        redis, f"register:{client_ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
 
     stmt = select(User).where(User.email == request.email)
@@ -317,7 +317,7 @@ async def change_password(
 ) -> TokenResponse:
     """Change the password, sign out every other session, and return fresh tokens."""
     await enforce_rate_limit(
-        redis, f"change-password:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"change-password:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = (
         await db.execute(select(User).where(User.id == int(current_user["id"])))
@@ -365,7 +365,7 @@ async def forgot_password(
         )
     client_ip = http_request.client.host if http_request.client else "unknown"
     await enforce_rate_limit(
-        redis, f"forgot-password:{client_ip}", settings.login_rate_limit_per_minute, 60
+        redis, f"forgot-password:{client_ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
 
     user = (
@@ -393,8 +393,14 @@ async def forgot_password(
 
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_password(request: ResetPasswordRequest, db: DBSession) -> None:
+async def reset_password(
+    request: ResetPasswordRequest, db: DBSession, redis: RedisClient, http_request: Request
+) -> None:
     """Set a new password from a reset link and sign out every session."""
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    await enforce_rate_limit(
+        redis, f"reset-password:{client_ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True
+    )
     payload = verify_token(request.token, token_type="reset")
     user = None
     if payload and payload.get("sub"):
@@ -472,7 +478,7 @@ async def enable_two_factor(
 ) -> TwoFactorEnabledResponse:
     """Turn two-factor on once the app's code matches; returns recovery codes (shown once)."""
     await enforce_rate_limit(
-        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = await _current_user_row(current_user, db)
     if user.totp_enabled or not user.totp_secret:
@@ -495,7 +501,7 @@ async def disable_two_factor(
 ) -> None:
     """Turn two-factor off (needs the password and a code)."""
     await enforce_rate_limit(
-        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = await _current_user_row(current_user, db)
     if not user.totp_enabled:
@@ -521,7 +527,7 @@ async def regenerate_recovery_codes(
 ) -> TwoFactorEnabledResponse:
     """Replace every recovery code (needs the password and a code); returns the new ones, shown once."""
     await enforce_rate_limit(
-        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = await _current_user_row(current_user, db)
     if not user.totp_enabled:

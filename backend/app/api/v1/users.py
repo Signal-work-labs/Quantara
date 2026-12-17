@@ -373,7 +373,7 @@ async def delete_my_account(
 
     user_id = int(current_user["id"])
     await enforce_rate_limit(
-        redis, f"delete-account:{user_id}", settings.login_rate_limit_per_minute, 60
+        redis, f"delete-account:{user_id}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = (await db.execute(select(User).where(User.id == user_id))).scalar_one()
     if not verify_password(request.password, user.hashed_password):

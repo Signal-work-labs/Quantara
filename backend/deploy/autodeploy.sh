@@ -5,12 +5,21 @@
 set -uo pipefail
 ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 # git checkout below rewrites this file; bash reads scripts as it runs, so run from a copy
-if [ -z "${FROM_COPY:-}" ]; then cp "$0" /tmp/quantara-autodeploy.sh; ROOT=$ROOT BRANCH=${BRANCH:-} FROM_COPY=1 exec bash /tmp/quantara-autodeploy.sh; fi
+if [ -z "${FROM_COPY:-}" ]; then
+  script_copy=$(mktemp) || exit 1
+  trap 'rm -f "$script_copy"' EXIT
+  cp -- "$0" "$script_copy" || exit 1
+  ROOT="$ROOT" BRANCH="${BRANCH:-}" FROM_COPY=1 bash "$script_copy"
+  exit $?
+fi
 cd "$ROOT" || exit 1
 REPO=de-ansh/Quantara
 BRANCH=${BRANCH:-main}   # override only to test a branch by hand
 DC=(docker compose -f backend/docker-compose.yml -f backend/docker-compose.prod.yml)
-exec 9>/tmp/quantara-deploy.lock; flock -n 9 || exit 0   # one deploy at a time
+state=$(git rev-parse --absolute-git-dir) || exit 1
+skip="$state/quantara-deploy.skip"
+ci_notice="$state/quantara-deploy-ci-notice"
+exec 9>"$state/quantara-deploy.lock"; flock -n 9 || exit 0   # one deploy at a time
 
 log() { echo "$(date '+%F %T') $*"; }
 env_get() { grep -E "^$1=" backend/.env | tail -1 | cut -d= -f2-; }
@@ -23,24 +32,28 @@ notify() {  # one line to the Slack webhook, if configured
 git fetch -q origin "$BRANCH" || { log "fetch failed"; exit 1; }
 old=$(git rev-parse HEAD); new=$(git rev-parse "origin/$BRANCH")
 [ "$old" = "$new" ] && exit 0
-[ -f /tmp/quantara-deploy.skip ] && [ "$(cat /tmp/quantara-deploy.skip)" = "$new" ] && exit 0  # already refused
+[ -f "$skip" ] && [ "$(cat "$skip")" = "$new" ] && exit 0  # already refused
 
-# CI runs on pull requests, so a merge's checks live on the PR head: a merge commit's second parent, or for a
-# squash merge (one parent, no checks of its own: once read as "passed") the head of the PR GitHub links it to
-ci_sha=$(git rev-parse -q --verify "$new^2" || curl -fsS -m 20 "https://api.github.com/repos/$REPO/commits/$new/pulls" |
-  python3 -c 'import json, sys; prs = json.load(sys.stdin); print(prs[0]["head"]["sha"] if prs else "")' || true)
+# The main commit may be a merge/rebase; allow the precisely associated PR head.
+# Fail closed on missing, incomplete, or untrusted CI results.
+check_ci=backend/deploy/check_ci.py
+ci_sha=$(curl -fsS -m 20 "https://api.github.com/repos/$REPO/commits/$new/pulls" |
+  python3 "$check_ci" pr-head "$new" "$REPO" "$BRANCH") ||
+  { log "GitHub PR lookup failed, retrying next run"; exit 0; }
 ci_sha=${ci_sha:-$new}
-ci=$(curl -fsS -m 20 "https://api.github.com/repos/$REPO/commits/$ci_sha/check-runs?per_page=100" | python3 -c '
-import json, sys
-runs = json.load(sys.stdin).get("check_runs", [])
-if any(r["status"] != "completed" for r in runs): print("pending")
-elif any(r["conclusion"] not in ("success", "skipped", "neutral") for r in runs): print("failed")
-else: print("ok")') || { log "GitHub API unreachable, retrying next run"; exit 0; }
-[ "$ci" = "pending" ] && { log "${new:0:7}: CI still running"; exit 0; }
+ci=$(curl -fsS -m 20 "https://api.github.com/repos/$REPO/commits/$ci_sha/check-runs?per_page=100&filter=latest" |
+  python3 "$check_ci" checks "$ci_sha") ||
+  { log "GitHub checks unavailable, retrying next run"; exit 0; }
+[ "$ci" = "pending" ] && { log "${new:0:7}: waiting for required CI checks"; exit 0; }
 if [ "$ci" = "failed" ]; then
-  log "${new:0:7}: CI failed, not deploying"; echo "$new" > /tmp/quantara-deploy.skip
-  notify "Quantara: not deploying ${new:0:7}, its CI failed"; exit 0
+  log "${new:0:7}: CI failed, not deploying"
+  if [ ! -f "$ci_notice" ] || [ "$(cat "$ci_notice")" != "$new" ]; then
+    echo "$new" > "$ci_notice"
+    notify "Quantara: not deploying ${new:0:7}, its CI failed"
+  fi
+  exit 0
 fi
+[ "$ci" = "ok" ] || { log "Unexpected check status, not deploying"; exit 0; }
 
 subject=$(git log -1 --format=%s "$new")
 log "deploying ${old:0:7} -> ${new:0:7}: $subject"
@@ -67,6 +80,6 @@ fi
 # (the predeploy dump above is there if the schema needs restoring by hand)
 log "${new:0:7} failed health check, rolling back to ${old:0:7}"
 git checkout -q -B main "$old" && "${DC[@]}" up -d --build --remove-orphans
-echo "$new" > /tmp/quantara-deploy.skip
+echo "$new" > "$skip"
 notify "Quantara: deploy of ${new:0:7} failed its health check, rolled back to ${old:0:7}"
 exit 1
