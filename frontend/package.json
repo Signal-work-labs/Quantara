@@ -26,7 +26,7 @@
     "@radix-ui/react-tabs": "^1.1.13",
     "@radix-ui/react-tooltip": "^1.2.8",
     "@tanstack/react-query": "^5.90.21",
-    "axios": "^1.13.5",
+    "axios": "^1.22.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^12.34.0",
@@ -34,7 +34,7 @@
     "qrcode.react": "4.2.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.13.0",
+    "react-router-dom": "^7.18.8",
     "read-excel-file": "9.3.14",
     "recharts": "^3.7.0",
     "tailwind-merge": "^3.4.1",
@@ -55,11 +55,26 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "jiti": "^2.7.0",
-    "postcss": "^8.5.6",
+    "postcss": "^8.5.35",
     "tailwindcss": "^3.4.19",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.56.0",
-    "vite": "^7.3.1",
+    "vite": "^7.3.8",
     "vite-plugin-checker": "^0.12.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "postcss-selector-parser@6": "^6.1.5",
+      "brace-expansion@1": "^1.1.21",
+      "brace-expansion@5": "^5.0.12",
+      "js-yaml@4": "^4.3.2",
+      "browserslist@4": "^4.28.7",
+      "baseline-browser-mapping@2": "^2.11.0",
+      "zod@4": "^4.6.6",
+      "cross-spawn@7": "^7.1.1",
+      "semver@6": "^6.3.2",
+      "semver@7": "^7.8.6",
+      "@typescript-eslint/typescript-estree>minimatch": "^11.0.8"
+    }
   }
 }

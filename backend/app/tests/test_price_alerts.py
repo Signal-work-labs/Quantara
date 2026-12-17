@@ -71,7 +71,7 @@ async def test_refresh_triggers_once_and_feeds_the_bell(client: AsyncClient, db_
         return True
 
     monkeypatch.setattr(price_service, "notify_slack", fake_slack)
-    monkeypatch.setattr(price_service, "fetch_quotes", lambda t: {"NVDA": (175.0, 200.0)})
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda t: {"NVDA": (175.0, 200.0, price_service.utcnow())})
     await price_service.refresh_prices(db_session)
 
     alerts = (await db_session.execute(select(PriceAlert).order_by(PriceAlert.id))).scalars().all()
@@ -81,7 +81,7 @@ async def test_refresh_triggers_once_and_feeds_the_bell(client: AsyncClient, db_
     first_fire = below.triggered_at
 
     # One-shot: a later refresh doesn't re-trigger it
-    monkeypatch.setattr(price_service, "fetch_quotes", lambda t: {"NVDA": (170.0, 175.0)})
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda t: {"NVDA": (170.0, 175.0, price_service.utcnow())})
     await price_service.refresh_prices(db_session)
     await db_session.refresh(below)
     assert below.triggered_at == first_fire and below.triggered_price == 175.0

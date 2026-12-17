@@ -382,7 +382,7 @@ class TranscriptProvider:
         # Add 2-gram context
         for i in range(len(words) - 1):
             bigram = f"{words[i]}_{words[i+1]}"
-            h = int(hashlib.md5(bigram.encode("utf-8")).hexdigest(), 16)
+            h = int(hashlib.md5(bigram.encode("utf-8"), usedforsecurity=False).hexdigest(), 16)
             idx = h % dimensions
             sign = 1.0 if ((h >> 8) % 2 == 0) else -1.0
             vec[idx] += sign * 1.5

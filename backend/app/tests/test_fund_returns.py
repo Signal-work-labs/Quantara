@@ -40,7 +40,7 @@ async def test_refresh_fetches_held_funds_and_peers_first_then_every_live_fund_w
     today = date.today()
 
     def fund(code, name, category):
-        return MutualFund(scheme_code=code, name=f"{name} - Direct Plan - Growth", category=category, nav=10, nav_date=today)
+        return MutualFund(scheme_code=code, name=f"{name} - Direct Plan - Growth", category=category, nav=132, nav_date=today)
 
     db_session.add_all([
         fund(600001, "Example Mid Cap Fund", "Equity Scheme - Mid Cap Fund"),
@@ -74,3 +74,12 @@ async def test_refresh_fetches_held_funds_and_peers_first_then_every_live_fund_w
     assert (held.return_1y_pct, held.return_3y_pct, held.return_5y_pct) == (10.0, 9.7, None)
     assert await refresh_fund_returns(db_session, now + timedelta(days=3)) == 0
     assert await refresh_fund_returns(db_session, now + timedelta(days=8)) == 4
+
+
+def test_returns_need_a_recent_matching_nav_date():
+    today = date(2026, 12, 17)
+    fund = MutualFund(nav_date=today, returns_as_of=today - timedelta(days=1))
+    assert not fund_returns.verified_returns(fund, today)
+    fund.returns_as_of = today
+    assert fund_returns.verified_returns(fund, today)
+    assert not fund_returns.verified_returns(fund, today + timedelta(days=10))

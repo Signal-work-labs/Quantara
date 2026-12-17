@@ -1,13 +1,14 @@
 """Every live mutual fund: search, filter by peer group and plan, sort by track record."""
 
 import statistics
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Query
 from pydantic import BaseModel
 
 from app.core.dependencies import CurrentUser, DBSession
-from app.services.fund_returns import by_group, live_funds, plan
+from app.services.fund_returns import by_group, fund_rank_date, live_funds, plan, verified_returns
 
 router = APIRouter()
 
@@ -54,12 +55,14 @@ async def explore_funds(
 ) -> FundExplorer:
     """Live growth funds (IDCW options left out: same portfolio, different payout), best track record first."""
     # shortcut: groups every live fund (~14,500 rows) per request; cache it if the page gets slow
-    groups = by_group(await live_funds(db))
-    medians = {
-        key: statistics.median(vals)
-        for key, funds in groups.items()
-        if len(vals := [f.return_3y_pct for f in funds if f.return_3y_pct is not None]) >= 5
-    }
+    today = fund_rank_date()
+    groups = by_group(await live_funds(db, today))
+    by_date: dict[tuple[str, str, date], list[float]] = {}
+    for (peer_key, fund_plan), funds in groups.items():
+        for f in funds:
+            if verified_returns(f, today) and f.return_3y_pct is not None:
+                by_date.setdefault((peer_key, fund_plan, f.nav_date), []).append(f.return_3y_pct)
+    medians = {key: statistics.median(values) for key, values in by_date.items() if len(values) >= 5}
     words = q.lower().split()
     rows: list[FundRow] = []
     counts: dict[str, int] = {}
@@ -72,13 +75,15 @@ async def explore_funds(
             counts[g] = counts.get(g, 0) + 1
             if group and g != group:
                 continue
-            median = medians.get((g, p))
+            valid = verified_returns(f, today)
+            median = medians.get((g, p, f.nav_date))
             rows.append(FundRow(
                 scheme_code=f.scheme_code, name=f.name, category=f.category, group=g, plan=plan(f.name),
                 nav=f.nav, nav_date=f.nav_date.isoformat(),
                 day_change_pct=round((f.nav / f.prev_nav - 1) * 100, 2) if f.prev_nav else None,
-                return_1y_pct=f.return_1y_pct, return_3y_pct=f.return_3y_pct, return_5y_pct=f.return_5y_pct,
-                vs_peers_3y=round(f.return_3y_pct - median, 2) if f.return_3y_pct is not None and median is not None else None,
+                return_1y_pct=f.return_1y_pct if valid else None, return_3y_pct=f.return_3y_pct if valid else None,
+                return_5y_pct=f.return_5y_pct if valid else None,
+                vs_peers_3y=round(f.return_3y_pct - median, 2) if valid and f.return_3y_pct is not None and median is not None else None,
             ))
     if sort == "name":
         rows.sort(key=lambda r: r.name.lower())

@@ -86,15 +86,25 @@ def user_dict(user: Any) -> dict:
     }
 
 
-async def enforce_rate_limit(redis: Redis, key: str, limit: int, window_seconds: int) -> None:
-    """Fixed-window counter in Redis; raises 429 once `limit` hits occur within the window."""
+async def enforce_rate_limit(
+    redis: Redis, key: str, limit: int, window_seconds: int, *, fail_closed: bool = False
+) -> None:
+    """Fixed window with an atomic counter/expiry; deny sensitive actions if Redis fails."""
+    redis_key = f"ratelimit:{key}"
     try:
-        count = await redis.incr(f"ratelimit:{key}")
-        if count == 1:
-            await redis.expire(f"ratelimit:{key}", window_seconds)
-    except Exception as e:
-        # Fail open: a Redis outage should degrade protection, not take auth down.
-        logger.warning(f"Rate limiter unavailable, allowing request: {e}")
+        async with redis.pipeline(transaction=True) as transaction:
+            transaction.incr(redis_key)
+            transaction.expire(redis_key, window_seconds, nx=True)
+            count, _ = await transaction.execute()
+    except Exception as error:
+        # Never log Redis URLs or keys (login keys include email addresses).
+        logger.warning("Rate limiter unavailable", error_type=type(error).__name__)
+        if fail_closed:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="This action is temporarily unavailable. Please try again shortly.",
+                headers={"Retry-After": "30"},
+            ) from None
         return
     if count > limit:
         raise HTTPException(

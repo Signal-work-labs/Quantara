@@ -1,7 +1,7 @@
 """Quarterly results: shareholders' profit, PBT, finance costs and the half-yearly balance sheet
 
-Revision ID: 20261217_0042
-Revises: 20261217_0041
+Revision ID: 20261217_0043
+Revises: 20261217_0042
 Create Date: 2026-12-17 14:00:00
 
 """
@@ -11,8 +11,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = '20261217_0042'
-down_revision: str | None = '20261217_0041'
+revision: str = '20261217_0043'
+down_revision: str | None = '20261217_0042'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

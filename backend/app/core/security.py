@@ -3,8 +3,9 @@ import hashlib
 from datetime import timedelta
 from typing import Any
 
+import jwt
 from cryptography.fernet import Fernet, MultiFernet
-from jose import JWTError, jwt
+from jwt import InvalidTokenError
 from passlib.context import CryptContext
 
 from app.core.clock import utcnow
@@ -57,17 +58,25 @@ def create_refresh_token(data: dict[str, Any]) -> str:
 def decode_access_token(token: str) -> dict[str, Any] | None:
     """Decode and validate a JWT access token."""
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+        payload = jwt.decode(
+            token, settings.secret_key, algorithms=[settings.algorithm], options={"require": ["exp"]}
+        )
         return dict(payload)
-    except JWTError:
+    except InvalidTokenError:
         return None
 
 
 def decode_ignoring_expiry(token: str) -> dict[str, Any] | None:
     """A correctly signed JWT's claims even after it has expired; None if forged or malformed."""
     try:
-        return dict(jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm], options={"verify_exp": False}))
-    except JWTError:
+        payload = jwt.decode(
+            token,
+            settings.secret_key,
+            algorithms=[settings.algorithm],
+            options={"verify_exp": False, "require": ["exp"]},
+        )
+        return dict(payload)
+    except InvalidTokenError:
         return None
 
 

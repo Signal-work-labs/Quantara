@@ -15,14 +15,17 @@ Run: uv run python -m app.services.backtest [--limit N] [--cache DIR] [--csv FIL
 
 import argparse
 import asyncio
-import pickle
+import hashlib
+import json
 import statistics
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, timedelta
 from functools import partial
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import TypeVar, cast
 
 import pandas as pd
@@ -39,7 +42,8 @@ RESULTS_LAG = timedelta(days=60)  # annual results (March year-end) must be file
 HOLDING_LAG = timedelta(days=21)  # shareholding is disclosed within 21 days of the quarter end
 HORIZONS = {"3m": 91, "6m": 182, "12m": 365}
 BENCHMARK = "^NSEI"
-T = TypeVar("T")
+T = TypeVar("T", pd.DataFrame, tuple[pd.DataFrame, pd.DataFrame])
+_CACHE_MAX_BYTES = 128 * 1024 * 1024
 PRICE_GAP = timedelta(days=7)  # a replay or horizon date may fall on a holiday; use the last close before it
 
 
@@ -181,12 +185,64 @@ def summarize(replays: list[Replay]) -> str:
     return "\n".join(lines)
 
 
-def _cached(cache: Path, key: str, fetch: Callable[[], T]) -> T:
-    path = cache / f"{key}.pkl"
-    if path.exists():
-        return cast(T, pickle.loads(path.read_bytes()))
+def _pack_frame(frame: pd.DataFrame) -> dict:
+    """Serialize numeric market-data frames without resumable Python objects."""
+    return {
+        "split": json.loads(frame.to_json(orient="split", date_format="iso", double_precision=15)),
+        "index_dates": isinstance(frame.index, pd.DatetimeIndex),
+        "index_tz": str(frame.index.tz) if isinstance(frame.index, pd.DatetimeIndex) and frame.index.tz else None,
+        "column_dates": isinstance(frame.columns, pd.DatetimeIndex),
+        "column_levels": frame.columns.nlevels,
+    }
+
+
+def _unpack_frame(value: dict) -> pd.DataFrame:
+    split = value["split"]
+    index = split["index"]
+    columns = split["columns"]
+    if value["index_dates"]:
+        if tz := value["index_tz"]:
+            index = pd.to_datetime(index, utc=True).tz_convert(tz)
+        else:
+            index = pd.to_datetime(index)
+    if value["column_dates"]:
+        columns = pd.to_datetime(columns)
+    elif value["column_levels"] > 1:
+        columns = pd.MultiIndex.from_tuples(
+            [tuple(column) for column in columns], names=[None] * value["column_levels"]
+        )
+    return pd.DataFrame(split["data"], index=index, columns=columns)
+
+
+def _cached(cache: Path, key: str, fetch: Callable[[], T], *, frame_count: int = 1) -> T:
+    # No legacy .pkl is read. A digest also keeps data identifiers out of filesystem paths.
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    path = cache / f"frames-v1-{digest}.json"
+    try:
+        with path.open("rb") as existing:
+            data = existing.read(_CACHE_MAX_BYTES + 1)
+        if len(data) <= _CACHE_MAX_BYTES:
+            frames = json.loads(data)
+            if isinstance(frames, list) and len(frames) == frame_count:
+                unpacked = tuple(_unpack_frame(frame) for frame in frames)
+                return cast(T, unpacked[0] if frame_count == 1 else unpacked)
+    except (OSError, ValueError, TypeError, KeyError, RecursionError):
+        pass  # missing, stale schema or corrupt cache; retrieve the data again
     value = fetch()
-    path.write_bytes(pickle.dumps(value))
+    frames = (value,) if isinstance(value, pd.DataFrame) else value
+    temp_path: Path | None = None
+    try:
+        with NamedTemporaryFile(mode="w", dir=cache, encoding="utf-8", delete=False) as tmp:
+            temp_path = Path(tmp.name)
+            json.dump([_pack_frame(frame) for frame in frames], tmp, separators=(",", ":"))
+        if temp_path.stat().st_size <= _CACHE_MAX_BYTES:
+            temp_path.replace(path)
+    except OSError:
+        pass  # the backtest remains usable with no writable cache
+    finally:
+        if temp_path is not None:
+            with suppress(OSError):
+                temp_path.unlink(missing_ok=True)
     return value
 
 
@@ -196,6 +252,7 @@ def _statements(ticker: str) -> tuple[pd.DataFrame, pd.DataFrame]:
         t = yf.Ticker(ticker)
         income, balance = t.income_stmt, t.balance_sheet
         if not (income.empty and balance.empty):
+            time.sleep(1.0)  # pace real Yahoo requests, not cache hits
             return income, balance
         time.sleep(20 * (attempt + 1))
     return income, balance
@@ -205,10 +262,7 @@ def _replay_stock(
     current: Stock, frame: pd.DataFrame, bench: pd.Series, holdings: dict[date, float], cache: Path, last_day: date
 ) -> list[Replay]:
     """Every replay date's call on one stock, with the returns that followed."""
-    fresh = not (cache / f"stmt-{current.ticker}.pkl").exists()
-    income, balance = _cached(cache, f"stmt-{current.ticker}", partial(_statements, current.ticker))
-    if fresh:
-        time.sleep(1.0)  # pace Yahoo only on real fetches, not cache hits
+    income, balance = _cached(cache, f"stmt-{current.ticker}", partial(_statements, current.ticker), frame_count=2)
     if frame["Close"].dropna().empty:
         return []  # Yahoo sent no prices (e.g. a recent listing or a renamed symbol)
     # The column is absent when no stock in the download paid a dividend on that day range
@@ -244,7 +298,7 @@ async def run(limit: int | None, cache: Path, csv: Path | None) -> str:
         holdings.setdefault(h.ticker, {})[h.quarter] = h.promoter_pct
 
     start = REPLAY_DATES[0] - timedelta(days=400)
-    raw = _cached(cache, f"prices-{len(tickers)}-{start}", lambda: yf_download(
+    raw = _cached(cache, f"prices-{start}-{','.join(tickers)}", lambda: yf_download(
         [*tickers, BENCHMARK], start=start.isoformat(), auto_adjust=False, actions=True,
         group_by="ticker", progress=False, threads=True,
     ))
@@ -284,7 +338,7 @@ async def run(limit: int | None, cache: Path, csv: Path | None) -> str:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--limit", type=int, default=None, help="first N Nifty 500 stocks only")
-    parser.add_argument("--cache", type=Path, default=Path(".backtest-cache"))
+    parser.add_argument("--cache", type=Path, default=Path(".backtest-cache"), help="numeric JSON cache (legacy pickle files are ignored)")
     parser.add_argument("--csv", type=Path, default=None, help="write every call and its returns here")
     args = parser.parse_args()
     print(asyncio.run(run(args.limit, args.cache, args.csv)))

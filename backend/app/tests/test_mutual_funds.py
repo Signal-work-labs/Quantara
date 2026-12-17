@@ -158,7 +158,7 @@ async def test_direct_savings_prices_each_regular_plan_against_its_direct_twin(c
 
     def fund(code, name, r3=None, r1=None):
         return MutualFund(scheme_code=code, name=name, category="Equity Scheme - Mid Cap Fund", nav=100.0,
-                          nav_date=today, return_3y_pct=r3, return_1y_pct=r1)
+                          nav_date=today, returns_as_of=today, return_3y_pct=r3, return_1y_pct=r1)
     db_session.add_all([
         fund(300001, "Example Mid Cap Fund - Regular Plan - Growth", r3=18.0),
         fund(300002, "Example Mid Cap Fund - Direct Plan - Growth", r3=19.2),

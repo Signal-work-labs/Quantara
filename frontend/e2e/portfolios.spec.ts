@@ -126,7 +126,7 @@ test.describe('Portfolios', () => {
     await page.getByLabel('Import holdings CSV').setInputFiles({ name: 'holdings.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from(html) });
     await expect(page.getByRole('status')).toContainText('Imported 1 holding');
     await page.getByLabel('Import holdings CSV').setInputFiles({ name: 'old.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0]) });
-    await expect(page.getByRole('alert')).toHaveText(/save it as .xlsx or CSV/);
+    await expect(page.getByRole('region', { name: 'New portfolio' }).getByRole('alert')).toHaveText(/save it as .xlsx or CSV/);
     expect(state.posted).toEqual([]);
   });
 
@@ -173,7 +173,7 @@ test.describe('Portfolios', () => {
     await page.goto('/portfolios');
     await page.getByRole('button', { name: 'New portfolio' }).first().click();
     await page.getByLabel('Import holdings CSV').setInputFiles({ name: 'x.csv', mimeType: 'text/csv', buffer: Buffer.from('Date,Amount\n2026-01-01,5') });
-    await expect(page.getByRole('alert')).toHaveText(/symbol column and a quantity column/);
+    await expect(page.getByRole('region', { name: 'New portfolio' }).getByRole('alert')).toHaveText(/symbol column and a quantity column/);
   });
 
   test('creates a portfolio and lists it', async ({ page }) => {
@@ -205,7 +205,7 @@ test.describe('Portfolios', () => {
     await page.getByRole('spinbutton', { name: /Weight for/ }).fill('50');
     await page.getByRole('button', { name: 'Save portfolio' }).click();
 
-    await expect(page.getByRole('alert')).toContainText('must total 100%');
+    await expect(page.getByRole('region', { name: 'New portfolio' }).getByRole('alert')).toContainText('must total 100%');
     expect(state.posted).toEqual([]);
   });
 });

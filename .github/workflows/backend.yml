@@ -1,16 +1,12 @@
 name: Backend CI
 
-# Runs only on pull requests that change backend/ code: Markdown and other docs never trigger it, and the other half
-# of the app has its own workflow. No run on push to main: the PR already tested the same code (Run workflow re-runs by hand).
+# The deployment gate requires these jobs for every pull request, including docs-only changes.
 on:
   pull_request:
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend.yml"
-      - "!**/*.md"
-      - "!backend/.env.example"
-      - "!backend/slack-app-manifest.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:  # a new push to the PR cancels the run still going for the previous one
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,9 +42,12 @@ jobs:
       OPENAI_API_KEY: sk-fake-ci  # keeps embeddings local and LLM calls offline
       PGPASSWORD: quantara
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.11.21"
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked --extra dev

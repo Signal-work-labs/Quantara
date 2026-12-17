@@ -153,7 +153,7 @@ async def get_passkeys(request: Request, current_user: CurrentUser, db: DBSessio
 async def require_enrollment(
     request: Enrollment, current_user: CurrentUser, db: DBSession, redis: RedisClient,
 ) -> User:
-    await enforce_rate_limit(redis, f"passkeys:manage:{current_user['id']}", settings.login_rate_limit_per_minute, 60)
+    await enforce_rate_limit(redis, f"passkeys:manage:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True)
     user = await locked_user(db, int(current_user["id"]))
     if not user or not user.is_active or not user.totp_enabled:
         raise HTTPException(403, "Turn on authenticator-app two-factor login first.")
@@ -219,7 +219,7 @@ async def authentication_options(
     _, rp_id = origin_for(request)
     client_ip = request.client.host if request.client else "unknown"
     # Share the existing login budget so this is not an extra password-guessing endpoint.
-    await enforce_rate_limit(redis, f"login:{client_ip}:{body.email.lower()}", settings.login_rate_limit_per_minute, 60)
+    await enforce_rate_limit(redis, f"login:{client_ip}:{body.email.lower()}", settings.login_rate_limit_per_minute, 60, fail_closed=True)
     user = await db.scalar(select(User).where(User.email == body.email))
     if (not user or not user.is_active or not verify_password(body.password, user.hashed_password)
         or not user.totp_enabled or not stored_keys(user)):
@@ -293,7 +293,7 @@ async def unlock_options(request: Request, db: DBSession, redis: RedisClient) ->
     if session is None or not session[1].get("lck"):
         raise HTTPException(401, "Sign in again.")
     user = session[0]
-    await enforce_rate_limit(redis, f"passkeys:unlock:{user.id}", settings.login_rate_limit_per_minute, 60)
+    await enforce_rate_limit(redis, f"passkeys:unlock:{user.id}", settings.login_rate_limit_per_minute, 60, fail_closed=True)
     if not user.totp_enabled or not stored_keys(user):
         raise HTTPException(401, "No passkey left for this account. Sign in again.")
     options = generate_authentication_options(

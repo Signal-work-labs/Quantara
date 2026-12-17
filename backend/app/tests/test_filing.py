@@ -41,15 +41,27 @@ def serve(monkeypatch):
     routes: dict[str, httpx.Response] = {}
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
-        resp = routes.get(str(request.url), httpx.Response(404))
+        from app.services.filing_watch import BSE_ANNOUNCEMENTS_RSS, NSE_ANNOUNCEMENTS_RSS
+
+        if str(request.url) in (BSE_ANNOUNCEMENTS_RSS, NSE_ANNOUNCEMENTS_RSS) or (
+            request.url.host == "nse.example.com" and request.url.path.startswith("/xbrl/")
+        ):
+            # The watcher also requests the fixed exchange feeds and their test metadata.
+            logical_url = request.url
+        else:
+            assert request.url.host == "93.184.216.34"
+            assert request.extensions["sni_hostname"] == request.headers["Host"]
+            logical_url = request.url.copy_with(host=request.headers["Host"])
+        resp = routes.get(str(logical_url), httpx.Response(404))
         return httpx.Response(resp.status_code, headers=resp.headers, content=resp.content, request=request)
 
-    async def public(url: str) -> None:
-        if not url.startswith("https://"):
+    async def public(url: httpx.URL) -> tuple[str, ...]:
+        if url.scheme != "https":
             raise FilingError("Use an https:// link to the PDF")
+        return ("93.184.216.34",)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
-    monkeypatch.setattr(filing, "_check_public_https", public)
+    monkeypatch.setattr(filing, "_public_addresses", public)
     return routes
 
 
@@ -62,6 +74,13 @@ async def test_fetch_filing_text_follows_redirect_and_extracts(serve):
 
     text = await fetch_filing_text("https://ir.example.com/q2")
     assert "strong digital demand" in text
+
+
+@pytest.mark.asyncio
+async def test_redirects_keep_the_logical_host(serve):
+    serve["https://ir.example.com/filings/current"] = httpx.Response(302, headers={"Location": "q2.pdf"})
+    serve["https://ir.example.com/filings/q2.pdf"] = httpx.Response(200, content=_pdf(SENTENCE * 10))
+    assert "strong digital demand" in await fetch_filing_text("https://ir.example.com/filings/current")
 
 
 @pytest.mark.asyncio
@@ -131,7 +150,7 @@ async def test_recordings_without_speech_and_pages_without_calls_are_refused(ser
 async def test_only_public_https_hosts_are_fetched():
     for url in ["http://example.com/a.pdf", "https://127.0.0.1/a.pdf", "https://169.254.169.254/a.pdf"]:
         with pytest.raises(FilingError):
-            await filing._check_public_https(url)
+            await filing._public_addresses(httpx.URL(url))
 
 
 @pytest.mark.asyncio
@@ -144,28 +163,19 @@ async def test_filing_endpoints_and_research_priority(client: AsyncClient, db_se
             )
         ).json()["access_token"]
     }
-    db_session.add(Stock(ticker="INFY.NS", name="Infosys", price=1500.0))
-    await db_session.commit()
     url = "https://nsearchives.example.com/infy-q2-transcript.pdf"
-    serve[url] = httpx.Response(200, content=_pdf(SENTENCE * 10))
-
-    bad = await client.put("/api/v1/stocks/INFY.NS/filing", json={"url": "http://a.pdf"}, headers=headers)
-    assert bad.status_code == 400 and "https" in bad.json()["detail"]
-
-    saved = await client.put("/api/v1/stocks/infy.ns/filing", json={"url": url}, headers=headers)
-    assert saved.status_code == 200
-    assert saved.json()["url"] == url and saved.json()["chars"] > 500
+    db_session.add(Stock(ticker="INFY.NS", name="Infosys", price=1500.0,
+                         filing_url=url, filing_text=SENTENCE * 10))
+    await db_session.commit()
+    saved = await client.put("/api/v1/stocks/infy.ns/filing", json={"url": "https://example.com/other.pdf"}, headers=headers)
+    cleared = await client.delete("/api/v1/stocks/INFY.NS/filing", headers=headers)
+    assert saved.status_code == cleared.status_code == 403
     assert (await client.get("/api/v1/stocks/INFY.NS/filing", headers=headers)).json()["url"] == url
 
-    # The linked filing is the research context
     stock = await db_session.get(Stock, "INFY.NS")
     await db_session.refresh(stock)
     transcript = await TranscriptProvider().fetch_transcript("INFY.NS", filing=stock)
     assert transcript["url"] == url and "strong digital demand" in transcript["full_text"]
-
-    cleared = await client.delete("/api/v1/stocks/INFY.NS/filing", headers=headers)
-    assert cleared.status_code == 204
-    assert (await client.get("/api/v1/stocks/INFY.NS/filing", headers=headers)).json()["url"] is None
 
 
 NSE_FEED = """<rss><channel>

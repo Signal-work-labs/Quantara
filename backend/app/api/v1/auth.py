@@ -36,7 +36,7 @@ from app.core.two_factor import (
 )
 from app.models.user import User
 from app.services.invites import take_invite
-from app.services.notify import email_configured, notify_slack, send_email, slack_configured
+from app.services.notify import email_configured, send_email
 
 router = APIRouter()
 
@@ -81,7 +81,6 @@ class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str = Field(..., min_length=8, max_length=128)
     # For someone who lost both their authenticator app and their recovery codes
-    disable_two_factor: bool = False
 
 
 RESET_TOKEN_MINUTES = 15
@@ -172,7 +171,7 @@ async def login(
     """
     client_ip = http_request.client.host if http_request.client else "unknown"
     await enforce_rate_limit(
-        redis, f"login:{client_ip}:{request.email.lower()}", settings.login_rate_limit_per_minute, 60
+        redis, f"login:{client_ip}:{request.email.lower()}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
 
     stmt = select(User).where(User.email == request.email)
@@ -245,7 +244,7 @@ async def register(
     """
     client_ip = http_request.client.host if http_request.client else "unknown"
     await enforce_rate_limit(
-        redis, f"register:{client_ip}", settings.login_rate_limit_per_minute, 60
+        redis, f"register:{client_ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
 
     stmt = select(User).where(User.email == request.email)
@@ -318,7 +317,7 @@ async def change_password(
 ) -> TokenResponse:
     """Change the password, sign out every other session, and return fresh tokens."""
     await enforce_rate_limit(
-        redis, f"change-password:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"change-password:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = (
         await db.execute(select(User).where(User.id == int(current_user["id"])))
@@ -355,19 +354,18 @@ async def forgot_password(
     http_request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
-    """Email a reset link to the account, or post it to Slack when email isn't set up.
+    """Email a reset link only to the address on the account.
 
     Same reply whether or not the account exists.
     """
-    by_email = email_configured()
-    if not by_email and not slack_configured():
+    if not email_configured():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Password reset is not configured (set SMTP_HOST and SMTP_FROM, or set up Slack)",
+            detail="Password reset email is not configured (set SMTP_HOST and SMTP_FROM)",
         )
     client_ip = http_request.client.host if http_request.client else "unknown"
     await enforce_rate_limit(
-        redis, f"forgot-password:{client_ip}", settings.login_rate_limit_per_minute, 60
+        redis, f"forgot-password:{client_ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
 
     user = (
@@ -382,34 +380,32 @@ async def forgot_password(
         )
         link = f"{settings.frontend_url.rstrip('/')}/reset-password?token={quote(token)}"
         # In the background so response time doesn't reveal whether the account exists
-        if by_email:
-            background_tasks.add_task(
-                send_email, user.email, "Reset your Quantara password",
-                f"Someone asked to reset the password for this Quantara account.\n\n"
-                f"Open this link within {RESET_TOKEN_MINUTES} minutes to choose a new one (it works once):\n{link}\n\n"
-                "If it wasn't you, ignore this email: your password stays the same.",
-            )
-        else:
-            background_tasks.add_task(
-                notify_slack,
-                f"Quantara password reset requested for {user.email}. "
-                f"Link valid for {RESET_TOKEN_MINUTES} minutes: {link}",
-            )
+        background_tasks.add_task(
+            send_email, user.email, "Reset your Quantara password",
+            f"Someone asked to reset the password for this Quantara account.\n\n"
+            f"Open this link within {RESET_TOKEN_MINUTES} minutes to choose a new one (it works once):\n{link}\n\n"
+            "If it wasn't you, ignore this email: your password stays the same.",
+        )
         await create_audit_log(
             db, user_id=user.id, action="forgot_password", entity="user", entity_id=str(user.id)
         )
-    where = "emailed to it" if by_email else "posted to Slack"
-    return {"detail": f"If that account exists, a reset link has been {where}."}
+    return {"detail": "If that account exists, a reset link has been emailed to it."}
 
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
-async def reset_password(request: ResetPasswordRequest, db: DBSession) -> None:
+async def reset_password(
+    request: ResetPasswordRequest, db: DBSession, redis: RedisClient, http_request: Request
+) -> None:
     """Set a new password from a reset link and sign out every session."""
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    await enforce_rate_limit(
+        redis, f"reset-password:{client_ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True
+    )
     payload = verify_token(request.token, token_type="reset")
     user = None
     if payload and payload.get("sub"):
         user = (
-            await db.execute(select(User).where(User.id == int(payload["sub"])))
+            await db.execute(select(User).where(User.id == int(payload["sub"])).with_for_update())
         ).scalar_one_or_none()
     if not payload or user is None or not user.is_active or payload.get("ver") != user.token_version:
         raise HTTPException(
@@ -419,22 +415,10 @@ async def reset_password(request: ResetPasswordRequest, db: DBSession) -> None:
 
     user.hashed_password = get_password_hash(request.new_password)
     user.token_version += 1
-    turned_off = request.disable_two_factor and user.totp_enabled
-    if turned_off:
-        _clear_two_factor(user)
     await db.commit()
     await create_audit_log(
-        db, user_id=user.id, action="reset_password", entity="user", entity_id=str(user.id),
-        data={"two_factor_disabled": turned_off},
+        db, user_id=user.id, action="reset_password", entity="user", entity_id=str(user.id)
     )
-    if turned_off:
-        # Anyone who can read the reset channel or mailbox could do this, so make it loud
-        warning = (
-            f"Two-factor login was turned off for {user.email} through a password-reset link. "
-            "If that wasn't you, reset the password again and turn two-factor back on."
-        )
-        await notify_slack(warning)
-        await send_email(user.email, "Two-factor login was turned off", warning)
 
 
 class TwoFactorSetupResponse(BaseModel):
@@ -494,7 +478,7 @@ async def enable_two_factor(
 ) -> TwoFactorEnabledResponse:
     """Turn two-factor on once the app's code matches; returns recovery codes (shown once)."""
     await enforce_rate_limit(
-        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = await _current_user_row(current_user, db)
     if user.totp_enabled or not user.totp_secret:
@@ -517,7 +501,7 @@ async def disable_two_factor(
 ) -> None:
     """Turn two-factor off (needs the password and a code)."""
     await enforce_rate_limit(
-        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = await _current_user_row(current_user, db)
     if not user.totp_enabled:
@@ -543,7 +527,7 @@ async def regenerate_recovery_codes(
 ) -> TwoFactorEnabledResponse:
     """Replace every recovery code (needs the password and a code); returns the new ones, shown once."""
     await enforce_rate_limit(
-        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60
+        redis, f"2fa:{current_user['id']}", settings.login_rate_limit_per_minute, 60, fail_closed=True
     )
     user = await _current_user_row(current_user, db)
     if not user.totp_enabled:
