@@ -15,14 +15,13 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh
-ENV PATH="/root/.local/bin:$PATH"
+COPY --from=ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 /uv /uvx /usr/local/bin/
 
 # Copy dependency files
 COPY pyproject.toml uv.lock ./
 
 # Install locked runtime dependencies (no project install yet: app code is copied below)
-RUN uv sync --locked --no-install-project
+RUN uv sync --locked --no-dev --no-install-project
 # The app runs from source; stop `uv run` from trying to build/install the project
 ENV UV_NO_SYNC=1
 
