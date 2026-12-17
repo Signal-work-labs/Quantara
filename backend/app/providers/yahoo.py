@@ -1,8 +1,10 @@
 """Yahoo Finance data provider for Quantara."""
 
 import asyncio
+from email.utils import parsedate_to_datetime
 from typing import Any
 
+import httpx
 import numpy as np
 import pandas as pd
 import yfinance as yf
@@ -10,6 +12,8 @@ import yfinance as yf
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+
+NEWS_RSS = "https://feeds.finance.yahoo.com/rss/2.0/headline"
 
 
 class YahooFinanceProvider:
@@ -212,40 +216,30 @@ class YahooFinanceProvider:
             return {}
 
     async def get_stock_news(self, ticker: str) -> list[dict[str, Any]]:
-        """
-        Fetch recent news articles for a ticker.
+        """Recent headlines for a ticker (title, publisher, link, publish time) from Yahoo's RSS feed."""
+        from app.services.exchange_feeds import _ITEM, _tag
 
-        Args:
-            ticker: Stock ticker symbol.
-
-        Returns:
-            List of news article dicts with title, publisher, link, and timestamp.
-        """
+        # yfinance's .news calls /xhr/ncp, which Yahoo removed (404) in Dec 2026; the RSS feed still serves headlines
         try:
-            loop = asyncio.get_running_loop()
-            stock = yf.Ticker(ticker)
-            raw_news = await loop.run_in_executor(None, lambda: getattr(stock, "news", []))
-
-            if not raw_news:
-                return []
-
-            articles = []
-            for item in raw_news:
-                title = item.get("title") or item.get("headline", "")
-                if not title:
-                    continue
-                articles.append(
-                    {
-                        "title": title,
-                        "publisher": item.get("publisher", "Unknown"),
-                        "link": item.get("link", ""),
-                        "provider_publish_time": item.get("providerPublishTime"),
-                    }
-                )
-            return articles
-        except Exception as e:
+            async with httpx.AsyncClient(timeout=20, headers={"User-Agent": "Mozilla/5.0"}) as client:
+                resp = await client.get(NEWS_RSS, params={"s": ticker, "region": "US", "lang": "en-US"})
+                resp.raise_for_status()
+        except httpx.HTTPError as e:
             logger.warning(f"Error fetching news for {ticker}: {e}")
             return []
+        articles = []
+        for item in _ITEM.findall(resp.text):
+            title = _tag("title", item)
+            if not title:
+                continue
+            published = _tag("pubDate", item)
+            try:
+                when = int(parsedate_to_datetime(published).timestamp()) if published else None
+            except (TypeError, ValueError):
+                when = None
+            articles.append({"title": title, "publisher": "Yahoo Finance", "link": _tag("link", item) or "",
+                             "provider_publish_time": when})
+        return articles
 
     async def get_institutional_ownership(self, ticker: str) -> dict[str, Any]:
         """
