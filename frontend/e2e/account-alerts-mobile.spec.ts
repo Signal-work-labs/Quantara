@@ -39,6 +39,7 @@ test('price alert form creates an alert for the ticker', async ({ page }) => {
 
 test('a numbers-only Avoid shows as Weak numbers; the AI verdict keeps Avoid', async ({ page }) => {
   await signedIn(page);
+  await page.route('**/api/v1/stocks/resolve?q=NVDA', route => route.fulfill({ json: { ticker: 'NVDA' } }));
   let basis: 'data' | 'ai' = 'data';
   await page.route('**/api/v1/recommendations/NVDA/verdict', route => route.fulfill({ json: {
     verdict: 'Avoid', final_score: 35, reasons: [], missing: basis === 'data' ? ['research report'] : [],
