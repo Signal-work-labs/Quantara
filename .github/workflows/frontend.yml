@@ -1,14 +1,12 @@
 name: Frontend CI
 
-# Runs only on pull requests that change frontend/ code: Markdown and other docs never trigger it, and the other half
-# of the app has its own workflow. No run on push to main: the PR already tested the same code (Run workflow re-runs by hand).
+# The deployment gate requires these jobs for every pull request, including docs-only changes.
 on:
   pull_request:
-    paths:
-      - "frontend/**"
-      - ".github/workflows/frontend.yml"
-      - "!**/*.md"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:  # a new push to the PR cancels the run still going for the previous one
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -21,11 +19,13 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          version: 9
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: pnpm
