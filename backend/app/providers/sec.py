@@ -1,14 +1,20 @@
 """SEC EDGAR data provider using Company Facts API."""
 
+from __future__ import annotations
+
 import re
-import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
+from defusedxml.common import DefusedXmlException
+from defusedxml.ElementTree import ParseError, fromstring
 
 from app.core.config import settings
 from app.core.logging import get_logger
+
+if TYPE_CHECKING:
+    from xml.etree.ElementTree import Element
 
 logger = get_logger(__name__)
 
@@ -333,7 +339,7 @@ class SECProvider:
         """
         transactions = []
         try:
-            root = ET.fromstring(xml_content)
+            root = fromstring(xml_content, forbid_dtd=True, forbid_entities=True, forbid_external=True)
 
             # Extract reporting owner
             owner_name = "Unknown"
@@ -414,7 +420,7 @@ class SECProvider:
                         "classification": classification,
                     }
                 )
-        except ET.ParseError as e:
+        except (ParseError, DefusedXmlException) as e:
             logger.error(f"Error parsing Form 4 XML: {e}")
 
         return transactions
@@ -555,9 +561,9 @@ class SECProvider:
         """
         holdings = []
         try:
-            root = ET.fromstring(xml_content)
+            root = fromstring(xml_content, forbid_dtd=True, forbid_entities=True, forbid_external=True)
 
-            def _find_text(element: ET.Element, local_tag: str) -> str | None:
+            def _find_text(element: Element, local_tag: str) -> str | None:
                 for child in element.iter():
                     tag = child.tag.split("}")[-1] if "}" in child.tag else child.tag
                     if tag.lower() == local_tag.lower() and child.text:
@@ -623,7 +629,7 @@ class SECProvider:
                     }
                 )
 
-        except ET.ParseError as e:
+        except (ParseError, DefusedXmlException) as e:
             logger.error(f"Error parsing Form 13F XML: {e}")
 
         return holdings
