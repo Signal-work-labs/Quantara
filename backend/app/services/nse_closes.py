@@ -20,7 +20,7 @@ from app.core.market_hours import IST, nse_traded_today
 logger = get_logger(__name__)
 
 BHAVCOPY = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{day:%d%m%Y}.csv"
-EQUITY_SERIES = {"EQ", "BE", "BZ", "SM", "ST", "SZ"}
+EQUITY_SERIES = {"EQ", "BE", "BZ", "SM", "ST", "SZ", "RR", "IV"}  # RR: REIT units, IV: InvIT units
 # A split or bonus on its ex-date: NSE's close is unadjusted, Yahoo's previous close is adjusted. Keep Yahoo's then;
 # a real one-day gap between the two closes is never this large.
 MAX_GAP = 0.15
