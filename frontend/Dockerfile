@@ -1,7 +1,11 @@
 # Build the static bundle
 FROM node:22-alpine AS build
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+# Verify the exact npm package archive before installing the locked build tool.
+RUN npm pack pnpm@9.15.9 --registry https://registry.npmjs.org/ --ignore-scripts --pack-destination /tmp --fetch-retries=2 --fetch-timeout=20000 \
+    && node -e 'const {readFileSync}=require("node:fs"); const {createHash}=require("node:crypto"); if ("sha512-"+createHash("sha512").update(readFileSync(process.argv[1])).digest("base64")!==process.argv[2]) process.exit(1)' /tmp/pnpm-9.15.9.tgz sha512-aARhQYk8ZvrQHAeSMRKOmvuJ74fiaR1p5NQO7iKJiClf1GghgbrlW1hBjDolO95lpQXsfF+UA+zlzDzTfc8lMQ== \
+    && npm install --global --offline --ignore-scripts --no-fund --no-audit /tmp/pnpm-9.15.9.tgz \
+    && rm /tmp/pnpm-9.15.9.tgz
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
