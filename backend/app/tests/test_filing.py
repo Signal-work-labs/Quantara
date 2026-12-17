@@ -41,9 +41,17 @@ def serve(monkeypatch):
     routes: dict[str, httpx.Response] = {}
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
-        assert request.url.host == "93.184.216.34"
-        assert request.extensions["sni_hostname"] == request.headers["Host"]
-        logical_url = request.url.copy_with(host=request.headers["Host"])
+        from app.services.filing_watch import BSE_ANNOUNCEMENTS_RSS, NSE_ANNOUNCEMENTS_RSS
+
+        if str(request.url) in (BSE_ANNOUNCEMENTS_RSS, NSE_ANNOUNCEMENTS_RSS) or (
+            request.url.host == "nse.example.com" and request.url.path.startswith("/xbrl/")
+        ):
+            # The watcher also requests the fixed exchange feeds and their test metadata.
+            logical_url = request.url
+        else:
+            assert request.url.host == "93.184.216.34"
+            assert request.extensions["sni_hostname"] == request.headers["Host"]
+            logical_url = request.url.copy_with(host=request.headers["Host"])
         resp = routes.get(str(logical_url), httpx.Response(404))
         return httpx.Response(resp.status_code, headers=resp.headers, content=resp.content, request=request)
 
