@@ -12,6 +12,7 @@ EXLABS, EQ, 09-Dec-2026, 1603.00, 1605, 1640, 1600, 1629, 1629.00, 1620
 EXSME, SM, 09-Dec-2026, 50.00, 50, 51, 49, 50.5, 50.50, 50
 EXSPLIT, EQ, 09-Dec-2026, 680.00, 680, 700, 670, 691, 691.90, 690
 EXCIRCUIT, EQ, 09-Dec-2026, 30.00, 30, 36, 30, 36, 36.00, 35
+EXREIT, RR, 09-Dec-2026, 108.00, 108, 109, 107, 108.1, 108.10, 108
 EXBOND, N1, 09-Dec-2026, 100.00, 100, 100, 100, 100, 100.00, 100
 """
 # Wednesday 10 Dec 2026, 12:30 IST (07:00 UTC), and the same day before the open
@@ -22,7 +23,7 @@ BEFORE_OPEN = datetime(2026, 12, 10, 3, 0, tzinfo=UTC)
 def test_parse_keeps_equity_series_only():
     assert nse_closes.parse_bhavcopy(BHAV) == {
         "EXLABS.NS": (1629.0, 1603.0), "EXSME.NS": (50.5, 50.0), "EXSPLIT.NS": (691.9, 680.0),
-        "EXCIRCUIT.NS": (36.0, 30.0)}
+        "EXCIRCUIT.NS": (36.0, 30.0), "EXREIT.NS": (108.1, 108.0)}
 
 
 @pytest.mark.asyncio
