@@ -31,7 +31,10 @@ ALERT_WITHIN = timedelta(days=3)
 KEEP_QUARTERS = 5  # a trailing year (four quarters in a row) plus the quarter a year before the latest
 _REVENUE_TAGS = ("RevenueFromOperations", "Income", "TotalIncome", "InterestEarned")
 _PROFIT_TAGS = ("ProfitLossForPeriod", "ProfitLossForThePeriod", "NetProfitLossForThePeriod")
-_EPS_TAGS = ("BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "BasicEarningsLossPerShareFromContinuingOperations")
+_EPS_TAGS = ("BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "BasicEarningsLossPerShareFromContinuingOperations",
+             "BasicEarningsPerShareBeforeExtraordinaryItems")  # the last is the banking taxonomy's
+_OWNERS_TAGS = ("ProfitOrLossAttributableToOwnersOfParent", "ProfitLossAttributableToOwnersOfParent")
+_PBT_TAGS = ("ProfitBeforeTax", "ProfitLossFromOrdinaryActivitiesBeforeTax")
 
 
 def _day(value: str | None) -> date | None:
@@ -66,9 +69,10 @@ def pick_filings(rows: list[dict]) -> dict[date, dict]:
     return best
 
 
-def _value(xml: str, tags: tuple[str, ...]) -> float | None:
+def _value(xml: str, tags: tuple[str, ...], context: str = "OneD") -> float | None:
+    """The first of `tags` filed for `context`: OneD is the quarter itself, OneI the balance sheet at its end."""
     for tag in tags:
-        m = re.search(rf'<[\w-]+:{tag} contextRef="OneD"[^>]*>\s*([-\d.]+)\s*<', xml)
+        m = re.search(rf'<[\w-]+:{tag} contextRef="{context}"[^>]*>\s*([-\d.]+)\s*<', xml)
         if m:
             try:
                 return float(m.group(1))
@@ -77,9 +81,25 @@ def _value(xml: str, tags: tuple[str, ...]) -> float | None:
     return None
 
 
+def _total(*values: float | None) -> float | None:
+    return None if all(v is None for v in values) else sum(v or 0 for v in values)
+
+
 def parse_result_xbrl(xml: str) -> dict:
-    """The quarter's revenue, profit and EPS (context OneD is the quarter itself)."""
-    return {"revenue": _value(xml, _REVENUE_TAGS), "profit": _value(xml, _PROFIT_TAGS), "eps": _value(xml, _EPS_TAGS)}
+    """The quarter's revenue, profit, EPS, PBT and finance costs, and the balance sheet when the filing has one."""
+    def at_end(*tags: str) -> float | None:
+        return _value(xml, tags, "OneI")
+
+    return {
+        "revenue": _value(xml, _REVENUE_TAGS), "profit": _value(xml, _PROFIT_TAGS), "eps": _value(xml, _EPS_TAGS),
+        "owners_profit": _value(xml, _OWNERS_TAGS), "pbt": _value(xml, _PBT_TAGS), "finance_costs": _value(xml, ("FinanceCosts",)),
+        "equity": at_end("Equity"),
+        # Banks file share capital and reserves instead of an equity total
+        "owners_equity": at_end("EquityAttributableToOwnersOfParent") or _total(at_end("Capital"), at_end("ReservesAndSurplus")),
+        # Only the Ind AS split: a bank's "Borrowings" sit beside deposits, so a bank D/E would mislead
+        "borrowings": _total(at_end("BorrowingsCurrent"), at_end("BorrowingsNoncurrent")),
+        "assets": at_end("Assets"), "current_liabilities": at_end("CurrentLiabilities"),
+    }
 
 
 def growth(now: float | None, before: float | None) -> float | None:
@@ -90,20 +110,25 @@ def growth(now: float | None, before: float | None) -> float | None:
 
 
 def nse_metrics(quarters: list[QuarterlyResult], price: float | None, market_cap: float | None) -> dict[str, float | None]:
-    """P/E, margin and revenue growth from the company's own filings; {} without four quarters in a row.
+    """Valuation and quality figures from the company's own filings; {} without four quarters in a row.
 
     Uses `quarters` newest first; a key is left out when the filings can't give it, so Yahoo's value stays.
-    P/E is price / the year's EPS (shareholders' share of profit, unlike the stored group profit).
+    P/E is price / the year's EPS. ROE, debt/equity and ROCE use the latest balance sheet in `quarters`.
     """
     year = quarters[:4]
     if (len(year) < 4 or len({q.consolidated for q in year}) > 1 or not 250 <= (year[0].quarter_end - year[3].quarter_end).days <= 290
             or any(q.revenue is None or q.profit is None for q in year)):
         return {}
-    revenue, profit = sum(q.revenue or 0 for q in year), sum(q.profit or 0 for q in year)
+
+    def summed(field: str) -> float | None:
+        values = [getattr(q, field) for q in year]
+        return None if any(v is None for v in values) else sum(values)
+
+    revenue, profit = summed("revenue") or 0.0, summed("profit") or 0.0
     margin = profit / revenue * 100 if revenue > 0 else None
     out: dict[str, float | None] = {"profit_margin_pct": round(margin, 2) if margin is not None and abs(margin) <= 1000 else None}
-    if price and all(q.eps is not None for q in year):
-        eps = sum(q.eps or 0 for q in year)
+    eps = summed("eps")
+    if price and eps is not None:
         pe = price / eps if eps > 0 else None
         # Older quarters' EPS isn't restated after a split or bonus, which inflates the sum; group profit
         # (minorities included) gives a P/E a little under the true one, so far under it means a split
@@ -112,6 +137,22 @@ def nse_metrics(quarters: list[QuarterlyResult], price: float | None, market_cap
     year_ago = next((q for q in quarters[1:] if abs((year[0].quarter_end - q.quarter_end).days - 365) <= 10), None)
     if year_ago is not None and year_ago.consolidated == year[0].consolidated:
         out["revenue_growth_pct"] = growth(year[0].revenue, year_ago.revenue)
+
+    sheet = next((q for q in year if q.assets is not None or q.owners_equity is not None), None)
+    if sheet is None:
+        return out
+    owners_profit = summed("owners_profit")
+    owners_profit = profit if owners_profit is None else owners_profit
+    if sheet.owners_equity and sheet.owners_equity > 0:
+        out["roe_pct"] = round(owners_profit / sheet.owners_equity * 100, 2)
+    equity = sheet.equity or sheet.owners_equity
+    if sheet.borrowings is not None and equity and equity > 0:
+        out["debt_to_equity"] = round(sheet.borrowings / equity, 2)
+    pbt, finance = summed("pbt"), summed("finance_costs")
+    if pbt is not None and finance is not None and sheet.assets is not None and sheet.current_liabilities is not None:
+        employed = sheet.assets - sheet.current_liabilities
+        if employed > 0:
+            out["roce_pct"] = round((pbt + finance) / employed * 100, 2)
     return out
 
 
@@ -225,9 +266,12 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
             rows = data.get("data") if isinstance(data, dict) else None
             filings = pick_filings(rows or [])
             if filings:
-                have = set((await db.execute(
-                    select(QuarterlyResult.quarter_end).where(QuarterlyResult.ticker == stock.ticker)
-                )).scalars().all())
+                stored_before = dict((await db.execute(
+                    select(QuarterlyResult.quarter_end, QuarterlyResult.pbt).where(QuarterlyResult.ticker == stock.ticker)
+                )).tuples().all())
+                # A row without PBT was stored before PBT and the balance sheet were read: fetch it again once.
+                # shortcut: a filing that truly has no PBT is fetched every day; add a parsed-at column if that grows
+                have = {q for q, pbt in stored_before.items() if pbt is not None}
                 latest = max(filings)
                 year_ago = next((q for q in filings if abs((latest - q).days - 365) <= 10), None)
                 previous = next((q for q in sorted(filings, reverse=True) if q < latest), None)
@@ -235,7 +279,7 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
                 for quarter in wanted - have:
                     ok = await _store(db, stock.ticker, quarter, filings[quarter], client)
                     stored += ok
-                    if ok and quarter == latest:
+                    if ok and quarter == latest and latest not in stored_before:
                         new[stock.ticker] = (latest, previous, year_ago)
                 await apply_nse_metrics(db, stock)
             await db.commit()

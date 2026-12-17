@@ -26,7 +26,8 @@ def _filing(qe: str, basis: str, created: str, xbrl: str) -> dict:
 
 
 def test_xbrl_reads_the_quarter_not_the_year_to_date():
-    assert parse_result_xbrl(_xbrl(1000.0, 150.0)) == {"revenue": 1000.0, "profit": 150.0, "eps": 4.5}
+    got = parse_result_xbrl(_xbrl(1000.0, 150.0))
+    assert {k: got[k] for k in ("revenue", "profit", "eps")} == {"revenue": 1000.0, "profit": 150.0, "eps": 4.5}
     assert growth(120, 100) == 20.0 and growth(50, -10) is None and growth(None, 5) is None
 
 
@@ -197,3 +198,63 @@ async def test_fundamentals_pass_prefers_nse_figures_over_yahoo(db_session, monk
     await price_service.refresh_fundamentals(db_session)
     stock = await db_session.get(Stock, "X.NS")
     assert (stock.pe_ratio, stock.profit_margin_pct, stock.revenue_growth_pct, stock.beta) == (20.0, 10.0, 20.0, 0.9)
+
+
+def test_xbrl_reads_the_balance_sheet_and_bank_figures():
+    ind_as = """<x><in-bse-fin:ProfitBeforeTax contextRef="OneD">186</in-bse-fin:ProfitBeforeTax>
+<in-bse-fin:FinanceCosts contextRef="OneD">3</in-bse-fin:FinanceCosts><in-bse-fin:FinanceCosts contextRef="FourD">5</in-bse-fin:FinanceCosts>
+<in-bse-fin:ProfitOrLossAttributableToOwnersOfParent contextRef="OneD">138</in-bse-fin:ProfitOrLossAttributableToOwnersOfParent>
+<in-bse-fin:Equity contextRef="OneI">1200</in-bse-fin:Equity><in-bse-fin:EquityAttributableToOwnersOfParent contextRef="OneI">1190</in-bse-fin:EquityAttributableToOwnersOfParent>
+<in-bse-fin:BorrowingsCurrent contextRef="OneI">10</in-bse-fin:BorrowingsCurrent><in-bse-fin:BorrowingsNoncurrent contextRef="OneI">30</in-bse-fin:BorrowingsNoncurrent>
+<in-bse-fin:Assets contextRef="OneI">1900</in-bse-fin:Assets><in-bse-fin:CurrentLiabilities contextRef="OneI">580</in-bse-fin:CurrentLiabilities></x>"""
+    got = parse_result_xbrl(ind_as)
+    assert (got["pbt"], got["finance_costs"], got["owners_profit"]) == (186.0, 3.0, 138.0)
+    assert (got["equity"], got["owners_equity"], got["borrowings"], got["assets"], got["current_liabilities"]) == (1200.0, 1190.0, 40.0, 1900.0, 580.0)
+    bank = """<x><in-bse-bank:Capital contextRef="OneI">15</in-bse-bank:Capital><in-bse-bank:ReservesAndSurplus contextRef="OneI">600</in-bse-bank:ReservesAndSurplus>
+<in-bse-bank:Borrowings contextRef="OneI">590</in-bse-bank:Borrowings>
+<in-bse-bank:BasicEarningsPerShareBeforeExtraordinaryItems contextRef="OneD">13.43</in-bse-bank:BasicEarningsPerShareBeforeExtraordinaryItems></x>"""
+    got = parse_result_xbrl(bank)
+    assert (got["owners_equity"], got["borrowings"], got["eps"]) == (615.0, None, 13.43)  # no D/E for a bank
+    assert parse_result_xbrl("<x/>")["equity"] is None  # a June or December filing has no balance sheet
+
+
+def test_nse_metrics_roe_debt_and_roce_from_the_latest_balance_sheet():
+    quarters = _year()
+    for q in quarters[:4]:
+        q.owners_profit, q.pbt, q.finance_costs = q.profit * 0.9, q.profit * 1.3, 1.0
+    quarters[0].equity, quarters[0].owners_equity, quarters[0].borrowings = 200.0, 180.0, 50.0
+    quarters[0].assets, quarters[0].current_liabilities = 300.0, 100.0
+    got = nse_metrics(quarters, 400.0, 860.0)
+    # owners' profit 38.7 / 180; borrowings 50 / 200; (PBT 55.9 + finance 4) / (300 - 100)
+    assert (got["roe_pct"], got["debt_to_equity"], got["roce_pct"]) == (21.5, 0.25, 29.95)
+    assert "roe_pct" not in nse_metrics(_year(), 400.0, 860.0)  # no balance sheet stored: Yahoo's stays
+
+
+@pytest.mark.asyncio
+async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_second_alert(db_session, monkeypatch):
+    filed = (utcnow() - timedelta(days=1)).strftime("%d-%b-%Y %H:%M:%S")
+    db_session.add_all([Stock(ticker="TCS.NS", name="TCS"),
+                        QuarterlyResult(ticker="TCS.NS", quarter_end=date(2026, 9, 30), consolidated=True, revenue=1.0, profit=1.0,
+                                        filed_at=utcnow() - timedelta(days=1))])
+    await db_session.commit()
+    sent: list = []
+
+    async def listing(path: str, ttl: float = 0):
+        return {"data": [_filing("30-SEP-2026", "Consolidated", filed, "q-now")]}
+
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=_xbrl(1200.0, 180.0).replace("</xbrli:xbrl>",
+                              '<in-bse-fin:ProfitBeforeTax contextRef="OneD">240</in-bse-fin:ProfitBeforeTax></xbrli:xbrl>'), request=request)
+
+    async def alert(db, new):
+        sent.append(new)
+
+    monkeypatch.setattr(nse_market, "nse_json", listing)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(earnings, "PAUSE_SECONDS", 0)
+    monkeypatch.setattr(earnings, "alert_new_results", alert)
+    assert await earnings.refresh_results(db_session) == 1
+    row = await db_session.get(QuarterlyResult, ("TCS.NS", date(2026, 9, 30)))
+    await db_session.refresh(row)
+    assert (row.revenue, row.pbt) == (1200.0, 240.0)
+    assert sent == []  # holders were told about this quarter when it was first stored
