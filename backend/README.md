@@ -350,3 +350,28 @@ recovery codes still work; disabling two-factor removes enrolled passkeys.
 The browser can use a supported fingerprint, face or device PIN; Quantara
 receives only a signed WebAuthn proof. This protects sign-in, not every app
 resume. Test an installed app on a real Android/iOS device before enabling.
+
+## Release checks
+
+Password reset uses the account email only. Configure SMTP in staging and
+confirm the correct recipient and the same response for unknown addresses.
+A password reset revokes existing sessions without removing an enrolled
+second factor. If a user loses both their second factor and recovery codes,
+the operator must verify their identity through a separate recovery process.
+
+Shared filings are read-only for signed-in users. Exchange ingestion still
+adds evidence. Review any historic manually linked evidence before relying
+on it again, and do not re-enable arbitrary user URL ingestion without
+approved sources and a network-level outbound policy.
+
+Before promoting a release: require green CI; review dependency and secret
+scan results; use two test accounts to verify isolation; verify TLS, actual
+token/cookie behavior and passkeys on staging; exercise recovery and rollback.
+A passing test or scan is evidence for its scope, not a security guarantee.
+
+Stock alerts use recent source-dated observations only. Delayed quotes remain
+last-known values. Fund ranking requires same-scheme history ending on the
+stored NAV date with matching value (within source rounding), and a NAV no
+more than four calendar days old. Unknown legacy returns are not ranked until
+recomputed. Peer metrics compare returns dated to the same NAV day. Dates
+reflect observations, not when the worker fetched a response.

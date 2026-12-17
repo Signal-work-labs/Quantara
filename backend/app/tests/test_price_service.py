@@ -1,5 +1,7 @@
 """Tests for the scheduled price refresh."""
 
+from datetime import UTC, datetime, timedelta
+
 import pandas as pd
 import pytest
 from sqlalchemy import select
@@ -27,7 +29,7 @@ async def test_refresh_updates_quotes_and_keeps_missing(db_session, monkeypatch)
     ])
     await db_session.commit()
 
-    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"AAPL": (110.0, 100.0)})
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"AAPL": (110.0, 100.0, price_service.utcnow())})
     assert await price_service.refresh_prices(db_session) == 1
 
     aapl = (await db_session.execute(select(Stock).where(Stock.ticker == "AAPL"))).scalar_one()
@@ -56,11 +58,12 @@ async def test_refresh_survives_download_failure(db_session, monkeypatch):
 
 
 def test_fetch_quotes_parses_batched_download(monkeypatch):
+    monkeypatch.setattr(price_service, "utcnow", lambda: datetime(2026, 10, 22))
     idx = pd.date_range("2026-10-19", periods=3)
     frame = pd.DataFrame({"AAPL": [1.0, 2.0, 3.0], "NODATA": [None, None, None], "X-RE.NS": [0.0, 0.0, 0.0]}, index=idx)
     monkeypatch.setattr(price_service.yf, "download", lambda *a, **k: {"Close": frame})
 
-    assert price_service.fetch_quotes(["AAPL", "NODATA", "MISSING", "X-RE.NS"]) == {"AAPL": (3.0, 2.0)}
+    assert price_service.fetch_quotes(["AAPL", "NODATA", "MISSING", "X-RE.NS"]) == {"AAPL": (3.0, 2.0, datetime(2026, 10, 21, 20))}
 
 
 @pytest.mark.asyncio
@@ -145,7 +148,7 @@ async def test_prices_download_in_batches_and_one_failed_batch_keeps_the_rest(db
         batches.append(tickers)
         if len(batches) == 2:
             raise ConnectionError("throttled")
-        return dict.fromkeys(tickers, (10.0, 9.0))
+        return dict.fromkeys(tickers, (10.0, 9.0, price_service.utcnow()))
 
     monkeypatch.setattr(price_service, "fetch_quotes", fetch)
     monkeypatch.setattr(price_service, "PRICE_BATCH", 2)
@@ -193,7 +196,7 @@ async def test_a_hung_yahoo_call_is_abandoned_and_the_pass_carries_on(db_session
     def fetch(tickers):
         if tickers[0] == "S0.NS":
             release.wait(5)  # the first batch never answers in time
-        return dict.fromkeys(tickers, (10.0, 9.0))
+        return dict.fromkeys(tickers, (10.0, 9.0, price_service.utcnow()))
 
     monkeypatch.setattr(price_service, "fetch_quotes", fetch)
     monkeypatch.setattr(price_service, "PRICE_BATCH", 2)
@@ -317,7 +320,7 @@ async def test_sme_stocks_yahoo_lacks_are_priced_from_nse_without_overwriting_fr
         return session_end.date(), {"EXSME.NS": (50.5, 50.0), "LIVE.NS": (99.0, 98.0), "BIG.NS": (1.0, 1.0)}
 
     monkeypatch.setattr(nse_closes, "session_before", bhav)
-    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"BIG.NS": (200.0, 190.0)})
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"BIG.NS": (200.0, 190.0, price_service.utcnow())})
     assert await price_service.refresh_prices(db_session) == 2
     db_session.expire_all()
     got = {s.ticker: s for s in (await db_session.execute(select(Stock))).scalars()}
@@ -325,3 +328,32 @@ async def test_sme_stocks_yahoo_lacks_are_priced_from_nse_without_overwriting_fr
     assert got["EXSME.NS"].price_updated_at.date() == session_end.date()  # dated to NSE's session, not now
     assert got["LIVE.NS"].price == 101.0  # fresher than NSE's file: kept
     assert got["BIG.NS"].price == 200.0  # Yahoo's live price wins
+
+
+@pytest.mark.asyncio
+async def test_stale_yahoo_quote_cannot_overwrite_or_alert(db_session, monkeypatch):
+    now = utcnow()
+    earlier = now - timedelta(days=1)
+    stored = Stock(ticker="AAPL", name="Apple", price=200.0, price_updated_at=now)
+    db_session.add(stored)
+    await db_session.commit()
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: {"AAPL": (100.0, 190.0, earlier)})
+    notified = []
+
+    async def alerts(_db, prices, _now):
+        notified.extend(prices)
+        return []
+
+    monkeypatch.setattr(price_service, "_trigger_price_alerts", alerts)
+    assert await price_service.refresh_prices(db_session) == 0
+    await db_session.refresh(stored)
+    assert stored.price == 200.0 and not notified
+    from app.services import live_quote
+
+    async def stale(_ticker):
+        return 100.0, earlier.replace(tzinfo=UTC)
+
+    monkeypatch.setattr(live_quote, "latest_price", stale)
+    result = await live_quote.live_quote(db_session, "AAPL")
+    assert result["price"] == 200.0 and result["live"] is False
+    assert result["as_of"] == now.replace(tzinfo=UTC).isoformat()

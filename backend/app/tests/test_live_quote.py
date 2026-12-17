@@ -1,6 +1,6 @@
 """Live quotes: the latest price on demand, stored back, with an honest fallback."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -24,7 +24,7 @@ async def test_quote_is_live_and_updates_the_stored_price(client, db_session, mo
     db_session.add(Stock(ticker="EXAMPLE.NS", name="Example Foods", price=100.0, previous_close=100.0))
     await db_session.commit()
     calls = []
-    at = datetime(2030, 1, 2, 9, 45, tzinfo=UTC)
+    at = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=2)
 
     def bar(ticker):
         calls.append(ticker)
@@ -35,7 +35,8 @@ async def test_quote_is_live_and_updates_the_stored_price(client, db_session, mo
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body["price"] == 103.0 and body["change_pct"] == 3.0 and body["live"] is True
-    assert body["as_of"].startswith("2030-01-02T09:45") and body["minutes_old"] < 0  # a test bar from the future
+    assert datetime.fromisoformat(body["as_of"]) == at
+    assert 1 <= body["minutes_old"] <= 3
     db_session.expire_all()
     assert (await db_session.get(Stock, "EXAMPLE.NS")).price == 103.0  # the rest of the app sees it too
 
@@ -57,7 +58,7 @@ async def test_without_a_fresh_quote_it_says_so(client, db_session, monkeypatch)
 async def test_the_assistant_tool_gives_the_live_price(db_session, monkeypatch):
     db_session.add(Stock(ticker="EXAMPLE.NS", name="Example Foods", price=100.0, previous_close=100.0))
     await db_session.commit()
-    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.5, datetime(2030, 1, 2, 9, 45, tzinfo=UTC)))
+    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.5, datetime.now(UTC) - timedelta(minutes=2)))
     out = await chat_api._run_tool("live_price", {"ticker": "EXAMPLE.NS"}, {"id": "1"}, db_session, None, "t")
     assert out["price"] == 101.5 and out["live"] is True
     assert "live_price" in [t["function"]["name"] for t in chat_api.TOOLS]
@@ -66,20 +67,20 @@ async def test_the_assistant_tool_gives_the_live_price(db_session, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_the_quote_wording_says_live_or_last_traded_in_ist(db_session, monkeypatch):
-    from datetime import timedelta
-
+    closed_at = datetime(2026, 12, 16, 9, 59, tzinfo=UTC)  # 15:29 IST
+    monkeypatch.setattr(lq, "utcnow", lambda: (closed_at + timedelta(minutes=2)).replace(tzinfo=None))
     db_session.add(Stock(ticker="EXAMPLE.NS", name="Example Foods", price=100.0, previous_close=100.0))
     await db_session.commit()
-    now = datetime.now(UTC)
-    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.0, now - timedelta(minutes=2)))
+    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.0, closed_at))
     fresh = await lq.live_quote(db_session, "EXAMPLE.NS")
-    assert fresh["quote"].startswith("live at ") and fresh["quote"].endswith(" IST")
+    assert fresh["quote"] == "live at 15:29 IST" and fresh["live"] is True
+
+    monkeypatch.setattr(lq, "utcnow", lambda: (closed_at + timedelta(hours=3)).replace(tzinfo=None))
+    old = await lq.live_quote(db_session, "EXAMPLE.NS")
+    assert old["quote"] == "last traded at 15:29 IST on 16 Dec" and old["live"] is False
 
     lq._cache.clear()
-    closed_at = datetime(2030, 1, 2, 9, 59, tzinfo=UTC)  # 15:29 IST
-    monkeypatch.setattr(lq, "_latest_bar", lambda t: (101.0, closed_at))
-    old = await lq.live_quote(db_session, "EXAMPLE.NS")
-    assert old["quote"] in ("live at 15:29 IST", "last traded at 15:29 IST on 02 Jan")  # future bar in a test
-    monkeypatch.setattr(lq, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: closed_at + timedelta(hours=3))}))
-    lq._cache.clear()
-    assert (await lq.live_quote(db_session, "EXAMPLE.NS"))["quote"] == "last traded at 15:29 IST on 02 Jan"
+    monkeypatch.setattr(lq, "_latest_bar", lambda t: (500.0, closed_at + timedelta(days=1)))
+    future = await lq.live_quote(db_session, "EXAMPLE.NS")
+    assert future["price"] == 101.0 and future["live"] is False
+    assert future["as_of"] == closed_at.isoformat()

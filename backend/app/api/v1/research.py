@@ -520,42 +520,15 @@ async def set_stock_filing(
     ticker: str,
     request: FilingRequest,
     current_user: CurrentUser,
-    db: DBSession,
-    redis: RedisClient,
 ) -> FilingResponse:
-    """Download the PDF now, so a bad link fails here rather than silently at research time."""
-    from app.providers.filing import FilingError, fetch_filing_text
-    from app.services.stock_lookup import get_or_track_stock
-
-    await enforce_rate_limit(redis, f"filing:{current_user['id']}", 10, 60)
-    stock = await get_or_track_stock(db, ticker)
-    if stock is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Unknown ticker {ticker}")
-    try:
-        text = await fetch_filing_text(request.url.strip())
-    except FilingError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
-
-    stock.filing_url = request.url.strip()
-    stock.filing_text = text
-    stock.filing_updated_at = utcnow()
-    await db.commit()
-    return _filing_response(stock)
+    """Shared evidence is maintained by the server, never by a signed-in reader."""
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Shared filings are maintained by the server")
 
 
 @router.delete("/stocks/{ticker}/filing", status_code=status.HTTP_204_NO_CONTENT)
-async def clear_stock_filing(ticker: str, current_user: CurrentUser, db: DBSession) -> None:
-    """Stop using the linked filing for a stock."""
-    from sqlalchemy import update
-
-    from app.models.stock import Stock
-
-    await db.execute(
-        update(Stock)
-        .where(Stock.ticker == ticker.upper())
-        .values(filing_url=None, filing_text=None, filing_updated_at=None)
-    )
-    await db.commit()
+async def clear_stock_filing(ticker: str, current_user: CurrentUser) -> None:
+    """Reject edits to shared evidence before any database or network writes."""
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Shared filings are maintained by the server")
 
 
 class PricePoint(BaseModel):

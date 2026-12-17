@@ -24,7 +24,7 @@ def market(monkeypatch):
 
     def _quotes(tickers):
         refreshed.append(sorted(tickers))
-        return {"MSFT": (420.0, 400.0)}
+        return {"MSFT": (420.0, 400.0, utcnow())}
 
     monkeypatch.setattr(price_service, "fetch_quotes", _quotes)
     monkeypatch.setattr(stock_lookup, "last_close", lambda t: None)

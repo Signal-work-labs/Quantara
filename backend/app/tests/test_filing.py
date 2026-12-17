@@ -144,28 +144,19 @@ async def test_filing_endpoints_and_research_priority(client: AsyncClient, db_se
             )
         ).json()["access_token"]
     }
-    db_session.add(Stock(ticker="INFY.NS", name="Infosys", price=1500.0))
-    await db_session.commit()
     url = "https://nsearchives.example.com/infy-q2-transcript.pdf"
-    serve[url] = httpx.Response(200, content=_pdf(SENTENCE * 10))
-
-    bad = await client.put("/api/v1/stocks/INFY.NS/filing", json={"url": "http://a.pdf"}, headers=headers)
-    assert bad.status_code == 400 and "https" in bad.json()["detail"]
-
-    saved = await client.put("/api/v1/stocks/infy.ns/filing", json={"url": url}, headers=headers)
-    assert saved.status_code == 200
-    assert saved.json()["url"] == url and saved.json()["chars"] > 500
+    db_session.add(Stock(ticker="INFY.NS", name="Infosys", price=1500.0,
+                         filing_url=url, filing_text=SENTENCE * 10))
+    await db_session.commit()
+    saved = await client.put("/api/v1/stocks/infy.ns/filing", json={"url": "https://example.com/other.pdf"}, headers=headers)
+    cleared = await client.delete("/api/v1/stocks/INFY.NS/filing", headers=headers)
+    assert saved.status_code == cleared.status_code == 403
     assert (await client.get("/api/v1/stocks/INFY.NS/filing", headers=headers)).json()["url"] == url
 
-    # The linked filing is the research context
     stock = await db_session.get(Stock, "INFY.NS")
     await db_session.refresh(stock)
     transcript = await TranscriptProvider().fetch_transcript("INFY.NS", filing=stock)
     assert transcript["url"] == url and "strong digital demand" in transcript["full_text"]
-
-    cleared = await client.delete("/api/v1/stocks/INFY.NS/filing", headers=headers)
-    assert cleared.status_code == 204
-    assert (await client.get("/api/v1/stocks/INFY.NS/filing", headers=headers)).json()["url"] is None
 
 
 NSE_FEED = """<rss><channel>

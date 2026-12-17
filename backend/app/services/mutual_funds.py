@@ -152,6 +152,8 @@ async def refresh_funds(
         fund.name = names.get(code, row.name)[:255]
         fund.category = row.category[:150] if row.category else None
         fund.isin, fund.isin_reinvest = row.isin, row.isin_reinvest
+        if fund.nav != row.nav or fund.nav_date != row.nav_date:
+            fund.returns_as_of = None
         fund.nav, fund.nav_date, fund.updated_at = row.nav, row.nav_date, now
         updated += 1
     await db.commit()

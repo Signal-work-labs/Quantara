@@ -70,7 +70,7 @@ export default function Login() {
                     value={password} onChange={e => setPassword(e.target.value)} required />
                 {needsCode && (
                     <AuthField id="totp-code" label="Two-factor code" autoComplete="one-time-code" inputMode="numeric" placeholder="123456" autoFocus
-                        hint={<>The 6-digit code from your authenticator app, or a recovery code. <Link to="/reset-password" className="text-primary hover:underline">Lost both?</Link></>}
+                        hint={<>The 6-digit code from your authenticator app, or a recovery code.</>}
                         value={totpCode} onChange={e => setTotpCode(e.target.value)} required />
                 )}
                 {needsCode && passkeySupported() && (

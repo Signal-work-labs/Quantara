@@ -31,6 +31,7 @@ class MutualFund(Base):
     return_1y_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     return_3y_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     return_5y_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    returns_as_of: Mapped[date | None] = mapped_column(Date, nullable=True)
     returns_checked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
