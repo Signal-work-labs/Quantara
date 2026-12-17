@@ -83,6 +83,14 @@ MOCK_FORM4_XML = """<?xml version="1.0"?>
 
 
 class TestSECProviderForm4:
+    def test_form4_doctype_is_rejected(self):
+        provider = SECProvider()
+        valid = MOCK_FORM4_XML.strip()
+        if valid.startswith("<?xml"):
+            valid = valid.split("?>", 1)[1]
+        assert provider.parse_form4_xml(valid)
+        assert provider.parse_form4_xml("<!DOCTYPE ownershipDocument>" + valid) == []
+
     def test_parse_form4_xml(self):
         provider = SECProvider()
         transactions = provider.parse_form4_xml(MOCK_FORM4_XML)

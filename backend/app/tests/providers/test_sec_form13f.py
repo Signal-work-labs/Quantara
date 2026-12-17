@@ -67,6 +67,14 @@ MOCK_FORM13F_XML_PLAIN = """<?xml version="1.0" encoding="UTF-8"?>
 
 
 class TestSECProviderForm13F:
+    def test_form13f_doctype_is_rejected(self):
+        provider = SECProvider()
+        valid = MOCK_FORM13F_XML_PLAIN.strip()
+        if valid.startswith("<?xml"):
+            valid = valid.split("?>", 1)[1]
+        assert provider.parse_form13f_xml(valid)
+        assert provider.parse_form13f_xml("<!DOCTYPE informationTable>" + valid) == []
+
     def test_parse_form13f_xml_namespaced(self):
         provider = SECProvider()
         holdings = provider.parse_form13f_xml(MOCK_FORM13F_XML_NAMESPACED)

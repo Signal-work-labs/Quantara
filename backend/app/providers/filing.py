@@ -33,47 +33,87 @@ class FilingError(ValueError):
     """The URL can't be used; the message is safe to show the user."""
 
 
-async def _check_public_https(url: str) -> None:
-    """Only fetch public HTTPS hosts, so a pasted URL can't reach internal services."""
-    parsed = urlparse(url)
-    if parsed.scheme != "https" or not parsed.hostname:
+async def _public_addresses(url: httpx.URL) -> tuple[str, ...]:
+    """Resolve all routes before connecting; only ordinary public HTTPS is permitted."""
+    if url.scheme != "https" or not url.host or url.port not in (None, 443) or url.userinfo:
         raise FilingError("Use an https:// link to the PDF")
     try:
-        infos = await asyncio.get_running_loop().getaddrinfo(
-            parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM
-        )
-    except socket.gaierror as e:
-        raise FilingError(f"Can't resolve {parsed.hostname}") from e
-    # shortcut: the host is resolved again on connect (DNS rebinding); pin the IP if this ever serves untrusted users
-    if not all(ipaddress.ip_address(info[4][0]).is_global for info in infos):
-        raise FilingError("That host is not a public address")
+        async with asyncio.timeout(5):
+            infos = await asyncio.get_running_loop().getaddrinfo(
+                url.raw_host.decode("ascii"), 443, type=socket.SOCK_STREAM
+            )
+    except (OSError, TimeoutError, ValueError) as e:
+        raise FilingError("Couldn't resolve the filing host") from e
+    addresses = []
+    for info in infos:
+        address = ipaddress.ip_address(info[4][0])
+        if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+            address = address.ipv4_mapped
+        if (
+            not address.is_global or address.is_multicast or address.is_reserved
+            or (isinstance(address, ipaddress.IPv6Address) and address.is_site_local)
+        ):
+            raise FilingError("That host is not a public address")
+        addresses.append(str(address))
+    if not addresses:
+        raise FilingError("Couldn't resolve the filing host")
+    return tuple(dict.fromkeys(addresses))
 
 
 async def _download(url: str) -> tuple[bytes, str, str]:
-    """Body, content type and final URL, re-checking every redirect hop."""
-    body = bytearray()
-    content_type = ""
-    async with httpx.AsyncClient(timeout=30.0, headers={"User-Agent": "Quantara/1.0"}) as client:
-        for _ in range(4):  # follow a few redirects, re-checking every hop
-            await _check_public_https(url)
-            try:
-                async with client.stream("GET", url) as resp:
-                    if resp.is_redirect:
-                        url = str(resp.next_request.url) if resp.next_request else ""
-                        continue
-                    if resp.status_code != 200:
-                        raise FilingError(f"The server returned HTTP {resp.status_code}")
-                    content_type = resp.headers.get("content-type", "").lower()
-                    async for part in resp.aiter_bytes():
-                        body += part
-                        if len(body) > MAX_DOWNLOAD_BYTES:
-                            raise FilingError("The file is larger than 25 MB")
-                    break
-            except httpx.HTTPError as e:
-                raise FilingError(f"Download failed: {e}") from e
-        else:
-            raise FilingError("Too many redirects")
-    return bytes(body), content_type, url
+    """Connect to the approved IP; retain the real hostname for TLS and HTTP."""
+    try:
+        async with asyncio.timeout(45):  # covers DNS, connect, every redirect and streaming
+            for _ in range(4):
+                source = httpx.URL(url)
+                addresses = await _public_addresses(source)
+                host = source.raw_host.decode("ascii")
+                # A separate client per hop prevents TLS connection reuse across distinct
+                # hostnames with the same address. Ignore proxy variables for this boundary.
+                async with httpx.AsyncClient(
+                    timeout=10.0, trust_env=False, follow_redirects=False,
+                    headers={"User-Agent": "Quantara/1.0", "Accept-Encoding": "identity"},
+                ) as client:
+                    next_url = None
+                    for address in addresses:
+                        # httpcore uses this extension for SNI *and* hostname verification.
+                        # The URL authority used by the network transport is the validated IP.
+                        pinned = source.copy_with(host=address)
+                        try:
+                            async with client.stream(
+                                "GET",
+                                pinned,
+                                headers={"Host": source.netloc.decode("ascii")},
+                                extensions={"sni_hostname": host},
+                            ) as response:
+                                if response.is_redirect:
+                                    location = response.headers.get("location")
+                                    if not location:
+                                        raise FilingError("Redirect has no destination")
+                                    # Resolve relative locations against the logical origin, not the IP.
+                                    try:
+                                        next_url = urljoin(str(source), location)
+                                    except ValueError as e:
+                                        raise FilingError("Invalid redirect destination") from e
+                                    break
+                                if response.status_code != 200:
+                                    raise FilingError(f"The server returned HTTP {response.status_code}")
+                                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                                    raise FilingError("The server returned unsupported compression")
+                                contents = bytearray()
+                                async for part in response.aiter_bytes(chunk_size=65536):
+                                    if len(contents) + len(part) > MAX_DOWNLOAD_BYTES:
+                                        raise FilingError("The file is larger than 25 MB")
+                                    contents.extend(part)
+                                return bytes(contents), response.headers.get("content-type", "").lower(), str(source)
+                        except (httpx.ConnectError, httpx.ConnectTimeout):
+                            continue  # another already validated IPv4/IPv6 address can still work
+                    if next_url is None:
+                        raise FilingError("Couldn't connect to the filing host")
+                    url = next_url
+    except (TimeoutError, httpx.HTTPError, httpx.InvalidURL) as e:
+        raise FilingError("Couldn't download the filing") from e
+    raise FilingError("Too many redirects")
 
 
 def newest_call_link(html: str, page_url: str) -> str | None:

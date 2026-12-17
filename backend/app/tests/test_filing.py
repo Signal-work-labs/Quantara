@@ -41,15 +41,19 @@ def serve(monkeypatch):
     routes: dict[str, httpx.Response] = {}
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
-        resp = routes.get(str(request.url), httpx.Response(404))
+        assert request.url.host == "93.184.216.34"
+        assert request.extensions["sni_hostname"] == request.headers["Host"]
+        logical_url = request.url.copy_with(host=request.headers["Host"])
+        resp = routes.get(str(logical_url), httpx.Response(404))
         return httpx.Response(resp.status_code, headers=resp.headers, content=resp.content, request=request)
 
-    async def public(url: str) -> None:
-        if not url.startswith("https://"):
+    async def public(url: httpx.URL) -> tuple[str, ...]:
+        if url.scheme != "https":
             raise FilingError("Use an https:// link to the PDF")
+        return ("93.184.216.34",)
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
-    monkeypatch.setattr(filing, "_check_public_https", public)
+    monkeypatch.setattr(filing, "_public_addresses", public)
     return routes
 
 
@@ -62,6 +66,13 @@ async def test_fetch_filing_text_follows_redirect_and_extracts(serve):
 
     text = await fetch_filing_text("https://ir.example.com/q2")
     assert "strong digital demand" in text
+
+
+@pytest.mark.asyncio
+async def test_redirects_keep_the_logical_host(serve):
+    serve["https://ir.example.com/filings/current"] = httpx.Response(302, headers={"Location": "q2.pdf"})
+    serve["https://ir.example.com/filings/q2.pdf"] = httpx.Response(200, content=_pdf(SENTENCE * 10))
+    assert "strong digital demand" in await fetch_filing_text("https://ir.example.com/filings/current")
 
 
 @pytest.mark.asyncio
@@ -131,7 +142,7 @@ async def test_recordings_without_speech_and_pages_without_calls_are_refused(ser
 async def test_only_public_https_hosts_are_fetched():
     for url in ["http://example.com/a.pdf", "https://127.0.0.1/a.pdf", "https://169.254.169.254/a.pdf"]:
         with pytest.raises(FilingError):
-            await filing._check_public_https(url)
+            await filing._public_addresses(httpx.URL(url))
 
 
 @pytest.mark.asyncio
