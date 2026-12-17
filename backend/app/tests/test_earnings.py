@@ -10,7 +10,7 @@ from app.core.clock import utcnow
 from app.models.quarterly_result import QuarterlyResult
 from app.models.stock import Stock
 from app.services import earnings, nse_market
-from app.services.earnings import growth, parse_result_xbrl, pick_filings
+from app.services.earnings import growth, nse_metrics, parse_result_xbrl, pick_filings
 
 
 def _xbrl(revenue: float, profit: float) -> str:
@@ -60,7 +60,7 @@ async def test_refresh_stores_latest_previous_and_year_ago_then_reports_growth(d
     monkeypatch.setattr(nse_market, "nse_json", listing)
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
     monkeypatch.setattr(earnings, "PAUSE_SECONDS", 0)
-    assert await earnings.refresh_results(db_session) == 3  # the quarter, the one before, a year ago; not older
+    assert await earnings.refresh_results(db_session) == 4  # the latest five quarters: a trailing year and a year ago
     assert await earnings.refresh_results(db_session) == 0  # checked within a day: skipped
 
     [row] = await earnings.declared_results(db_session)
@@ -148,3 +148,52 @@ def test_missing_results_pdf_is_not_a_link():
     assert earnings._pdf("https://nsearchives.nseindia.com/corporate/null") is None
     assert earnings._pdf(None) is None
     assert earnings._pdf("https://nsearchives.nseindia.com/corporate/r.pdf") == "https://nsearchives.nseindia.com/corporate/r.pdf"
+
+
+def _year(eps: float = 5.0, basis: bool = True, last: date = date(2026, 9, 30)) -> list[QuarterlyResult]:
+    """Five quarters newest first: revenue 120, 110, 100, 100, 100 a quarter at 10% net margin."""
+    ends = [last, date(2026, 6, 30), date(2026, 3, 31), date(2025, 12, 31), date(2025, 9, 30)]
+    return [QuarterlyResult(ticker="X.NS", quarter_end=e, consolidated=basis, revenue=r, profit=r / 10, eps=eps)
+            for e, r in zip(ends, [120.0, 110.0, 100.0, 100.0, 100.0], strict=True)]
+
+
+def test_nse_metrics_from_a_trailing_year():
+    # price 400 / EPS 20 = 20; margin 43 / 430; revenue 120 on 100 a year ago
+    assert nse_metrics(_year(), price=400.0, market_cap=860.0) == {"profit_margin_pct": 10.0, "pe_ratio": 20.0, "revenue_growth_pct": 20.0}
+
+
+def test_nse_metrics_need_four_quarters_in_a_row_on_one_basis():
+    quarters = _year()
+    assert nse_metrics(quarters[:3], 400.0, 860.0) == {}
+    assert nse_metrics([quarters[0], *quarters[2:]], 400.0, 860.0) == {}  # a quarter missing: not a year
+    mixed = _year()
+    mixed[2].consolidated = False
+    assert nse_metrics(mixed, 400.0, 860.0) == {}
+
+
+def test_nse_metrics_leave_pe_to_yahoo_after_a_split_or_without_eps():
+    # EPS summed across a 1:5 split (old quarters not restated) is far too high: P/E 4 against ~20 from profit
+    split = _year()
+    for q in split[1:4]:
+        q.eps = 25.0
+    assert "pe_ratio" not in nse_metrics(split, price=400.0, market_cap=860.0)
+    no_eps = _year()
+    no_eps[1].eps = None  # banks file EPS under tags we don't read
+    assert "pe_ratio" not in nse_metrics(no_eps, 400.0, 860.0)
+
+
+def test_nse_metrics_give_no_pe_for_a_loss():
+    assert nse_metrics(_year(eps=-1.0), 400.0, 860.0)["pe_ratio"] is None
+
+
+@pytest.mark.asyncio
+async def test_fundamentals_pass_prefers_nse_figures_over_yahoo(db_session, monkeypatch):
+    from app.services import price_service
+
+    db_session.add_all([Stock(ticker="X.NS", name="X", price=400.0), *_year()])
+    await db_session.commit()
+    monkeypatch.setattr(price_service, "fetch_fundamentals", lambda t: {
+        "market_cap": 860.0, "pe_ratio": 55.0, "profit_margin_pct": 30.0, "revenue_growth_pct": 2.0, "beta": 0.9})
+    await price_service.refresh_fundamentals(db_session)
+    stock = await db_session.get(Stock, "X.NS")
+    assert (stock.pe_ratio, stock.profit_margin_pct, stock.revenue_growth_pct, stock.beta) == (20.0, 10.0, 20.0, 0.9)
