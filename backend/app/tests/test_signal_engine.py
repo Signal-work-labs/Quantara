@@ -323,3 +323,23 @@ def test_signal_score_uses_direction_not_just_strength():
     assert signal_score([(40.0, {"net_buying": 1e6})]) == 70  # insider buying is bullish
     assert signal_score([(40.0, {"sentiment_change": -0.4})]) == 30  # a negative sentiment spike is bearish
     assert signal_score([(22.0, {"surprise_pct": 11.1})]) == 61  # a beat, not "weak at 22"
+
+
+@pytest.mark.asyncio
+async def test_news_comes_from_yahoo_rss(monkeypatch):
+    import httpx
+
+    from app.providers.yahoo import NEWS_RSS, YahooFinanceProvider
+
+    feed = """<rss><channel><item><title>Acme &amp; Co wins order</title><link>https://example.com/a</link>
+<pubDate>Mon, 14 Dec 2026 14:00:00 +0000</pubDate></item><item><title></title></item></channel></rss>"""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        assert str(request.url).startswith(NEWS_RSS) and request.url.params["s"] == "ACME.NS"
+        return httpx.Response(200, text=feed)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handle), **kw))
+    assert await YahooFinanceProvider().get_stock_news("ACME.NS") == [
+        {"title": "Acme & Co wins order", "publisher": "Yahoo Finance", "link": "https://example.com/a",
+         "provider_publish_time": 1797256800}]  # 14 Dec 2026 14:00 UTC
