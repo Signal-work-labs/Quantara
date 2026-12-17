@@ -20,10 +20,11 @@ from app.models.stock import Stock
 from app.models.user import User
 from app.services.dividends import dividend_history, trailing, upcoming_dividends
 from app.services.fund_returns import (
-    LIVE_NAV_DAYS,
+    MAX_RANK_NAV_AGE,
     MIN_PEERS,
     SUGGEST,
     by_group,
+    fund_rank_date,
     live_funds,
     peer_group,
     peer_median,
@@ -691,8 +692,8 @@ async def _track_records(
     """Each held fund's return against its peer group's median, and each held stock's year against its sector's;
     with the peer groups (for suggestions)."""
     known = (await db.execute(select(MutualFund).where(
-        MutualFund.returns_checked_at.is_not(None),
-        MutualFund.nav_date >= date.today() - timedelta(days=LIVE_NAV_DAYS)))).scalars().all()
+        MutualFund.returns_as_of == MutualFund.nav_date,
+        MutualFund.nav_date.between(fund_rank_date() - MAX_RANK_NAV_AGE, fund_rank_date())))).scalars().all()
     groups = by_group(known)
     records: dict[str, TrackRecord] = {}
     for fund in known:

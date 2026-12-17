@@ -233,7 +233,7 @@ async def test_sip_plan_eases_the_mix_near_retirement_and_names_held_funds(clien
     # Six flexi cap funds with track records: the equity class holds no fund, so the best three are suggested
     db_session.add_all([MutualFund(scheme_code=510000 + i, name=f"Flexi {i} Fund - Direct Plan - Growth",
                                    category="Equity Scheme - Flexi Cap Fund", nav=10, nav_date=date.today(),
-                                   return_3y_pct=9.0 + i, returns_checked_at=utcnow()) for i in range(1, 7)])
+                                   return_3y_pct=9.0 + i, returns_checked_at=utcnow(), returns_as_of=date.today()) for i in range(1, 7)])
     await db_session.commit()
 
     # 5 years out, 50% equity eases to 40%. Of 3,000 after the SIP: equity wants 1,200 (has 1,000), debt 1,800 (has 1,000)

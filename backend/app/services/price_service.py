@@ -3,19 +3,22 @@
 import asyncio
 import threading
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, time, timedelta
+from math import isfinite
 from typing import Any, TypeVar
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import sentry_sdk
 import yfinance as yf
-from sqlalchemy import ColumnElement, func, or_, select, true
+from sqlalchemy import ColumnElement, func, or_, select, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from yfinance.exceptions import YFRateLimitError
 
 from app.core.clock import sleep_wall, utcnow
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.market_hours import IST
 from app.models.stock import Stock
 from app.services.earnings import apply_nse_metrics
 from app.services.notify import notify_slack
@@ -69,25 +72,40 @@ def yf_download(*args: Any, **kwargs: Any) -> Any:
         _download_lock.release()
 
 
-def fetch_quotes(tickers: list[str]) -> dict[str, tuple[float, float | None]]:
-    """{ticker: (last close, previous close)} from one batched Yahoo download; missing tickers omitted."""
+Quote = tuple[float, float | None, datetime]
+US_EASTERN = ZoneInfo("America/New_York")
+ALERT_MAX_AGE = timedelta(minutes=30)
+
+
+def fetch_quotes(tickers: list[str]) -> dict[str, Quote]:
+    """Return completed daily closes with their exchange-session timestamp, in naive UTC."""
     if not tickers:
         return {}
-    closes = yf_download(tickers, period="5d", interval="1d", auto_adjust=False, progress=False)[
-        "Close"
-    ]
+    closes = yf_download(tickers, period="5d", interval="1d", auto_adjust=False, progress=False)["Close"]
     if isinstance(closes, pd.Series):
         closes = closes.to_frame(tickers[0])
-    quotes: dict[str, tuple[float, float | None]] = {}
-    for t in tickers:
-        if t not in closes:
+    quotes: dict[str, Quote] = {}
+    now = utcnow()
+    for ticker in tickers:
+        if ticker not in closes:
             continue
-        series = closes[t].dropna()
-        series = series[series > 0]  # Yahoo gives rights entitlements (-RE) a close of 0
-        if series.empty:
-            continue
-        prev = float(series.iloc[-2]) if len(series) > 1 else None
-        quotes[t] = (float(series.iloc[-1]), prev)
+        indian = ticker.endswith((".NS", ".BO"))
+        if not indian and "." in ticker:
+            continue  # No supported session clock for this exchange.
+        zone, closed = (IST, time(15, 30)) if indian else (US_EASTERN, time(16))
+        valid: list[tuple[datetime, float]] = []
+        for index, raw in closes[ticker].sort_index().dropna().items():
+            stamp = pd.Timestamp(index)
+            if pd.isna(stamp):
+                continue
+            day = stamp.tz_convert(zone).date() if stamp.tzinfo else stamp.date()
+            observed = datetime.combine(day, closed, zone).astimezone(UTC).replace(tzinfo=None)
+            price = float(raw)
+            if observed <= now and day.weekday() < 5 and isfinite(price) and price > 0:
+                valid.append((observed, price))
+        if valid:
+            observed, price = valid[-1]
+            quotes[ticker] = (price, valid[-2][1] if len(valid) > 1 else None, observed)
     return quotes
 
 
@@ -132,7 +150,7 @@ async def refresh_prices(db: AsyncSession, tickers: list[str] | None = None) -> 
         return 0
 
     tickers_all = [s.ticker for s in stocks]
-    quotes: dict[str, tuple[float, float | None]] = {}
+    quotes: dict[str, Quote] = {}
     for start in range(0, len(tickers_all), PRICE_BATCH):
         if start:
             await asyncio.sleep(PRICE_BATCH_PAUSE_SECONDS)
@@ -142,30 +160,37 @@ async def refresh_prices(db: AsyncSession, tickers: list[str] | None = None) -> 
             logger.warning(f"Price refresh batch {start // PRICE_BATCH + 1} failed: {e}")
     from app.services.nse_closes import fix_previous_closes
 
-    prevs = await fix_previous_closes({t: q[1] for t, q in quotes.items()})
-    quotes = {t: (q[0], prevs[t]) for t, q in quotes.items()}
-
     now = utcnow()
-    for stock in stocks:
-        if stock.ticker in quotes:
-            stock.price, stock.previous_close = quotes[stock.ticker]
-            stock.price_updated_at = now
-    # Yahoo has no data for many SME stocks: NSE's end-of-day file does, dated to its session
+    today_ist = now.replace(tzinfo=UTC).astimezone(IST).date()
+    prevs = await fix_previous_closes(
+        {t: q[1] for t, q in quotes.items() if q[2].replace(tzinfo=UTC).astimezone(IST).date() == today_ist},
+        now.replace(tzinfo=UTC),
+    )
+    quotes = {t: (q[0], prevs.get(t, q[1]), q[2]) for t, q in quotes.items()}
     from app.services.nse_closes import missing_prices
 
-    eod = await missing_prices([s.ticker for s in stocks if s.ticker not in quotes])
-    for stock in stocks:
-        # never over a fresher price: a Yahoo batch that failed today leaves its stocks' live prices alone
-        if stock.ticker in eod and (stock.price_updated_at is None or stock.price_updated_at < eod[stock.ticker][2]):
-            stock.price, stock.previous_close, stock.price_updated_at = eod[stock.ticker]
-        else:
-            eod.pop(stock.ticker, None)
-    fired = await _trigger_price_alerts(db, {t: q[0] for t, q in quotes.items()}, now)
+    eod = await missing_prices([t for t in tickers_all if t not in quotes or quotes[t][2].replace(tzinfo=UTC).astimezone(IST).date() < today_ist])
+    for ticker, quote in eod.items():
+        if ticker not in quotes or quote[2] >= quotes[ticker][2]:
+            quotes[ticker] = quote
+    fresh: dict[str, float] = {}
+    updated = 0
+    for ticker, (price, previous, timestamp) in sorted(quotes.items()):
+        if timestamp > now or not isfinite(price) or price <= 0:
+            continue
+        result = await db.execute(update(Stock).where(
+            Stock.ticker == ticker, or_(Stock.price_updated_at.is_(None), Stock.price_updated_at <= timestamp),
+        ).values(price=price, previous_close=previous, price_updated_at=timestamp).returning(Stock.ticker))
+        if result.scalar_one_or_none() is not None:
+            updated += 1
+            if timedelta(0) <= now - timestamp <= ALERT_MAX_AGE:
+                fresh[ticker] = price
+    fired = await _trigger_price_alerts(db, fresh, now)
     await db.commit()
     for user_id, text in fired:  # after the commit, so a Slack hiccup can't undo the trigger; the bell has it too
         await notify_slack(text, user_id)
-    logger.info(f"Refreshed prices for {len(quotes)}/{len(stocks)} stocks, {len(eod)} more from NSE's end-of-day file")
-    return len(quotes) + len(eod)
+    logger.info(f"Refreshed dated prices for {updated}/{len(stocks)} stocks")
+    return updated
 
 
 FUNDAMENTALS_MAX_AGE = timedelta(hours=24)

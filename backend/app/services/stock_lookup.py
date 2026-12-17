@@ -8,7 +8,6 @@ import yfinance as yf
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.clock import utcnow
 from app.core.logging import get_logger
 from app.models.listed_security import ListedSecurity
 from app.models.stock import Stock
@@ -94,7 +93,7 @@ async def get_or_track_stock(db: AsyncSession, ticker: str) -> Stock | None:
     if price is None:
         return None
     listed = await db.get(ListedSecurity, ticker)  # the exchange's name, so the stock is findable by it
-    stock = Stock(ticker=ticker, name=listed.name if listed else ticker, price=price, price_updated_at=utcnow())
+    stock = Stock(ticker=ticker, name=listed.name if listed else ticker, price=price)
     db.add(stock)
     await db.flush()
     return stock

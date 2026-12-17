@@ -2,10 +2,9 @@ import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import AuthLayout, { AuthError, AuthField } from "@/components/AuthLayout"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { api, apiErrorDetail } from "@/lib/api"
 
-// Without ?token= this requests a reset link (emailed, or posted to Slack without email); with it, it sets the new password.
+// Without ?token= this requests a reset link (sent by email); with it, it sets the new password.
 export default function ResetPassword() {
     const token = useSearchParams()[0].get("token")
     const [value, setValue] = useState("")
@@ -13,7 +12,6 @@ export default function ResetPassword() {
     const [isLoading, setIsLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [done, setDone] = useState<string | null>(null)
-    const [disableTwoFactor, setDisableTwoFactor] = useState(false)
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -25,12 +23,8 @@ export default function ResetPassword() {
         setIsLoading(true)
         try {
             if (token) {
-                await api.post("/auth/reset-password", { token, new_password: value, disable_two_factor: disableTwoFactor })
-                setDone(
-                    disableTwoFactor
-                        ? "Password updated and two-factor login turned off. Turn it back on from your Account page."
-                        : "Password updated. Every session has been signed out."
-                )
+                await api.post("/auth/reset-password", { token, new_password: value })
+                setDone("Password updated. Every session has been signed out. If you use two-factor sign-in, it’s still required.")
             } else {
                 const { data } = await api.post<{ detail: string }>("/auth/forgot-password", { email: value })
                 setDone(data.detail)
@@ -58,10 +52,6 @@ export default function ResetPassword() {
                     {token && (
                         <AuthField id="reset-confirm" label="Confirm password" type="password" autoComplete="new-password"
                             value={confirm} onChange={e => setConfirm(e.target.value)} required />
-                    )}
-                    {token && (
-                        <Checkbox checked={disableTwoFactor} onCheckedChange={setDisableTwoFactor} className="text-muted-foreground"
-                            label="I lost my authenticator app and my recovery codes: also turn off two-factor login." />
                     )}
                     {error && <AuthError>{error}</AuthError>}
                     <Button type="submit" className="w-full" loading={isLoading}>

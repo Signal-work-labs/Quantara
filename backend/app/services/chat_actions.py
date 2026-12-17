@@ -124,14 +124,21 @@ FUND_OPTIONS = 5
 
 
 async def fund_options(user: dict, db: Any, asset_class: str) -> dict:
-    from app.services.fund_returns import LIVE_NAV_DAYS, SUGGEST, by_group, peer_median
+    from app.services.fund_returns import (
+        MAX_RANK_NAV_AGE,
+        SUGGEST,
+        by_group,
+        fund_rank_date,
+        peer_median,
+    )
 
     group = SUGGEST.get(asset_class)
     if not group:
         return {"error": "asset_class must be equity, debt, gold or cash"}
+    today = fund_rank_date()
     known = (await db.execute(select(MutualFund).where(
-        MutualFund.returns_checked_at.is_not(None),
-        MutualFund.nav_date >= date.today() - timedelta(days=LIVE_NAV_DAYS)))).scalars().all()
+        MutualFund.returns_as_of == MutualFund.nav_date,
+        MutualFund.nav_date.between(today - MAX_RANK_NAV_AGE, today)))).scalars().all()
     peers = by_group(known).get((group, "direct"), [])
     held = {f.scheme_code for p in (await db.execute(select(Portfolio).where(Portfolio.user_id == int(user["id"])))).scalars()
             for f in p.funds}

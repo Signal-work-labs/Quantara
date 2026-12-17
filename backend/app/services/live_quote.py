@@ -9,10 +9,11 @@ the stored price, so the rest of the app catches up.
 import asyncio
 import time
 from datetime import UTC, datetime, timedelta, timezone
+from math import isfinite
 from typing import Any
 
 import yfinance as yf
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utcnow
@@ -57,12 +58,26 @@ async def live_quote(db: AsyncSession, text: str) -> dict[str, Any]:
     if stock is None:
         return {"error": f"{text} is not a tracked listing; try find_ticker"}
     quote = await latest_price(ticker)
+    now = utcnow().replace(tzinfo=UTC)
+    accepted = False
     if quote is not None:
-        stock.price, stock.price_updated_at = quote[0], utcnow()
-        await db.commit()
-    price = quote[0] if quote else stock.price
+        candidate, source_time = quote
+        observed = source_time.astimezone(UTC)
+        if isfinite(candidate) and candidate > 0 and observed <= now:
+            stamp = observed.replace(tzinfo=None)
+            same_or_newer = or_(Stock.price_updated_at.is_(None), Stock.price_updated_at <= stamp)
+            result = await db.execute(
+                update(Stock).where(Stock.ticker == ticker, same_or_newer)
+                .values(price=candidate, price_updated_at=stamp).returning(Stock.ticker)
+            )
+            accepted = result.scalar_one_or_none() is not None
+            await db.commit()
+            await db.refresh(stock)
+    price = stock.price
     prev = stock.previous_close
-    as_of = quote[1] if quote else (stock.price_updated_at.replace(tzinfo=UTC) if stock.price_updated_at else None)
+    as_of = stock.price_updated_at.replace(tzinfo=UTC) if stock.price_updated_at else None
+    age = (now - as_of).total_seconds() / 60 if as_of else None
+    live = accepted and age is not None and 0 <= age <= FRESH_MINUTES
     return {
         "ticker": ticker,
         "name": stock.name,
@@ -70,10 +85,10 @@ async def live_quote(db: AsyncSession, text: str) -> dict[str, Any]:
         "previous_close": prev,
         "change_pct": round((price / prev - 1) * 100, 2) if price and prev else None,
         "as_of": as_of.isoformat() if as_of else None,
-        "minutes_old": (age := round((datetime.now(UTC) - as_of).total_seconds() / 60) if as_of else None),
+        "minutes_old": round(age) if age is not None else None,
         # Ready-made wording, so the assistant neither converts time zones nor calls a closing price "current"
         "quote": None if as_of is None else (
-            f"live at {as_of.astimezone(IST):%H:%M} IST" if quote and age is not None and age <= FRESH_MINUTES
+            f"live at {as_of.astimezone(IST):%H:%M} IST" if live
             else f"last traded at {as_of.astimezone(IST):%H:%M} IST on {as_of.astimezone(IST):%d %b}"),
-        "live": quote is not None,  # false: Yahoo didn't answer, this is the last stored price
+        "live": live,
     }

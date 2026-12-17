@@ -172,23 +172,37 @@ def test_credential_encryption_key_overrides_secret_derivation(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_password_reset_via_slack(client: AsyncClient, monkeypatch):
+async def test_password_reset_never_uses_slack_and_revokes_sessions(client: AsyncClient, monkeypatch):
     from urllib.parse import parse_qs, urlparse
 
     from app.api.v1 import auth
+    from app.services import notify
 
     posted: list[str] = []
 
     async def fake_slack(text: str) -> None:
         posted.append(text)
 
-    monkeypatch.setattr(auth, "notify_slack", fake_slack)
+    monkeypatch.setattr(notify, "notify_slack", fake_slack)
+    monkeypatch.setattr(settings, "smtp_host", None)
+    monkeypatch.setattr(settings, "smtp_from", None)
+
+    async def fake_email(to: str, subject: str, body: str) -> bool:
+        assert to == "test@quantara.com"
+        posted.append(next(line for line in body.splitlines() if line.startswith("https://") or line.startswith("http://")))
+        return True
+
+    monkeypatch.setattr(auth, "send_email", fake_email)
     monkeypatch.setattr(settings, "slack_webhook_url", None)
     monkeypatch.setattr(settings, "slack_bot_token", None)
     off = await client.post("/api/v1/auth/forgot-password", json={"email": "test@quantara.com"})
     assert off.status_code == 503
 
     monkeypatch.setattr(settings, "slack_webhook_url", "https://hooks.slack.test/x")
+    no_smtp = await client.post("/api/v1/auth/forgot-password", json={"email": "test@quantara.com"})
+    assert no_smtp.status_code == 503 and not posted
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_from", "no-reply@example.com")
     old_headers = await _auth_headers(client)
     # Unknown emails get the same reply and post nothing
     unknown = await client.post("/api/v1/auth/forgot-password", json={"email": "nobody@x.com"})
@@ -237,7 +251,9 @@ async def test_password_reset_link_is_emailed_to_the_account_when_email_is_set_u
         emailed.append((to, subject, body))
         return True
 
-    monkeypatch.setattr(auth, "notify_slack", fake_slack)
+    from app.services import notify
+
+    monkeypatch.setattr(notify, "notify_slack", fake_slack)
     monkeypatch.setattr(auth, "send_email", fake_email)
     monkeypatch.setattr(settings, "slack_webhook_url", None)
     monkeypatch.setattr(settings, "slack_bot_token", None)
@@ -387,18 +403,20 @@ async def test_regenerate_recovery_codes(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_reset_link_can_turn_off_two_factor(client: AsyncClient, monkeypatch):
+async def test_reset_link_cannot_turn_off_two_factor(client: AsyncClient, monkeypatch):
     from urllib.parse import parse_qs, urlparse
 
     from app.api.v1 import auth
 
     posted: list[str] = []
 
-    async def fake_slack(text: str) -> None:
-        posted.append(text)
+    async def fake_email(to: str, subject: str, body: str) -> bool:
+        posted.append(next(line for line in body.splitlines() if line.startswith(("http://", "https://"))))
+        return True
 
-    monkeypatch.setattr(auth, "notify_slack", fake_slack)
-    monkeypatch.setattr(settings, "slack_webhook_url", "https://hooks.slack.test/x")
+    monkeypatch.setattr(auth, "send_email", fake_email)
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(settings, "smtp_from", "no-reply@example.com")
     await _enable_two_factor(client, await _auth_headers(client))
 
     async def reset(new_password: str, disable: bool) -> int:
@@ -417,13 +435,12 @@ async def test_reset_link_can_turn_off_two_factor(client: AsyncClient, monkeypat
     )
     assert login.json()["detail"] == "two_factor_required"
 
-    # Opting in turns it off and warns the Slack channel
+    # Legacy clients cannot disable the second factor through password reset.
     assert await reset("reset-pass-456", disable=True) == 204
-    assert "turned off" in posted[-1]
     login = await client.post(
         "/api/v1/auth/login", json={"email": "test@quantara.com", "password": "reset-pass-456"}
     )
-    assert login.status_code == 200
+    assert login.json()["detail"] == "two_factor_required"
 
 
 @pytest.mark.asyncio

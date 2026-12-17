@@ -60,7 +60,7 @@ async def test_live_pass_prices_watched_stocks_fires_alerts_and_measures_the_lag
 
     monkeypatch.setattr(yahoo_market, "_spark", spark)
     monkeypatch.setattr("app.services.notify.notify_slack", no_slack)
-    assert await live_prices.refresh_live(db_session) == 2
+    assert await live_prices.refresh_live(db_session) == 1
     assert asked == [(["AHEAD.NS", "WATCH.NS"], "1d", "1m")]  # only held, watched or alerted stocks
 
     watched = await db_session.get(Stock, "WATCH.NS")

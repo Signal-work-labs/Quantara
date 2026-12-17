@@ -305,7 +305,7 @@ async def test_fund_options_lists_the_best_funds_of_a_class_not_already_held(db_
     today = date.today()
     db_session.add_all([MutualFund(scheme_code=310000 + i, name=f"Example {i} Corporate Bond Fund - Direct Plan - Growth",
                                    category="Debt Scheme - Corporate Bond Fund", nav=10.0, nav_date=today,
-                                   return_3y_pct=6.0 + i / 2, returns_checked_at=utcnow()) for i in range(1, 9)])
+                                   return_3y_pct=6.0 + i / 2, returns_checked_at=utcnow(), returns_as_of=date.today()) for i in range(1, 9)])
     await db_session.commit()
     user = await _user(db_session)
     pf = await _portfolio(db_session, user)
