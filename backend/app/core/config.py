@@ -53,8 +53,7 @@ class Settings(BaseSettings):
     # Exact origin of the installed web app, opt-in per deployment.
     passkey_origin: str | None = None
 
-    # Slack incoming webhook for price alerts, watchlist signals and password-reset links (unset: off).
-    # Every reset link goes to this one channel, so only use it when you own every account.
+    # Slack incoming webhook for price alerts and watchlist signals (unset: off).
     slack_webhook_url: str | None = None
     # Slack bot in Socket Mode (no public URL): chat with the assistant from Slack. Both tokens unset: off.
     slack_bot_token: str | None = None  # xoxb-...
