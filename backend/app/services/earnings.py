@@ -28,6 +28,7 @@ RECHECK_AFTER = timedelta(hours=24)
 PAUSE_SECONDS = 0.5
 # Results filed longer ago than this aren't news: a stock checked for the first time stores its old quarters
 ALERT_WITHIN = timedelta(days=3)
+KEEP_QUARTERS = 5  # a trailing year (four quarters in a row) plus the quarter a year before the latest
 _REVENUE_TAGS = ("RevenueFromOperations", "Income", "TotalIncome", "InterestEarned")
 _PROFIT_TAGS = ("ProfitLossForPeriod", "ProfitLossForThePeriod", "NetProfitLossForThePeriod")
 _EPS_TAGS = ("BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "BasicEarningsLossPerShareFromContinuingOperations")
@@ -86,6 +87,42 @@ def growth(now: float | None, before: float | None) -> float | None:
     if now is None or before is None or before <= 0:
         return None
     return round((now / before - 1) * 100, 1)
+
+
+def nse_metrics(quarters: list[QuarterlyResult], price: float | None, market_cap: float | None) -> dict[str, float | None]:
+    """P/E, margin and revenue growth from the company's own filings; {} without four quarters in a row.
+
+    Uses `quarters` newest first; a key is left out when the filings can't give it, so Yahoo's value stays.
+    P/E is price / the year's EPS (shareholders' share of profit, unlike the stored group profit).
+    """
+    year = quarters[:4]
+    if (len(year) < 4 or len({q.consolidated for q in year}) > 1 or not 250 <= (year[0].quarter_end - year[3].quarter_end).days <= 290
+            or any(q.revenue is None or q.profit is None for q in year)):
+        return {}
+    revenue, profit = sum(q.revenue or 0 for q in year), sum(q.profit or 0 for q in year)
+    margin = profit / revenue * 100 if revenue > 0 else None
+    out: dict[str, float | None] = {"profit_margin_pct": round(margin, 2) if margin is not None and abs(margin) <= 1000 else None}
+    if price and all(q.eps is not None for q in year):
+        eps = sum(q.eps or 0 for q in year)
+        pe = price / eps if eps > 0 else None
+        # Older quarters' EPS isn't restated after a split or bonus, which inflates the sum; group profit
+        # (minorities included) gives a P/E a little under the true one, so far under it means a split
+        if pe is None or not (market_cap and profit > 0 and pe < 0.8 * market_cap / profit):
+            out["pe_ratio"] = round(pe, 2) if pe is not None else None
+    year_ago = next((q for q in quarters[1:] if abs((year[0].quarter_end - q.quarter_end).days - 365) <= 10), None)
+    if year_ago is not None and year_ago.consolidated == year[0].consolidated:
+        out["revenue_growth_pct"] = growth(year[0].revenue, year_ago.revenue)
+    return out
+
+
+async def apply_nse_metrics(db: AsyncSession, stock: Stock) -> None:
+    """Overwrite Yahoo's P/E, margin and revenue growth with figures from NSE filings, when there are enough."""
+    quarters = (await db.execute(
+        select(QuarterlyResult).where(QuarterlyResult.ticker == stock.ticker)
+        .order_by(QuarterlyResult.quarter_end.desc()).limit(KEEP_QUARTERS)
+    )).scalars().all()
+    for field, value in nse_metrics(list(quarters), stock.price, stock.market_cap).items():
+        setattr(stock, field, value)
 
 
 def _pdf(url: str | None) -> str | None:
@@ -194,11 +231,13 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
                 latest = max(filings)
                 year_ago = next((q for q in filings if abs((latest - q).days - 365) <= 10), None)
                 previous = next((q for q in sorted(filings, reverse=True) if q < latest), None)
-                for quarter in {q for q in (latest, year_ago, previous) if q is not None} - have:
+                wanted = set(sorted(filings, reverse=True)[:KEEP_QUARTERS]) | {q for q in (year_ago, previous) if q is not None}
+                for quarter in wanted - have:
                     ok = await _store(db, stock.ticker, quarter, filings[quarter], client)
                     stored += ok
                     if ok and quarter == latest:
                         new[stock.ticker] = (latest, previous, year_ago)
+                await apply_nse_metrics(db, stock)
             await db.commit()
             await asyncio.sleep(PAUSE_SECONDS)
     if due:

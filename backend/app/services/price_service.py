@@ -17,6 +17,7 @@ from app.core.clock import sleep_wall, utcnow
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.models.stock import Stock
+from app.services.earnings import apply_nse_metrics
 from app.services.notify import notify_slack
 
 logger = get_logger(__name__)
@@ -255,16 +256,16 @@ async def refresh_fundamentals(
             # Pressing on made Yahoo refuse the live prices too; the rest wait for the next pass
             logger.warning(f"Yahoo is rate limiting; fundamentals pass stopped after {updated}/{len(due)}")
             break
-        if data is None:
-            # Checked, nothing there (often SME stocks): left unstamped it went first again every pass, and
-            # 445 such stocks filled every batch, so held stocks went 5 days without fresh fundamentals
-            stock.fundamentals_updated_at = utcnow()
-            continue
-        for field, value in _plausible(data).items():
-            if value is not None or (field in IMPLAUSIBLE and data[field] is not None):
-                setattr(stock, field, value)
+        if data is not None:
+            for field, value in _plausible(data).items():
+                if value is not None or (field in IMPLAUSIBLE and data[field] is not None):
+                    setattr(stock, field, value)
+            updated += 1
+        if stock.ticker.endswith(".NS"):
+            await apply_nse_metrics(db, stock)  # the company's own filings win over Yahoo's figures
+        # Stamped even when Yahoo has nothing (often SME stocks): left unstamped it went first again every pass,
+        # and 445 such stocks filled every batch, so held stocks went 5 days without fresh fundamentals
         stock.fundamentals_updated_at = utcnow()
-        updated += 1
     await db.commit()
     if due:
         logger.info(f"Refreshed fundamentals for {updated}/{len(due)} stocks")
