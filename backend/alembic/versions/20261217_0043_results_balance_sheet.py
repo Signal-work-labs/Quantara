@@ -16,12 +16,17 @@ down_revision: str | None = '20261217_0042'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-COLUMNS = ("owners_profit", "pbt", "finance_costs", "equity", "owners_equity", "borrowings", "assets", "current_liabilities")
+# Column -> comment, matching the model
+COLUMNS = {
+    "owners_profit": "Profit attributable to shareholders", "pbt": "Profit before tax", "finance_costs": None,
+    "equity": "Total equity, minorities included", "owners_equity": None, "borrowings": None, "assets": None,
+    "current_liabilities": None,
+}
 
 
 def upgrade() -> None:
-    for name in COLUMNS:
-        op.add_column("quarterly_results", sa.Column(name, sa.Float(), nullable=True))
+    for name, comment in COLUMNS.items():
+        op.add_column("quarterly_results", sa.Column(name, sa.Float(), nullable=True, comment=comment))
 
 
 def downgrade() -> None:
