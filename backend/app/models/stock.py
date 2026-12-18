@@ -17,6 +17,7 @@ class Stock(Base):
     ticker: Mapped[str] = mapped_column(String(20), primary_key=True, index=True)
     name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     sector: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+    industry: Mapped[str | None] = mapped_column(String(100), nullable=True, comment="Yahoo's industry, finer than sector: peers")
 
     # Scores
     risk_score: Mapped[float | None] = mapped_column(

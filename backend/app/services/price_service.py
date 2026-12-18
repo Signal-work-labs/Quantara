@@ -205,7 +205,7 @@ YAHOO_SECTORS = {
 
 
 def fetch_fundamentals(ticker: str) -> dict[str, Any] | None:
-    """Name, sector, market cap, trailing P/E and beta from Yahoo; None if unavailable."""
+    """Name, sector, industry, market cap, trailing P/E and beta from Yahoo; None if unavailable."""
     try:
         info = yf.Ticker(ticker).info or {}
     except YFRateLimitError:
@@ -219,6 +219,7 @@ def fetch_fundamentals(ticker: str) -> dict[str, Any] | None:
     return {
         "name": info.get("longName") or info.get("shortName"),
         "sector": YAHOO_SECTORS.get(sector, sector) if sector else None,
+        "industry": info.get("industry"),
         "market_cap": info.get("marketCap"),
         "pe_ratio": _scaled(info.get("trailingPE"), 1),
         "beta": _scaled(info.get("beta"), 1),
