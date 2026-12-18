@@ -7,6 +7,7 @@ a stock's latest quarter and the same quarter a year earlier (fetched once when 
 import asyncio
 import re
 from datetime import date, datetime, timedelta
+from urllib.parse import quote
 
 import httpx
 from sqlalchemy import or_, select
@@ -16,19 +17,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.models.quarterly_result import QuarterlyResult
+from app.models.quarterly_result import AnnualResult, QuarterlyResult
 from app.models.stock import Stock
 from app.services import nse_market
 
 logger = get_logger(__name__)
 
 FILINGS_PATH = "api/integrated-filing-results?index=equities&symbol={symbol}"
-CHECKS_PER_PASS = 50  # each is one NSE call plus up to two XBRL downloads; ~2,600 stocks a day
+CHECKS_PER_PASS = 50  # each is two NSE calls plus a few XBRL downloads (one more NSE call a year); ~2,600 stocks a day
 RECHECK_AFTER = timedelta(hours=24)
 PAUSE_SECONDS = 0.5
 # Results filed longer ago than this aren't news: a stock checked for the first time stores its old quarters
 ALERT_WITHIN = timedelta(days=3)
 KEEP_QUARTERS = 5  # a trailing year (four quarters in a row) plus the quarter a year before the latest
+# NSE's older results API (ends Dec 2024) holds the audited years before integrated filings began in 2025
+ANNUAL_PATH = "api/corporates-financial-results?index=equities&symbol={symbol}&period=Annual"
+ACTIONS_PATH = "api/corporates-corporateActions?index=equities&symbol={symbol}"
+_DIVIDEND = re.compile(r"dividend\s*-?\s*r[es]\.?\s*([\d.]+)", re.I)
 _REVENUE_TAGS = ("RevenueFromOperations", "Income", "TotalIncome", "InterestEarned")
 _PROFIT_TAGS = ("ProfitLossForPeriod", "ProfitLossForThePeriod", "NetProfitLossForThePeriod")
 _EPS_TAGS = ("BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "BasicEarningsLossPerShareFromContinuingOperations",
@@ -67,6 +72,49 @@ def pick_filings(rows: list[dict]) -> dict[date, dict]:
         if current is None or rank > (current.get("consolidated") == "Consolidated", _when(current.get("creation_Date")) or datetime.min):
             best[quarter] = row
     return best
+
+
+def dividends_ttm(rows: list[dict], today: date) -> float | None:
+    """Rupees a share that went ex in the year to `today`, from NSE's corporate actions; None when they can't say."""
+    dated = [(d, str(r.get("subject") or "")) for r in rows if (d := _day(r.get("exDate"))) and r.get("series", "EQ") == "EQ"]
+    if not dated or (len(rows) >= 20 and min(d for d, _ in dated) > today - timedelta(days=365)):
+        return None  # nothing listed, or the list (20 at most) may stop inside the year
+    total = 0.0
+    for when, subject in dated:
+        if not today - timedelta(days=365) < when <= today:
+            continue
+        if "distribution" in subject.lower():
+            return None  # a REIT or InvIT: its payout isn't only dividend
+        if "dividend" in subject.lower():
+            amounts = _DIVIDEND.findall(subject)
+            if not amounts:
+                return None  # a form we don't read (a percentage of face value): leave Yahoo's figure
+            total += sum(float(a.rstrip(".")) for a in amounts)
+    return round(total, 4)
+
+
+def pick_annual(rows: list[dict], consolidated: bool) -> dict[date, str]:
+    """Year end -> XBRL link of each audited year on the basis asked for, newest filing first wins."""
+    out: dict[date, str] = {}
+    for row in sorted(rows, key=lambda r: _when(r.get("broadCastDate")) or datetime.min, reverse=True):
+        year_end = _day(row.get("toDate"))
+        if (year_end and row.get("xbrl") and str(row.get("xbrl")).endswith(".xml")
+                and (row.get("consolidated") == "Consolidated") == consolidated):
+            out.setdefault(year_end, row["xbrl"])
+    return out
+
+
+def base_year(year_ends: list[date], latest: date) -> date | None:
+    """The year end 2.5 to 3.5 years before the `latest` quarter, nearest 3 years: the start of 3-year growth."""
+    spans = [(abs((latest - y).days - 1096), y) for y in year_ends if 913 <= (latest - y).days <= 1279]
+    return min(spans)[1] if spans else None
+
+
+def cagr(now: float | None, base: float | None, years: float) -> float | None:
+    if not now or not base or now <= 0 or base <= 0 or years <= 0:
+        return None
+    yearly: float = (now / base) ** (1 / years)
+    return round((yearly - 1) * 100, 2)
 
 
 def _value(xml: str, tags: tuple[str, ...], context: str = "OneD") -> float | None:
@@ -109,16 +157,21 @@ def growth(now: float | None, before: float | None) -> float | None:
     return round((now / before - 1) * 100, 1)
 
 
-def nse_metrics(quarters: list[QuarterlyResult], price: float | None, market_cap: float | None) -> dict[str, float | None]:
-    """Valuation and quality figures from the company's own filings; {} without four quarters in a row.
+def nse_metrics(quarters: list[QuarterlyResult], price: float | None, market_cap: float | None,
+                base: AnnualResult | None = None, dividend_ps: float | None = None) -> dict[str, float | None]:
+    """Valuation and quality figures from the company's own filings; only the dividend yield without four quarters in a row.
 
     Uses `quarters` newest first; a key is left out when the filings can't give it, so Yahoo's value stays.
     P/E is price / the year's EPS. ROE, debt/equity and ROCE use the latest balance sheet in `quarters`.
+    3-year growth compares the last four quarters with the audited year `base`, annualised over the exact span.
     """
+    paid: dict[str, float | None] = {}
+    if dividend_ps is not None and price and price > 0:
+        paid["dividend_yield_pct"] = round(dividend_ps / price * 100, 2)
     year = quarters[:4]
     if (len(year) < 4 or len({q.consolidated for q in year}) > 1 or not 250 <= (year[0].quarter_end - year[3].quarter_end).days <= 290
             or any(q.revenue is None or q.profit is None for q in year)):
-        return {}
+        return paid
 
     def summed(field: str) -> float | None:
         values = [getattr(q, field) for q in year]
@@ -126,7 +179,11 @@ def nse_metrics(quarters: list[QuarterlyResult], price: float | None, market_cap
 
     revenue, profit = summed("revenue") or 0.0, summed("profit") or 0.0
     margin = profit / revenue * 100 if revenue > 0 else None
-    out: dict[str, float | None] = {"profit_margin_pct": round(margin, 2) if margin is not None and abs(margin) <= 1000 else None}
+    out: dict[str, float | None] = paid | {"profit_margin_pct": round(margin, 2) if margin is not None and abs(margin) <= 1000 else None}
+    if base is not None and base.consolidated == year[0].consolidated and base.revenue is not None:
+        span = (year[0].quarter_end - base.year_end).days / 365.25
+        out["revenue_cagr_3y_pct"] = cagr(revenue, base.revenue, span)
+        out["profit_cagr_3y_pct"] = cagr(profit, base.profit, span)
     eps = summed("eps")
     if price and eps is not None:
         pe = price / eps if eps > 0 else None
@@ -162,8 +219,38 @@ async def apply_nse_metrics(db: AsyncSession, stock: Stock) -> None:
         select(QuarterlyResult).where(QuarterlyResult.ticker == stock.ticker)
         .order_by(QuarterlyResult.quarter_end.desc()).limit(KEEP_QUARTERS)
     )).scalars().all()
-    for field, value in nse_metrics(list(quarters), stock.price, stock.market_cap).items():
+    base = None
+    if quarters:
+        years = (await db.execute(select(AnnualResult).where(
+            AnnualResult.ticker == stock.ticker, AnnualResult.consolidated == quarters[0].consolidated,
+            AnnualResult.revenue.is_not(None),
+        ))).scalars().all()
+        start = base_year([y.year_end for y in years], quarters[0].quarter_end)
+        base = next((y for y in years if y.year_end == start), None)
+    for field, value in nse_metrics(list(quarters), stock.price, stock.market_cap, base, stock.dividend_ps_ttm).items():
         setattr(stock, field, value)
+
+
+async def _store_base_year(db: AsyncSession, ticker: str, latest: date, consolidated: bool, client: httpx.AsyncClient) -> None:
+    """Store the audited year 3-year growth starts from, once; a row with no revenue records that it wasn't found."""
+    have = (await db.execute(select(AnnualResult.year_end).where(
+        AnnualResult.ticker == ticker, AnnualResult.consolidated == consolidated))).scalars().all()
+    if base_year(list(have), latest) is not None:
+        return
+    data = await nse_market.nse_json(ANNUAL_PATH.format(symbol=quote(ticker.removesuffix(".NS"), safe="")), ttl=0)
+    links = pick_annual(data if isinstance(data, list) else [], consolidated)
+    year = base_year(list(links), latest)
+    values: dict = {"revenue": None, "profit": None}
+    if year is not None:
+        try:
+            resp = await client.get(links[year])
+            resp.raise_for_status()
+        except httpx.HTTPError as e:
+            logger.warning(f"Annual XBRL unavailable for {ticker} {year}: {e}")
+            return  # tried again at the next check
+        values = {"revenue": _value(resp.text, _REVENUE_TAGS, "FourD"), "profit": _value(resp.text, _PROFIT_TAGS, "FourD")}
+    row = {"ticker": ticker, "year_end": year or latest.replace(year=latest.year - 3), "consolidated": consolidated, **values}
+    await db.execute(insert(AnnualResult).values(row).on_conflict_do_nothing())
 
 
 def _pdf(url: str | None) -> str | None:
@@ -260,11 +347,14 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
     new: dict[str, tuple[date, date | None, date | None]] = {}
     async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "Quantara/1.0"}) as client:
         for stock in due:
-            symbol = stock.ticker.removesuffix(".NS")
+            symbol = quote(stock.ticker.removesuffix(".NS"), safe="")  # M&M: a bare & ends the query value
             data = await nse_market.nse_json(FILINGS_PATH.format(symbol=symbol), ttl=0)
             stock.results_checked_at = utcnow()
             rows = data.get("data") if isinstance(data, dict) else None
             filings = pick_filings(rows or [])
+            actions = await nse_market.nse_json(ACTIONS_PATH.format(symbol=symbol), ttl=0)
+            if isinstance(actions, list):
+                stock.dividend_ps_ttm = dividends_ttm(actions, utcnow().date())
             if filings:
                 stored_before = dict((await db.execute(
                     select(QuarterlyResult.quarter_end, QuarterlyResult.pbt).where(QuarterlyResult.ticker == stock.ticker)
@@ -281,7 +371,10 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
                     stored += ok
                     if ok and quarter == latest and latest not in stored_before:
                         new[stock.ticker] = (latest, previous, year_ago)
-                await apply_nse_metrics(db, stock)
+                basis = await db.get(QuarterlyResult, (stock.ticker, latest))
+                if basis is not None:
+                    await _store_base_year(db, stock.ticker, latest, basis.consolidated, client)
+            await apply_nse_metrics(db, stock)  # also without filings: the dividend yield needs only corporate actions
             await db.commit()
             await asyncio.sleep(PAUSE_SECONDS)
     if due:

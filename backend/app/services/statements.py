@@ -92,6 +92,10 @@ async def refresh_statements(db: AsyncSession, limit: int = STATEMENTS_PER_PASS)
             stock.statements_updated_at = utcnow()
             for field, value in metrics.items():
                 setattr(stock, field, value)
+            if stock.ticker.endswith(".NS"):
+                from app.services.earnings import apply_nse_metrics
+
+                await apply_nse_metrics(db, stock)  # the company's filings win over Yahoo's ROCE and growth
             updated += 1
         await asyncio.sleep(PAUSE_SECONDS)
     await db.commit()
