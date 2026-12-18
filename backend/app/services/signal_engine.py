@@ -8,6 +8,7 @@ Framework for detecting market signals:
 - Sentiment spikes
 """
 
+import time
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -219,52 +220,33 @@ class SignalEngine:
         current_sentiment: float,
         baseline_sentiment: float,
         mention_volume: int,
+        baseline_volume: float = 0.0,
         timestamp: datetime | None = None,
     ) -> Signal | None:
-        """
-        Detect sentiment spike signals.
-
-        Args:
-            ticker: Stock ticker
-            current_sentiment: Current sentiment score (-1 to 1)
-            baseline_sentiment: Baseline/average sentiment
-            mention_volume: Volume of mentions
-            timestamp: Signal timestamp
-
-        Returns:
-            Signal if sentiment spike detected, None otherwise
-        """
-        # Require significant sentiment change and volume
+        """A spike: the last day's headlines changed tone (by 0.2 or more on -1..1) against the stock's
+        previous week, and there were at least 3 of them and at least twice its usual daily count."""
         sentiment_change = current_sentiment - baseline_sentiment
-
-        if abs(sentiment_change) < 0.2 or mention_volume < 100:
+        if abs(sentiment_change) < 0.2 or mention_volume < 3 or mention_volume < 2 * baseline_volume:
             return None
 
-        # Calculate strength
         sentiment_component = min(abs(sentiment_change) * 100, 70)
-        volume_component = min(mention_volume / 100, 30)
+        volume_component = min(mention_volume / max(baseline_volume, 1.0) * 10, 30)
         strength = sentiment_component + volume_component
 
-        # Confidence lower for sentiment data
-        confidence = 60.0
-
-        logger.info(
-            f"Sentiment spike detected for {ticker}: "
-            f"change={sentiment_change:.2f}, "
-            f"mentions={mention_volume}"
-        )
-
+        logger.info(f"Sentiment spike for {ticker}: change={sentiment_change:.2f}, "
+                    f"headlines={mention_volume} vs {baseline_volume:.1f}/day")
         return Signal(
             ticker=ticker,
             signal_type=SignalType.SENTIMENT_SPIKE,
             strength=strength,
-            confidence=confidence,
+            confidence=60.0,  # headline word counts are a weak measure
             timestamp=timestamp or utcnow(),
             metadata={
                 "current_sentiment": current_sentiment,
                 "baseline_sentiment": baseline_sentiment,
                 "sentiment_change": sentiment_change,
                 "mention_volume": mention_volume,
+                "baseline_volume": baseline_volume,
             },
         )
 
@@ -300,44 +282,31 @@ class SignalEngine:
         return min(max(aggregated, 0), 100)
 
     async def fetch_sentiment_metrics(
-        self, ticker: str, yahoo_provider: Any = None
-    ) -> dict[str, Any]:
+        self, ticker: str, yahoo_provider: Any, redis: Any, now: float | None = None
+    ) -> dict[str, Any] | None:
+        """The last day's headlines against the previous week's, from headlines remembered between passes.
+
+        Yahoo's feed holds only the latest ~20 headlines (5 hours for a busy stock, weeks for a quiet one),
+        so each pass stores what it sees; None until this stock has been watched for a full baseline week.
         """
-        Fetch news headlines, compute sentiment polarity, and estimate mention volume.
-
-        Args:
-            ticker: Stock ticker symbol.
-            yahoo_provider: Optional YahooFinanceProvider instance.
-
-        Returns:
-            Dictionary with current_sentiment, baseline_sentiment, and mention_volume.
-        """
-        if yahoo_provider is None:
-            from app.providers.yahoo import YahooFinanceProvider
-
-            yahoo_provider = YahooFinanceProvider()
-
-        news_items = await yahoo_provider.get_stock_news(ticker)
-        if not news_items:
-            return {
-                "current_sentiment": 0.0,
-                "baseline_sentiment": 0.0,
-                "mention_volume": 50,
-                "headlines": [],
-            }
-
-        titles = [n["title"] for n in news_items if n.get("title")]
-        sentiment_score = compute_financial_sentiment(titles)
-
-        # Baseline is neutral (0.0); mention volume scaled by article volume
-        baseline = 0.0
-        mention_vol = max(len(titles) * 15, 120 if len(titles) >= 4 else len(titles) * 20)
-
+        now = now or time.time()
+        key, since_key = f"news:{ticker}", f"news-since:{ticker}"
+        seen = {n["title"]: n["provider_publish_time"] for n in await yahoo_provider.get_stock_news(ticker)
+                if n.get("title") and n.get("provider_publish_time")}
+        if seen:
+            await redis.zadd(key, seen)
+        await redis.zremrangebyscore(key, "-inf", now - (NEWS_BASELINE_DAYS + 1) * DAY)
+        await redis.set(since_key, now, nx=True)
+        if now - float(await redis.get(since_key)) < (NEWS_BASELINE_DAYS + 1) * DAY:
+            return None
+        recent = await redis.zrangebyscore(key, now - DAY, "+inf")
+        older = await redis.zrangebyscore(key, now - (NEWS_BASELINE_DAYS + 1) * DAY, f"({now - DAY}")
         return {
-            "current_sentiment": sentiment_score,
-            "baseline_sentiment": baseline,
-            "mention_volume": mention_vol,
-            "headlines": titles[:5],
+            "current_sentiment": compute_financial_sentiment(recent),
+            "baseline_sentiment": compute_financial_sentiment(older),
+            "mention_volume": len(recent),
+            "baseline_volume": len(older) / NEWS_BASELINE_DAYS,
+            "headlines": recent[:5],
         }
 
     async def fetch_institutional_metrics(
@@ -364,6 +333,9 @@ class SignalEngine:
             "num_institutions_buying": ownership_data.get("num_institutions_buying", 0),
         }
 
+
+DAY = 86_400
+NEWS_BASELINE_DAYS = 7  # a stock's usual headline tone and count come from its previous week
 
 POSITIVE_FINANCIAL_WORDS = {
     "beat", "beats", "beating", "surge", "surges", "surging", "growth", "growing",
@@ -508,6 +480,12 @@ async def _run_signal_pass(sec: Any, yahoo: Any, engine: "SignalEngine") -> None
     except Exception as e:
         logger.warning(f"Unable to query active tickers from DB, using fallback: {e}")
 
+    from redis.asyncio import Redis
+
+    from app.core.config import settings
+
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    day_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     async with AsyncSessionLocal() as db:
         for ticker in tickers:
             # 1. Fetch Form 4 insider transactions
@@ -551,12 +529,14 @@ async def _run_signal_pass(sec: Any, yahoo: Any, engine: "SignalEngine") -> None
 
             # 3. Detect sentiment spikes from news & social mention volume
             try:
-                sentiment_data = await engine.fetch_sentiment_metrics(ticker, yahoo_provider=yahoo)
-                sentiment_sig = engine.detect_sentiment_spike(
+                sentiment_data = await engine.fetch_sentiment_metrics(ticker, yahoo, redis)
+                sentiment_sig = sentiment_data and engine.detect_sentiment_spike(
                     ticker=ticker,
                     current_sentiment=sentiment_data["current_sentiment"],
                     baseline_sentiment=sentiment_data["baseline_sentiment"],
                     mention_volume=sentiment_data["mention_volume"],
+                    baseline_volume=sentiment_data["baseline_volume"],
+                    timestamp=day_start,  # one spike per stock per day: save_signal_to_db skips the same timestamp
                 )
                 if sentiment_sig:
                     await save_signal_to_db(db, sentiment_sig)
@@ -583,6 +563,7 @@ async def _run_signal_pass(sec: Any, yahoo: Any, engine: "SignalEngine") -> None
         except Exception as india_err:
             logger.warning(f"Error processing NSE deal/pledge signals: {india_err}")
 
+    await redis.aclose()
     logger.info("Signal generation pass completed successfully")
 
 

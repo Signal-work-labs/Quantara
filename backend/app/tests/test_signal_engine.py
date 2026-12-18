@@ -54,38 +54,52 @@ async def test_save_signal_to_db(db_session, sample_signal):
 
 def test_detect_sentiment_spike():
     engine = SignalEngine()
+    spike = engine.detect_sentiment_spike("NVDA", current_sentiment=0.75, baseline_sentiment=0.10,
+                                          mention_volume=8, baseline_volume=2.0)
+    assert spike is not None and spike.signal_type == SignalType.SENTIMENT_SPIKE
+    assert spike.metadata["sentiment_change"] == pytest.approx(0.65)
+    assert spike.strength == pytest.approx(65 + 30)  # 8 headlines vs 2/day caps the volume part
 
-    # Valid spike: sentiment change >= 0.2 and mentions >= 100
-    sig = engine.detect_sentiment_spike(
-        ticker="NVDA",
-        current_sentiment=0.75,
-        baseline_sentiment=0.10,
-        mention_volume=250,
-    )
-    assert sig is not None
-    assert sig.signal_type == SignalType.SENTIMENT_SPIKE
-    assert sig.ticker == "NVDA"
-    assert sig.strength > 0
-    assert sig.metadata["mention_volume"] == 250
-    assert sig.metadata["sentiment_change"] == pytest.approx(0.65)
+    # Tone barely moved, too few headlines, or no more than the stock's usual count: no spike
+    assert engine.detect_sentiment_spike("NVDA", 0.25, 0.15, mention_volume=8, baseline_volume=2.0) is None
+    assert engine.detect_sentiment_spike("NVDA", 0.80, 0.10, mention_volume=2, baseline_volume=0.0) is None
+    assert engine.detect_sentiment_spike("NVDA", 0.80, 0.10, mention_volume=8, baseline_volume=5.0) is None
 
-    # Rejection: insufficient sentiment change (< 0.2)
-    sig_low_delta = engine.detect_sentiment_spike(
-        ticker="NVDA",
-        current_sentiment=0.25,
-        baseline_sentiment=0.15,
-        mention_volume=250,
-    )
-    assert sig_low_delta is None
 
-    # Rejection: insufficient mention volume (< 100)
-    sig_low_vol = engine.detect_sentiment_spike(
-        ticker="NVDA",
-        current_sentiment=0.80,
-        baseline_sentiment=0.10,
-        mention_volume=50,
-    )
-    assert sig_low_vol is None
+async def test_sentiment_metrics_need_a_week_of_remembered_headlines():
+    from redis.asyncio import Redis
+
+    from app.core.config import settings
+    from app.services.signal_engine import DAY
+
+    redis = Redis.from_url(settings.redis_url, decode_responses=True)
+    await redis.delete("news:TEST.SENT", "news-since:TEST.SENT")
+    now = 1_800_000_000.0
+    feed: list[dict] = []
+
+    class Yahoo:
+        async def get_stock_news(self, ticker):
+            return feed
+
+    engine = SignalEngine()
+    try:
+        feed[:] = [{"title": f"Quiet update {i}", "provider_publish_time": now - (i + 2) * DAY} for i in range(7)]
+        assert await engine.fetch_sentiment_metrics("TEST.SENT", Yahoo(), redis, now=now) is None  # no baseline yet
+
+        later = now + 8 * DAY
+        feed[:] = [{"title": f"Shares surge to record profit {i}", "provider_publish_time": later - i * 3600}
+                   for i in range(5)] + [{"title": f"Weak demand, shares fall {i}", "provider_publish_time": later - (i + 2) * DAY}
+                                         for i in range(3)]
+        m = await engine.fetch_sentiment_metrics("TEST.SENT", Yahoo(), redis, now=later)
+        assert m is not None
+        assert m["mention_volume"] == 5 and m["current_sentiment"] == 1.0
+        assert m["baseline_volume"] == pytest.approx(3 / 7)  # the quiet week is older than 8 days by now
+        assert m["baseline_sentiment"] == -1.0
+        assert engine.detect_sentiment_spike("TEST.SENT", m["current_sentiment"], m["baseline_sentiment"],
+                                             m["mention_volume"], m["baseline_volume"]) is not None
+    finally:
+        await redis.delete("news:TEST.SENT", "news-since:TEST.SENT")
+        await redis.aclose()
 
 
 def test_detect_institutional_buying():
@@ -144,6 +158,15 @@ def test_compute_financial_sentiment():
 async def test_run_periodic_signal_processing(
     mock_inst_ownership, mock_news, mock_facts, mock_txs, mock_sleep, db_session
 ):
+    from redis.asyncio import Redis
+
+    from app.core.config import settings
+
+    redis = Redis.from_url(settings.redis_url)
+    async for key in redis.scan_iter("news*"):  # remembered headlines from an earlier run would make a baseline
+        await redis.delete(key)
+    await redis.aclose()
+
     # Setup mocks
     mock_txs.return_value = [
         {
@@ -214,7 +237,7 @@ async def test_run_periodic_signal_processing(
     assert "insider_buying" in types
     # No consensus EPS estimates are available, so no earnings surprise is invented from filings
     assert "earnings_surprise" not in types
-    assert "sentiment_spike" in types
+    assert "sentiment_spike" not in types  # a first pass has no week of headlines to compare against
     assert "institutional_buying" in types
 
 
