@@ -93,6 +93,30 @@ def test_plan_text_is_a_checklist_by_action():
     assert "Save what you invest each month" in empty and "Nothing to do this month." in empty
 
 
+def test_goals_show_what_each_needs_a_month():
+    from app.api.v1.portfolio import Goal, GoalStatus, goal_status
+
+    today = date(2030, 1, 1)
+    car = Goal(name="Car", target=100000, by=date(2032, 1, 1), inflation=6, return_pct=12, set_aside=20000, monthly_now=3000)
+    # 24 months: cost 1,00,000 x 1.06^2; the 20,000 grows at 1%/month; the rest from monthly payments at each month's start
+    assert goal_status(car, today) == GoalStatus(name="Car", by=date(2032, 1, 1), cost=112360, monthly_now=3000,
+                                                 monthly_needed=3192, on_track=False)
+    assert goal_status(car.model_copy(update={"monthly_now": 3200}), today).on_track
+    late = goal_status(car.model_copy(update={"by": date(2029, 6, 1)}), today)
+    assert late.monthly_needed is None and not late.on_track  # date passed, still short
+    funded = goal_status(car.model_copy(update={"set_aside": 200000, "monthly_now": 0}), today)
+    assert funded.monthly_needed == 0 and funded.on_track
+
+    plan = ActionPlan(monthly=None, steps=[], goals=[
+        goal_status(car, today), funded.model_copy(update={"name": "Trip"}), late.model_copy(update={"name": "Bike"})])
+    text = monthly_plan.plan_text(plan, today)
+    assert "*Your other goals*" in text
+    assert "☐ Car: invest ₹3,192 a month (now ₹3,000) for ₹1,12,360 by Jan 2032" in text
+    assert "✓ Trip: on track for" in text
+    assert "☐ Bike: Jun 2029 has passed and it is short of" in text
+    assert "Nothing to do this month." not in text
+
+
 @pytest.mark.asyncio
 async def test_monthly_plan_goes_once_in_the_first_week_and_retries_a_failed_send(monkeypatch):
     sent: list[int] = []

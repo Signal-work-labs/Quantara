@@ -481,6 +481,28 @@ class Goals(BaseModel):
     goals: list[Goal] = Field(default_factory=list, max_length=10)
 
 
+class GoalStatus(BaseModel):
+    name: str
+    by: date
+    cost: float = Field(..., description="what it will cost by then, after price rises")
+    monthly_now: float
+    monthly_needed: float | None = Field(..., description="to reach the cost by the date; null when the date has passed short")
+    on_track: bool
+
+
+def goal_status(g: Goal, today: date) -> GoalStatus:
+    """Same sums as the Goals calculator (savingsGoalProgress): monthly payments at the start of each month."""
+    months = max(0, round((g.by - today).days / 30.4375))
+    rate = g.return_pct / 1200
+    cost = g.target * (1 + g.inflation / 100) ** (months / 12)
+    grown = g.set_aside * (1 + rate) ** months
+    per_rupee = months if rate == 0 else ((1 + rate) ** months - 1) / rate * (1 + rate)
+    needed = 0.0 if grown >= cost else (cost - grown) / per_rupee if per_rupee > 0 else None
+    return GoalStatus(name=g.name, by=g.by, cost=round(cost), monthly_now=g.monthly_now,
+                      monthly_needed=None if needed is None else round(needed),
+                      on_track=grown + g.monthly_now * per_rupee >= cost)
+
+
 @router.get("/goals", response_model=Goals)
 async def get_goals(current_user: CurrentUser, db: DBSession) -> Goals:
     user = await db.get(User, int(current_user["id"]))
@@ -970,6 +992,7 @@ class ActionPlan(BaseModel):
     basis: str | None = Field(None, description="what the SIP aims at")
     steps: list[PlanStep]
     review_count: int = Field(0, description="holdings to look at again, all of them; steps hold the first REVIEW_STEPS")
+    goals: list[GoalStatus] = Field(default_factory=list, description="your other savings goals, on top of the SIP")
 
 
 REVIEW_STEPS = 8
@@ -1034,7 +1057,9 @@ async def get_action_plan(
             + (f"; selling now books a ₹{-(g.gain or 0):,.0f} loss that offsets gains" if (g.gain or 0) < 0 else "")] if g else [])
         steps.append(PlanStep(action="review", kind=g.kind if g else "stock", code=t, name=g.name if g else names.get(t, t),
                               where=g.held_in if g else held_in.get(t, []), why="; ".join(why)))
-    return ActionPlan(monthly=monthly, basis=basis, steps=steps, review_count=len(to_review))
+    saved = (await get_goals(current_user, db)).goals
+    return ActionPlan(monthly=monthly, basis=basis, steps=steps, review_count=len(to_review),
+                      goals=[goal_status(g, date.today()) for g in saved])
 
 
 @router.get("/exposure/{ticker}", response_model=StockExposure)

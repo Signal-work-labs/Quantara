@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom"
 import AdviceNotice from "@/components/AdviceNotice"
 import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
-import { useSipPlan, type SipHolding } from "@/hooks/usePortfolios"
+import { useSavingsGoals, useSipPlan, type SipHolding } from "@/hooks/usePortfolios"
+import { savingsGoalProgress } from "@/lib/calculators"
 import { WHERE, fundName } from "@/lib/format"
 import { money } from "@/lib/money"
 
@@ -14,6 +15,13 @@ const record = (h: SipHolding) => h.return_pct == null || h.peer_median == null 
 export default function RetirementSip({ monthly, years }: { monthly: number; years: number }) {
     const { data, isLoading, isError } = useSipPlan(monthly, years)
     const classes = Array.isArray(data?.classes) ? data.classes : []
+    const goals = useSavingsGoals().data?.goals ?? []
+    const today = new Date().toISOString().slice(0, 10)
+    // what the other goals take each month: their plan if on track, else what closes the gap (a passed date can't be helped monthly)
+    const forGoals = goals.reduce((t, g) => {
+        const p = savingsGoalProgress(g, today)
+        return t + (p.onTrack ? g.monthly_now : Number.isFinite(p.needed) ? p.needed : 0)
+    }, 0)
     return (
         <Panel id="retirement-sip" title="Where to put the SIP"
             description={data?.basis ? `${money(monthly, "INR")} a month, aimed at ${data.basis}.` : undefined}>
@@ -59,6 +67,12 @@ export default function RetirementSip({ monthly, years }: { monthly: number; yea
                                 )
                             })}
                         </ul>
+                        {forGoals >= 1 && (
+                            <p className="text-sm border-t border-border pt-3" data-testid="sip-goals">
+                                Your {goals.length === 1 ? "other goal needs" : `${goals.length} other goals need`} about {money(Math.round(forGoals), "INR")} a month on top of this.{" "}
+                                <Link to="/calculators?tab=goals" className="underline hover:text-foreground">See goals</Link>
+                            </p>
+                        )}
                         <p className="text-xs text-muted-foreground border-t border-border pt-3">
                             Classes below your target get this month's money first, so the split changes as your holdings grow.
                             Funds are compared with others in their category (index funds with the same index), on 3-year returns

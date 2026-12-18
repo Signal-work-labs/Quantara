@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import RetirementGoal from "@/components/RetirementGoal"
@@ -11,7 +12,15 @@ import { Field, Input } from "@/components/ui/field"
 import { Segmented } from "@/components/ui/tabs"
 
 export default function Calculators() {
-    const [activeId, setActiveId] = useState(CALCULATORS[0].id)
+    const [params] = useSearchParams()
+    const asked = params.get("tab") // e.g. ?tab=goals from the monthly plan
+    const known = (id: string | null): id is string => id === "goals" || CALCULATORS.some(c => c.id === id)
+    const [activeId, setActiveId] = useState(known(asked) ? asked : CALCULATORS[0].id)
+    const [seen, setSeen] = useState(asked)
+    if (asked !== seen) { // a link to another tab while already on this page
+        setSeen(asked)
+        if (known(asked)) setActiveId(asked)
+    }
     const [drafts, setDrafts] = useState<Record<string, string>>({})
     const calc = CALCULATORS.find(c => c.id === activeId) ?? CALCULATORS[0]
     const progress = useRetirementGoal()
