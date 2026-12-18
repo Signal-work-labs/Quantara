@@ -9,7 +9,6 @@ import re
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
-import httpx
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,11 +18,14 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.models.quarterly_result import AnnualResult, QuarterlyResult
 from app.models.stock import Stock
+from app.providers import filing as filing_provider
 from app.services import nse_market
 
 logger = get_logger(__name__)
 
 FILINGS_PATH = "api/integrated-filing-results?index=equities&symbol={symbol}"
+NSE_FILING_HOSTS = frozenset({"nsearchives.nseindia.com", "archives.nseindia.com"})
+MAX_XBRL_BYTES = 8 * 1024 * 1024
 CHECKS_PER_PASS = 50  # each is two NSE calls plus a few XBRL downloads (one more NSE call a year); ~2,600 stocks a day
 RECHECK_AFTER = timedelta(hours=24)
 PAUSE_SECONDS = 0.5
@@ -231,7 +233,7 @@ async def apply_nse_metrics(db: AsyncSession, stock: Stock) -> None:
         setattr(stock, field, value)
 
 
-async def _store_base_year(db: AsyncSession, ticker: str, latest: date, consolidated: bool, client: httpx.AsyncClient) -> None:
+async def _store_base_year(db: AsyncSession, ticker: str, latest: date, consolidated: bool) -> None:
     """Store the audited year 3-year growth starts from, once; a row with no revenue records that it wasn't found."""
     have = (await db.execute(select(AnnualResult.year_end).where(
         AnnualResult.ticker == ticker, AnnualResult.consolidated == consolidated))).scalars().all()
@@ -243,12 +245,12 @@ async def _store_base_year(db: AsyncSession, ticker: str, latest: date, consolid
     values: dict = {"revenue": None, "profit": None}
     if year is not None:
         try:
-            resp = await client.get(links[year])
-            resp.raise_for_status()
-        except httpx.HTTPError as e:
+            body, _, _ = await filing_provider._download(links[year], allowed_hosts=NSE_FILING_HOSTS, max_bytes=MAX_XBRL_BYTES)
+        except filing_provider.FilingError as e:
             logger.warning(f"Annual XBRL unavailable for {ticker} {year}: {e}")
             return  # tried again at the next check
-        values = {"revenue": _value(resp.text, _REVENUE_TAGS, "FourD"), "profit": _value(resp.text, _PROFIT_TAGS, "FourD")}
+        xml = body.decode("utf-8-sig", errors="replace")
+        values = {"revenue": _value(xml, _REVENUE_TAGS, "FourD"), "profit": _value(xml, _PROFIT_TAGS, "FourD")}
     row = {"ticker": ticker, "year_end": year or latest.replace(year=latest.year - 3), "consolidated": consolidated, **values}
     await db.execute(insert(AnnualResult).values(row).on_conflict_do_nothing())
 
@@ -258,14 +260,18 @@ def _pdf(url: str | None) -> str | None:
     return url if url and url.startswith("https://") and not url.endswith("/null") else None
 
 
-async def _store(db: AsyncSession, ticker: str, quarter: date, filing: dict, client: httpx.AsyncClient) -> bool:
+async def _store(db: AsyncSession, ticker: str, quarter: date, filing: dict) -> bool:
+    url = filing.get("xbrl")
+    if not isinstance(url, str):
+        return False
     try:
-        resp = await client.get(filing["xbrl"])
-        resp.raise_for_status()
-    except httpx.HTTPError as e:
+        body, _, _ = await filing_provider._download(
+            url, allowed_hosts=NSE_FILING_HOSTS, max_bytes=MAX_XBRL_BYTES
+        )
+    except filing_provider.FilingError as e:
         logger.warning(f"Results XBRL unavailable for {ticker} {quarter}: {e}")
         return False
-    values = parse_result_xbrl(resp.text)
+    values = parse_result_xbrl(body.decode("utf-8-sig", errors="replace"))
     if values["revenue"] is None and values["profit"] is None:
         return False
     row = {"ticker": ticker, "quarter_end": quarter, "consolidated": filing.get("consolidated") == "Consolidated",
@@ -345,38 +351,37 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
     )).scalars().all()
     stored = 0
     new: dict[str, tuple[date, date | None, date | None]] = {}
-    async with httpx.AsyncClient(timeout=30, headers={"User-Agent": "Quantara/1.0"}) as client:
-        for stock in due:
-            symbol = quote(stock.ticker.removesuffix(".NS"), safe="")  # M&M: a bare & ends the query value
-            data = await nse_market.nse_json(FILINGS_PATH.format(symbol=symbol), ttl=0)
-            stock.results_checked_at = utcnow()
-            rows = data.get("data") if isinstance(data, dict) else None
-            filings = pick_filings(rows or [])
-            actions = await nse_market.nse_json(ACTIONS_PATH.format(symbol=symbol), ttl=0)
-            if isinstance(actions, list):
-                stock.dividend_ps_ttm = dividends_ttm(actions, utcnow().date())
-            if filings:
-                stored_before = dict((await db.execute(
-                    select(QuarterlyResult.quarter_end, QuarterlyResult.pbt).where(QuarterlyResult.ticker == stock.ticker)
-                )).tuples().all())
-                # A row without PBT was stored before PBT and the balance sheet were read: fetch it again once.
-                # shortcut: a filing that truly has no PBT is fetched every day; add a parsed-at column if that grows
-                have = {q for q, pbt in stored_before.items() if pbt is not None}
-                latest = max(filings)
-                year_ago = next((q for q in filings if abs((latest - q).days - 365) <= 10), None)
-                previous = next((q for q in sorted(filings, reverse=True) if q < latest), None)
-                wanted = set(sorted(filings, reverse=True)[:KEEP_QUARTERS]) | {q for q in (year_ago, previous) if q is not None}
-                for quarter in wanted - have:
-                    ok = await _store(db, stock.ticker, quarter, filings[quarter], client)
-                    stored += ok
-                    if ok and quarter == latest and latest not in stored_before:
-                        new[stock.ticker] = (latest, previous, year_ago)
-                basis = await db.get(QuarterlyResult, (stock.ticker, latest))
-                if basis is not None:
-                    await _store_base_year(db, stock.ticker, latest, basis.consolidated, client)
-            await apply_nse_metrics(db, stock)  # also without filings: the dividend yield needs only corporate actions
-            await db.commit()
-            await asyncio.sleep(PAUSE_SECONDS)
+    for stock in due:
+        symbol = quote(stock.ticker.removesuffix(".NS"), safe="")  # M&M: a bare & ends the query value
+        data = await nse_market.nse_json(FILINGS_PATH.format(symbol=symbol), ttl=0)
+        stock.results_checked_at = utcnow()
+        rows = data.get("data") if isinstance(data, dict) else None
+        filings = pick_filings(rows or [])
+        actions = await nse_market.nse_json(ACTIONS_PATH.format(symbol=symbol), ttl=0)
+        if isinstance(actions, list):
+            stock.dividend_ps_ttm = dividends_ttm(actions, utcnow().date())
+        if filings:
+            stored_before = dict((await db.execute(
+                select(QuarterlyResult.quarter_end, QuarterlyResult.pbt).where(QuarterlyResult.ticker == stock.ticker)
+            )).tuples().all())
+            # A row without PBT was stored before PBT and the balance sheet were read: fetch it again once.
+            # shortcut: a filing that truly has no PBT is fetched every day; add a parsed-at column if that grows
+            have = {q for q, pbt in stored_before.items() if pbt is not None}
+            latest = max(filings)
+            year_ago = next((q for q in filings if abs((latest - q).days - 365) <= 10), None)
+            previous = next((q for q in sorted(filings, reverse=True) if q < latest), None)
+            wanted = set(sorted(filings, reverse=True)[:KEEP_QUARTERS]) | {q for q in (year_ago, previous) if q is not None}
+            for quarter in wanted - have:
+                ok = await _store(db, stock.ticker, quarter, filings[quarter])
+                stored += ok
+                if ok and quarter == latest and latest not in stored_before:
+                    new[stock.ticker] = (latest, previous, year_ago)
+            basis = await db.get(QuarterlyResult, (stock.ticker, latest))
+            if basis is not None:
+                await _store_base_year(db, stock.ticker, latest, basis.consolidated)
+        await apply_nse_metrics(db, stock)  # also without filings: the dividend yield needs only corporate actions
+        await db.commit()
+        await asyncio.sleep(PAUSE_SECONDS)
     if due:
         logger.info(f"Results: checked {len(due)} stocks, stored {stored} quarters")
     if new:
