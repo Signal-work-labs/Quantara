@@ -89,6 +89,26 @@ export default function Plan() {
                         </Panel>
                     )
                 })}
+            {(data?.goals?.length ?? 0) > 0 && (
+                <Panel id="plan-goals" title="Your other goals" description="Each needs its own monthly amount on top of the SIP above."
+                    action={<Link to="/calculators?tab=goals" className="text-xs underline">Edit goals</Link>}>
+                    <ul className="px-4 pb-2 divide-y divide-border/60">
+                        {data!.goals.map(g => (
+                            <li key={g.name} className="py-2.5 flex justify-between gap-3 text-sm">
+                                <span>
+                                    <span className="font-medium">{g.name}</span>
+                                    <span className="block text-xs text-muted-foreground">
+                                        {money(g.cost, "INR")} by {new Date(`${g.by}T00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })} · now {money(g.monthly_now, "INR")} a month
+                                    </span>
+                                </span>
+                                <span className={cn("shrink-0 text-right font-medium", g.on_track ? "text-q-risk-low" : "text-q-risk-high")}>
+                                    {g.on_track ? "On track" : g.monthly_needed == null ? "Date passed" : `Behind: ${money(g.monthly_needed, "INR")} a month`}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </Panel>
+            )}
             <AdviceNotice />
         </div>
     )

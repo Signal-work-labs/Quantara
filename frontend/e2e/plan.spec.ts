@@ -40,3 +40,21 @@ test('the monthly plan lists buys, sells and reviews, takes a new amount and rem
   await expect(page.getByRole('checkbox', { name: /Example Big/ })).toBeChecked();  // ticks last the month on this device
   await expect(page.getByRole('checkbox', { name: /Example Lagger/ })).not.toBeChecked();
 });
+
+test('the monthly plan lists your other goals and links to them', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('quantara_user', JSON.stringify({ id: '1', email: 'analyst@quantara.com' })));
+  await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/portfolio/action-plan**', route => route.fulfill({ json: { monthly: null, basis: null, review_count: 0, steps: [], goals: [
+    { name: 'Car', by: '2032-01-01', cost: 112360, monthly_now: 3000, monthly_needed: 3192, on_track: false },
+    { name: 'Trip', by: '2031-06-01', cost: 50000, monthly_now: 2000, monthly_needed: 1500, on_track: true },
+  ] } }));
+
+  await page.goto('/plan');
+  const goals = page.getByRole('region', { name: 'Your other goals' });
+  await expect(goals).toContainText('Car₹1,12,360 by Jan 2032 · now ₹3,000 a monthBehind: ₹3,192 a month');
+  await expect(goals).toContainText('Trip₹50,000 by Jun 2031 · now ₹2,000 a monthOn track');
+  await goals.getByRole('link', { name: 'Edit goals' }).click();
+  await expect(page).toHaveURL(/\/calculators\?tab=goals/);
+  await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
+});

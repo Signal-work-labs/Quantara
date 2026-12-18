@@ -49,6 +49,17 @@ def plan_text(plan: "ActionPlan", today: date) -> str:
     shown = sum(1 for s in plan.steps if s.action == "review")
     if plan.review_count > shown:
         lines.append(f"…and {plan.review_count - shown} more on the Portfolios page (balance check and laggards)")
+    if plan.goals:
+        lines.append("\n*Your other goals*")
+    for g in plan.goals:
+        by = f"{g.by:%b %Y}"
+        if g.on_track:
+            lines.append(f"✓ {g.name}: on track for {_rupees(g.cost)} by {by} at {_rupees(g.monthly_now)} a month")
+        elif g.monthly_needed is None:
+            lines.append(f"☐ {g.name}: {by} has passed and it is short of {_rupees(g.cost)}")
+        else:
+            lines.append(f"☐ {g.name}: invest {_rupees(g.monthly_needed)} a month (now {_rupees(g.monthly_now)}) "
+                         f"for {_rupees(g.cost)} by {by}")
     if len(lines) == 1 + (not plan.monthly):
         lines.append("Nothing to do this month.")
     lines.append("\n_Quantara doesn't place orders; this is research, not advice._")

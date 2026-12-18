@@ -399,6 +399,16 @@ export interface ActionPlan {
     basis: string | null;
     steps: PlanStep[];
     review_count: number;
+    goals: GoalStatus[]; // your other savings goals, on top of the SIP
+}
+
+export interface GoalStatus {
+    name: string;
+    by: string; // YYYY-MM-DD
+    cost: number; // by then, after price rises
+    monthly_now: number;
+    monthly_needed: number | null; // null when the date has passed and it is still short
+    on_track: boolean;
 }
 
 /** This month's checklist across every portfolio; `monthly` overrides the SIP saved with the retirement goal. */
