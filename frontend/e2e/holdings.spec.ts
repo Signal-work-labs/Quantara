@@ -346,6 +346,22 @@ test('an NSE stock page charts P/E against its median, with the EPS behind it', 
   await expect(page.getByText('P/E ratio')).toHaveCount(0);  // NSE filings only
 });
 
+test('a stock page says what stands out against its sector, marked good or bad in words too', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/stocks/EXAMPLE.NS/commentary', route => route.fulfill({ json: [
+    { title: 'Cheaper than its sector', message: 'P/E of 17.5 against a median of 23.8 in Technology: 27% below.', mood: 'positive' },
+    { title: 'Heavy borrowing', message: 'It owes 2.0 times its shareholders\' equity.', mood: 'negative' },
+  ] }));
+  await page.goto('/research/EXAMPLE.NS');
+  const panel = page.getByRole('region', { name: 'What stands out' });
+  await expect(panel.getByRole('listitem')).toHaveCount(2);
+  await expect(panel.getByRole('listitem').first()).toContainText('Cheaper than its sector (good sign)P/E of 17.5 against a median of 23.8');
+  await expect(panel.getByRole('listitem').last()).toContainText('Heavy borrowing (watch out)');
+
+  await page.goto('/research/OTHER.NS');  // the catch-all answers {}: no lines
+  await expect(page.getByRole('region', { name: 'What stands out' })).toContainText('Nothing stands out');
+});
+
 test('a stock page shows what you own of it through your funds, even with no shares held directly', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/portfolio/updates', route => route.fulfill({ json: { portfolios: [] } }));

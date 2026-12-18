@@ -738,6 +738,24 @@ async def get_valuation_history(
     return result
 
 
+class CommentaryLine(BaseModel):
+    title: str
+    message: str
+    mood: Literal["positive", "negative"]
+
+
+@router.get("/stocks/{ticker}/commentary", response_model=list[CommentaryLine])
+async def get_commentary(ticker: str, current_user: CurrentUser, db: DBSession) -> list[CommentaryLine]:
+    """What stands out: the stock's growth, returns, debt, valuation and promoter moves against its sector's medians."""
+    from app.models.stock import Stock
+    from app.services.commentary import commentary, sector_medians
+
+    stock = await db.get(Stock, ticker.upper())
+    if stock is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"{ticker.upper()} is not tracked")
+    return [CommentaryLine(**vars(line)) for line in commentary(stock, await sector_medians(db, stock))]
+
+
 class ShareholdingQuarter(BaseModel):
     quarter: str
     promoter_pct: float
