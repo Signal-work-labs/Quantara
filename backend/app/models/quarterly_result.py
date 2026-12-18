@@ -30,3 +30,15 @@ class QuarterlyResult(Base):
     filed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     pdf_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+
+class AnnualResult(Base):
+    """A financial year's audited revenue and profit, from NSE's older results filings: the base of 3-year growth."""
+    __tablename__ = "annual_results"
+
+    ticker: Mapped[str] = mapped_column(String(20), primary_key=True)
+    year_end: Mapped[date] = mapped_column(Date, primary_key=True)
+    consolidated: Mapped[bool] = mapped_column(primary_key=True)
+    revenue: Mapped[float | None] = mapped_column(Float, nullable=True, comment="null: looked for, not filed")
+    profit: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

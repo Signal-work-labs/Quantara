@@ -302,7 +302,7 @@ export default function ResearchExplorer() {
                                         </Field>
                                     ))}
                                 </div>
-                                <p className="text-xs text-muted-foreground">Covers the Nifty 500 and any stock you've opened. Ratios and returns from Yahoo, daily; ROCE and 3-year CAGR from annual statements, weekly; promoter holding from NSE filings, quarterly; RSI, moving averages, 52-week range and traded value from daily closes. Blank means no data, and that stock is left out of a filter.</p>
+                                <p className="text-xs text-muted-foreground">Covers the Nifty 500 and any stock you've opened. For NSE stocks, P/E, margins, ROE, debt/equity, ROCE, 3-year growth and dividend yield come from the company's own NSE filings (Yahoo where a filing can't give one); other ratios and returns from Yahoo, daily; promoter holding from NSE filings, quarterly; RSI, moving averages, 52-week range and traded value from daily closes. Blank means no data, and that stock is left out of a filter.</p>
                             </section>
                             <section className="space-y-4" aria-labelledby="f-limits">
                                 <h3 id="f-limits" className="text-sm font-semibold text-foreground">Valuation and risk</h3>

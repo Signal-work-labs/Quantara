@@ -37,6 +37,7 @@ class Stock(Base):
     revenue_growth_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     profit_margin_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     dividend_yield_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
+    dividend_ps_ttm: Mapped[float | None] = mapped_column(Float, nullable=True, comment="NSE: rupees a share gone ex in the last year")
     return_1y_pct: Mapped[float | None] = mapped_column(Float, nullable=True)
     # From annual statements (refreshed weekly): ROCE on capital employed, 3-year compound growth
     roce_pct: Mapped[float | None] = mapped_column(Float, nullable=True)

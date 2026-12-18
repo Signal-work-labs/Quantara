@@ -7,10 +7,18 @@ import pytest
 
 from app.api.v1.market import parse_announcements
 from app.core.clock import utcnow
-from app.models.quarterly_result import QuarterlyResult
+from app.models.quarterly_result import AnnualResult, QuarterlyResult
 from app.models.stock import Stock
 from app.services import earnings, nse_market
-from app.services.earnings import growth, nse_metrics, parse_result_xbrl, pick_filings
+from app.services.earnings import (
+    base_year,
+    dividends_ttm,
+    growth,
+    nse_metrics,
+    parse_result_xbrl,
+    pick_annual,
+    pick_filings,
+)
 
 
 def _xbrl(revenue: float, profit: float) -> str:
@@ -22,7 +30,7 @@ def _xbrl(revenue: float, profit: float) -> str:
 
 def _filing(qe: str, basis: str, created: str, xbrl: str) -> dict:
     return {"type": "Integrated Filing- Financials", "qe_Date": qe, "consolidated": basis, "creation_Date": created,
-            "xbrl": f"https://nsearchives.nseindia.com/{xbrl}", "pdf_attach": f"https://nsearchives.example.com/{qe}.pdf"}
+            "xbrl": f"https://nsearchives.nseindia.in/{xbrl}", "pdf_attach": f"https://nsearchives.example.com/{qe}.pdf"}
 
 
 def test_xbrl_reads_the_quarter_not_the_year_to_date():
@@ -40,18 +48,29 @@ def test_consolidated_and_newest_revision_win():
         _filing("30-JUN-2026", "Standalone", "09-Jul-2026 06:36:12", "jun"),
     ]
     picked = pick_filings(rows)
-    assert picked[date(2026, 9, 30)]["xbrl"] == "https://nsearchives.nseindia.com/c-new" and picked[date(2026, 6, 30)]["xbrl"] == "https://nsearchives.nseindia.com/jun"
+    assert picked[date(2026, 9, 30)]["xbrl"] == "https://nsearchives.nseindia.in/c-new" and picked[date(2026, 6, 30)]["xbrl"] == "https://nsearchives.nseindia.in/jun"
 
 
 @pytest.mark.asyncio
 async def test_refresh_stores_latest_previous_and_year_ago_then_reports_growth(db_session, monkeypatch):
-    db_session.add(Stock(ticker="TCS.NS", name="TCS", sector="Technology"))
+    db_session.add(Stock(ticker="TCS.NS", name="TCS", sector="Technology", price=1700.0))
     await db_session.commit()
-    files = {"q-now": _xbrl(1200.0, 180.0), "q-prev": _xbrl(1100.0, 170.0), "q-ago": _xbrl(1000.0, 150.0), "q-old": _xbrl(900.0, 140.0)}
+    files = {"q-now": _xbrl(1200.0, 180.0), "q-prev": _xbrl(1100.0, 170.0), "q-ago": _xbrl(1000.0, 150.0), "q-old": _xbrl(900.0, 140.0),
+             "fy23.xml": _xbrl(1500.0, 200.0)}
     filed = (utcnow() - timedelta(days=3)).strftime("%d-%b-%Y %H:%M:%S")
 
+    today = utcnow().date()
+    ex = lambda days: (today - timedelta(days=days)).strftime("%d-%b-%Y")  # noqa: E731
+
     async def listing(path: str, ttl: float = 0):
-        assert path.endswith("symbol=TCS") and ttl == 0
+        assert "symbol=TCS" in path and ttl == 0
+        if "corporateActions" in path:
+            return [{"subject": "Interim Dividend - Rs 10 Per Share", "exDate": ex(30), "series": "EQ"},
+                    {"subject": "Final Dividend - Rs 24 Per Share", "exDate": ex(200), "series": "EQ"},
+                    {"subject": "Dividend - Rs 99 Per Share", "exDate": ex(400), "series": "EQ"}]  # over a year ago
+        if "period=Annual" in path:
+            return [{"toDate": "31-Mar-2023", "consolidated": "Consolidated", "xbrl": "https://nsearchives.nseindia.in/fy23.xml", "broadCastDate": "12-Apr-2023 10:00:00"},
+                    {"toDate": "31-Mar-2023", "consolidated": "Non-Consolidated", "xbrl": "https://nsearchives.nseindia.in/fy23s.xml", "broadCastDate": "12-Apr-2023 10:00:00"}]
         return {"data": [_filing("30-SEP-2026", "Consolidated", filed, "q-now"), _filing("30-JUN-2026", "Consolidated", "09-Jul-2026 06:36:12", "q-prev"),
                          _filing("30-SEP-2025", "Consolidated", "09-Oct-2025 06:36:12", "q-ago"), _filing("30-JUN-2025", "Consolidated", "09-Jul-2025 06:36:12", "q-old")]}
 
@@ -72,6 +91,26 @@ async def test_refresh_stores_latest_previous_and_year_ago_then_reports_growth(d
     assert row["ticker"] == "TCS.NS" and row["quarter_end"] == "2026-09-30" and row["consolidated"] is True
     assert row["revenue_yoy_pct"] == 20.0 and row["profit_yoy_pct"] == 20.0
     assert row["revenue_qoq_pct"] == 9.1 and row["profit_qoq_pct"] == 5.9
+    stock = await db_session.get(Stock, "TCS.NS")
+    assert stock.dividend_ps_ttm == 34.0 and stock.dividend_yield_pct == 2.0  # 10 + 24 in the year, on 1,700
+    fy23 = await db_session.get(AnnualResult, ("TCS.NS", date(2023, 3, 31), True))
+    assert fy23.revenue == 3000.0 and fy23.profit is None  # the year's figures (FourD); profit has only a quarter here
+
+
+@pytest.mark.asyncio
+async def test_a_symbol_with_an_ampersand_is_encoded(db_session, monkeypatch):
+    db_session.add(Stock(ticker="M&M.NS", name="Mahindra"))
+    await db_session.commit()
+    asked: list[str] = []
+
+    async def listing(path: str, ttl: float = 0):
+        asked.append(path)
+        return {"data": []} if "integrated" in path else []
+
+    monkeypatch.setattr(nse_market, "nse_json", listing)
+    monkeypatch.setattr(earnings, "PAUSE_SECONDS", 0)
+    await earnings.refresh_results(db_session)
+    assert asked and all("symbol=M%26M" in a for a in asked)  # a bare & returned nothing for all 10 such stocks
 
 
 @pytest.mark.asyncio
@@ -298,3 +337,43 @@ async def test_filing_download_enforces_body_limit_without_length(monkeypatch):
         await earnings.filing_provider._download(
             "https://nsearchives.nseindia.com/report.xml", allowed_hosts=earnings.NSE_FILING_HOSTS, max_bytes=5
         )
+
+def test_dividends_over_the_last_year_from_corporate_actions():
+    today = date(2026, 12, 18)
+    rows = [
+        {"subject": "Dividend - Rs 8 Per Share", "exDate": "27-May-2026", "series": "EQ"},
+        {"subject": "Interim Dividend - Rs 6.50 Per Share", "exDate": "04-Feb-2026", "series": "EQ"},
+        {"subject": "Bonus 1:1", "exDate": "01-Mar-2026", "series": "EQ"},
+        {"subject": "Dividend - Rs 7.85 Per Share", "exDate": "28-May-2025", "series": "EQ"},
+    ]
+    assert dividends_ttm(rows, today) == 14.5
+    both = [{"subject": "Interim Dividend Rs 11 Per Share/ Special Dividend Rs 46 Per Share", "exDate": "16-Jan-2026"},
+            {"subject": "Interim Dividend- Rs 8 Per Share", "exDate": "14-Jul-2026"}, {"subject": "Buy Back", "exDate": "24-Nov-2024"}]
+    assert dividends_ttm(both, today) == 65.0  # two amounts in one line, and the spacing NSE varies
+    assert dividends_ttm([{"subject": "Annual General Meeting", "exDate": "01-Jun-2025"}], today) == 0.0  # pays nothing
+    assert dividends_ttm([], today) is None
+    assert dividends_ttm([{"subject": "Dividend - 150%", "exDate": "01-Jun-2026"}], today) is None  # a form not read
+    assert dividends_ttm([{"subject": "Distribution - Rs 5 Per Unit", "exDate": "01-Jun-2026"}], today) is None  # REIT
+    busy = [{"subject": "Dividend - Re 1 Per Share", "exDate": f"{d:02d}-Nov-2026"} for d in range(1, 21)]
+    assert dividends_ttm(busy, today) is None  # 20 rows all inside the year: the list may be cut
+
+
+def test_growth_starts_from_the_audited_year_about_three_years_back():
+    rows = [{"toDate": "31-Mar-2023", "consolidated": "Consolidated", "xbrl": "https://x/old.xml", "broadCastDate": "10-Apr-2023 10:00:00"},
+            {"toDate": "31-Mar-2023", "consolidated": "Consolidated", "xbrl": "https://x/new.xml", "broadCastDate": "11-Apr-2023 10:00:00"},
+            {"toDate": "31-Mar-2024", "consolidated": "Non-Consolidated", "xbrl": "https://x/s.xml", "broadCastDate": "11-Apr-2024 10:00:00"}]
+    assert pick_annual(rows, True) == {date(2023, 3, 31): "https://x/new.xml"}  # newest revision, consolidated only
+    latest = date(2026, 9, 30)
+    assert base_year([date(2023, 3, 31), date(2024, 3, 31), date(2022, 3, 31)], latest) == date(2023, 3, 31)  # both 183 days off 3 years: the longer span
+    assert base_year([date(2024, 3, 31), date(2022, 3, 31)], latest) == date(2024, 3, 31)
+    assert base_year([date(2022, 3, 31)], latest) is None  # 4.5 years: not a 3-year figure
+
+    base = AnnualResult(ticker="X.NS", year_end=date(2023, 9, 30), consolidated=True, revenue=215.0, profit=21.5)
+    got = nse_metrics(_year(), 400.0, 860.0, base, dividend_ps=8.0)
+    # the trailing year (430 revenue, 43 profit) is twice the base three years earlier: 26% a year
+    assert got["revenue_cagr_3y_pct"] == 25.99 and got["profit_cagr_3y_pct"] == 25.99 and got["dividend_yield_pct"] == 2.0
+    other_basis = AnnualResult(ticker="X.NS", year_end=date(2023, 9, 30), consolidated=False, revenue=215.0, profit=21.5)
+    assert "revenue_cagr_3y_pct" not in nse_metrics(_year(), 400.0, 860.0, other_basis)
+    loss = AnnualResult(ticker="X.NS", year_end=date(2023, 9, 30), consolidated=True, revenue=215.0, profit=-5.0)
+    assert nse_metrics(_year(), 400.0, 860.0, loss)["profit_cagr_3y_pct"] is None  # no growth rate from a loss
+    assert nse_metrics(_year()[:3], 400.0, 860.0, None, dividend_ps=8.0) == {"dividend_yield_pct": 2.0}  # yield needs no quarters
