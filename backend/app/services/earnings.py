@@ -23,7 +23,8 @@ from app.services import nse_market
 logger = get_logger(__name__)
 
 FILINGS_PATH = "api/integrated-filing-results?index=equities&symbol={symbol}"
-NSE_FILING_HOSTS = frozenset({"nsearchives.nseindia.com", "archives.nseindia.com"})
+# NSE serves results XBRL from nsearchives.nseindia.in since its move to .in (all 80 sampled on 18 Dec)
+NSE_FILING_HOSTS = frozenset({"nsearchives.nseindia.in", "nsearchives.nseindia.com", "archives.nseindia.com"})
 MAX_XBRL_BYTES = 8 * 1024 * 1024
 CHECKS_PER_PASS = 50  # each is one NSE call plus up to two XBRL downloads; ~2,600 stocks a day
 RECHECK_AFTER = timedelta(hours=24)

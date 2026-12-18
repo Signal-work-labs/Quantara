@@ -22,7 +22,7 @@ def _xbrl(revenue: float, profit: float) -> str:
 
 def _filing(qe: str, basis: str, created: str, xbrl: str) -> dict:
     return {"type": "Integrated Filing- Financials", "qe_Date": qe, "consolidated": basis, "creation_Date": created,
-            "xbrl": f"https://nsearchives.nseindia.com/{xbrl}", "pdf_attach": f"https://nsearchives.example.com/{qe}.pdf"}
+            "xbrl": f"https://nsearchives.nseindia.in/{xbrl}", "pdf_attach": f"https://nsearchives.example.com/{qe}.pdf"}
 
 
 def test_xbrl_reads_the_quarter_not_the_year_to_date():
@@ -40,7 +40,7 @@ def test_consolidated_and_newest_revision_win():
         _filing("30-JUN-2026", "Standalone", "09-Jul-2026 06:36:12", "jun"),
     ]
     picked = pick_filings(rows)
-    assert picked[date(2026, 9, 30)]["xbrl"] == "https://nsearchives.nseindia.com/c-new" and picked[date(2026, 6, 30)]["xbrl"] == "https://nsearchives.nseindia.com/jun"
+    assert picked[date(2026, 9, 30)]["xbrl"] == "https://nsearchives.nseindia.in/c-new" and picked[date(2026, 6, 30)]["xbrl"] == "https://nsearchives.nseindia.in/jun"
 
 
 @pytest.mark.asyncio
