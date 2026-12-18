@@ -22,7 +22,7 @@ def _xbrl(revenue: float, profit: float) -> str:
 
 def _filing(qe: str, basis: str, created: str, xbrl: str) -> dict:
     return {"type": "Integrated Filing- Financials", "qe_Date": qe, "consolidated": basis, "creation_Date": created,
-            "xbrl": f"https://x/{xbrl}", "pdf_attach": f"https://nsearchives.example.com/{qe}.pdf"}
+            "xbrl": f"https://nsearchives.nseindia.com/{xbrl}", "pdf_attach": f"https://nsearchives.example.com/{qe}.pdf"}
 
 
 def test_xbrl_reads_the_quarter_not_the_year_to_date():
@@ -40,7 +40,7 @@ def test_consolidated_and_newest_revision_win():
         _filing("30-JUN-2026", "Standalone", "09-Jul-2026 06:36:12", "jun"),
     ]
     picked = pick_filings(rows)
-    assert picked[date(2026, 9, 30)]["xbrl"] == "https://x/c-new" and picked[date(2026, 6, 30)]["xbrl"] == "https://x/jun"
+    assert picked[date(2026, 9, 30)]["xbrl"] == "https://nsearchives.nseindia.com/c-new" and picked[date(2026, 6, 30)]["xbrl"] == "https://nsearchives.nseindia.com/jun"
 
 
 @pytest.mark.asyncio
@@ -59,6 +59,10 @@ async def test_refresh_stores_latest_previous_and_year_ago_then_reports_growth(d
         return httpx.Response(200, text=files[str(request.url).rsplit("/", 1)[-1]], request=request)
 
     monkeypatch.setattr(nse_market, "nse_json", listing)
+    async def addresses(_):
+        return ("93.184.215.14",)
+
+    monkeypatch.setattr(earnings.filing_provider, "_public_addresses", addresses)
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
     monkeypatch.setattr(earnings, "PAUSE_SECONDS", 0)
     assert await earnings.refresh_results(db_session) == 4  # the latest five quarters: a trailing year and a year ago
@@ -250,6 +254,10 @@ async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_sec
         sent.append(new)
 
     monkeypatch.setattr(nse_market, "nse_json", listing)
+    async def addresses(_):
+        return ("93.184.215.14",)
+
+    monkeypatch.setattr(earnings.filing_provider, "_public_addresses", addresses)
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
     monkeypatch.setattr(earnings, "PAUSE_SECONDS", 0)
     monkeypatch.setattr(earnings, "alert_new_results", alert)
@@ -258,3 +266,35 @@ async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_sec
     await db_session.refresh(row)
     assert (row.revenue, row.pbt) == (1200.0, 240.0)
     assert sent == []  # holders were told about this quarter when it was first stored
+
+@pytest.mark.asyncio
+async def test_filing_download_rejects_non_exchange_host_before_dns(monkeypatch):
+    async def unexpected_dns(_):
+        pytest.fail("Only approved filing hosts may reach DNS")
+
+    monkeypatch.setattr(earnings.filing_provider, "_public_addresses", unexpected_dns)
+    with pytest.raises(earnings.filing_provider.FilingError, match="not approved"):
+        await earnings.filing_provider._download(
+            "https://example.com/report.xml", allowed_hosts=earnings.NSE_FILING_HOSTS
+        )
+
+
+@pytest.mark.asyncio
+async def test_filing_download_enforces_body_limit_without_length(monkeypatch):
+    async def addresses(_):
+        return ("93.184.215.14",)
+
+    class Body(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            for chunk in (b"abcd", b"efgh"):
+                yield chunk
+
+    async def handle(self, request):
+        return httpx.Response(200, stream=Body())
+
+    monkeypatch.setattr(earnings.filing_provider, "_public_addresses", addresses)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    with pytest.raises(earnings.filing_provider.FilingError, match="download limit"):
+        await earnings.filing_provider._download(
+            "https://nsearchives.nseindia.com/report.xml", allowed_hosts=earnings.NSE_FILING_HOSTS, max_bytes=5
+        )
