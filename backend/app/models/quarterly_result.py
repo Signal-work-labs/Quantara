@@ -42,3 +42,16 @@ class AnnualResult(Base):
     revenue: Mapped[float | None] = mapped_column(Float, nullable=True, comment="null: looked for, not filed")
     profit: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+
+
+class QuarterlyEps(Base):
+    """A quarter's EPS from NSE's older results filings (2019 to Dec 2024), for P/E history only.
+
+    Kept apart from quarterly_results so the latest-quarter metrics never read a years-old quarter.
+    """
+    __tablename__ = "quarterly_eps"
+
+    ticker: Mapped[str] = mapped_column(String(20), primary_key=True)
+    quarter_end: Mapped[date] = mapped_column(Date, primary_key=True)
+    consolidated: Mapped[bool] = mapped_column(primary_key=True)
+    eps: Mapped[float | None] = mapped_column(Float, nullable=True, comment="null: the filing has no EPS")
