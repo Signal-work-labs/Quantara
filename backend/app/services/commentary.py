@@ -1,4 +1,6 @@
-"""What stands out about a stock: plain-English lines from its own figures against its sector's medians.
+"""What stands out about a stock: plain-English lines from its own figures against its peers' medians.
+
+Peers are its industry (Yahoo's) in the same market, or its sector when the industry is too small.
 
 Rules only, no model: each line says the figure and what it was compared with, so it can be checked.
 """
@@ -28,36 +30,54 @@ def _indian(ticker: str) -> bool:
     return ticker.endswith((".NS", ".BO"))
 
 
-async def sector_medians(db: AsyncSession, stock: Stock) -> dict[str, float]:
-    """Median of each figure over the stock's sector in its own market (Indian or not), with at least MIN_PEERS values."""
-    if not stock.sector:
-        return {}
-    rows = (await db.execute(select(Stock.ticker, *(getattr(Stock, f) for f in FIELDS)).where(
-        Stock.sector == stock.sector, Stock.ticker != stock.ticker))).all()
-    peers = [r for r in rows if _indian(r[0]) == _indian(stock.ticker)]
-    out = {}
-    for i, field in enumerate(FIELDS, start=1):
-        # P/E: losses have none; yield: most stocks pay nothing, so compare with the payers
-        values = [r[i] for r in peers if r[i] is not None and (field not in ("pe_ratio", "dividend_yield_pct") or r[i] > 0)]
-        if len(values) >= MIN_PEERS:
-            out[field] = median(values)
-    return out
+# Tiny companies (SME listings, micro caps) drag every median down: compared only with companies at least this big
+MIN_CAP = {True: 5e9, False: 3e8}  # Indian: ₹500 Cr; elsewhere: $300M (Yahoo gives market cap in the listing currency)
+
+
+@dataclass
+class Peers:
+    name: str  # "Tobacco", or "Consumer Staples" when the industry has too few
+    kind: Literal["industry", "sector"]
+    medians: dict[str, float]
+
+
+async def peer_medians(db: AsyncSession, stock: Stock) -> Peers | None:
+    """Median of each figure over the stock's industry in its own market (Indian or not), or its sector when the
+    industry has under MIN_PEERS companies of MIN_CAP; a figure with under MIN_PEERS values is left out."""
+    indian = _indian(stock.ticker)
+    for kind, name in (("industry", stock.industry), ("sector", stock.sector)):
+        if not name:
+            continue
+        rows = (await db.execute(select(Stock.ticker, *(getattr(Stock, f) for f in FIELDS)).where(
+            getattr(Stock, kind) == name, Stock.ticker != stock.ticker, Stock.market_cap >= MIN_CAP[indian]))).all()
+        peers = [r for r in rows if _indian(r[0]) == indian]
+        if len(peers) < MIN_PEERS:
+            continue
+        out = {}
+        for i, field in enumerate(FIELDS, start=1):
+            # P/E: losses have none; yield: most stocks pay nothing, so compare with the payers
+            values = [r[i] for r in peers if r[i] is not None and (field not in ("pe_ratio", "dividend_yield_pct") or r[i] > 0)]
+            if len(values) >= MIN_PEERS:
+                out[field] = median(values)
+        return Peers(name, kind, out)  # type: ignore[arg-type]
+    return None
 
 
 def _pct(v: float) -> str:
     return f"{v:.1f}%"
 
 
-def commentary(stock: Stock, medians: dict[str, float]) -> list[Line]:
-    """The lines worth saying, most telling first; a figure close to its sector median says nothing and is left out."""
+def commentary(stock: Stock, peers: Peers | None) -> list[Line]:
+    """The lines worth saying, most telling first; a figure close to its peers' median says nothing and is left out."""
     lines: list[Line] = []
-    sector = stock.sector or "its sector"
+    medians = peers.medians if peers else {}
+    group, its = (peers.name, f"its {peers.kind}") if peers else ("its peers", "its peers")
 
     growth, peer_growth = stock.revenue_cagr_3y_pct, medians.get("revenue_cagr_3y_pct")
     if growth is not None and peer_growth is not None and abs(growth - peer_growth) >= 3:
         faster = growth > peer_growth
-        lines.append(Line(f"{'Faster' if faster else 'Slower'} revenue growth than its sector",
-                          f"Revenue grew {_pct(growth)} a year over 3 years, against a median of {_pct(peer_growth)} in {sector}.",
+        lines.append(Line(f"{'Faster' if faster else 'Slower'} revenue growth than {its}",
+                          f"Revenue grew {_pct(growth)} a year over 3 years, against a median of {_pct(peer_growth)} in {group}.",
                           "positive" if faster else "negative"))
     profit_growth = stock.profit_cagr_3y_pct
     if growth is not None and profit_growth is not None and abs(profit_growth - growth) >= 3:
@@ -70,15 +90,15 @@ def commentary(stock: Stock, medians: dict[str, float]) -> list[Line]:
     roe, peer_roe = stock.roe_pct, medians.get("roe_pct")
     if roe is not None and peer_roe is not None and abs(roe - peer_roe) >= 3:
         higher = roe > peer_roe
-        lines.append(Line(f"{'Higher' if higher else 'Lower'} return on equity than its sector",
-                          f"It earns {_pct(roe)} a year on shareholders' money, against a median of {_pct(peer_roe)} in {sector}.",
+        lines.append(Line(f"{'Higher' if higher else 'Lower'} return on equity than {its}",
+                          f"It earns {_pct(roe)} a year on shareholders' money, against a median of {_pct(peer_roe)} in {group}.",
                           "positive" if higher else "negative"))
 
     margin, peer_margin = stock.profit_margin_pct, medians.get("profit_margin_pct")
     if margin is not None and peer_margin is not None and abs(margin - peer_margin) >= 3:
         higher = margin > peer_margin
-        lines.append(Line(f"{'Wider' if higher else 'Thinner'} profit margin than its sector",
-                          f"It keeps {_pct(margin)} of revenue as profit, against a median of {_pct(peer_margin)} in {sector}.",
+        lines.append(Line(f"{'Wider' if higher else 'Thinner'} profit margin than {its}",
+                          f"It keeps {_pct(margin)} of revenue as profit, against a median of {_pct(peer_margin)} in {group}.",
                           "positive" if higher else "negative"))
 
     de = stock.debt_to_equity
@@ -93,8 +113,8 @@ def commentary(stock: Stock, medians: dict[str, float]) -> list[Line]:
         gap = (pe / peer_pe - 1) * 100
         if abs(gap) >= 25:
             cheaper = gap < 0
-            lines.append(Line(f"{'Cheaper' if cheaper else 'Pricier'} than its sector",
-                              f"P/E of {pe:.1f} against a median of {peer_pe:.1f} in {sector}: {abs(gap):.0f}% "
+            lines.append(Line(f"{'Cheaper' if cheaper else 'Pricier'} than {its}",
+                              f"P/E of {pe:.1f} against a median of {peer_pe:.1f} in {group}: {abs(gap):.0f}% "
                               f"{'below' if cheaper else 'above'}.", "positive" if cheaper else "negative"))
     elif pe is None and stock.profit_margin_pct is not None and stock.profit_margin_pct < 0:
         lines.append(Line("Loss-making", "The last four quarters add up to a loss, so it has no P/E.", "negative"))
@@ -110,5 +130,5 @@ def commentary(stock: Stock, medians: dict[str, float]) -> list[Line]:
     dy, peer_dy = stock.dividend_yield_pct, medians.get("dividend_yield_pct")
     if dy is not None and peer_dy is not None and dy >= 2 * peer_dy and dy >= 2:
         lines.append(Line("High dividend yield", f"It paid {_pct(dy)} of its price in dividends over the last year, "
-                          f"against a median of {_pct(peer_dy)} among dividend payers in {sector}.", "positive"))
+                          f"against a median of {_pct(peer_dy)} among dividend payers in {group}.", "positive"))
     return lines
