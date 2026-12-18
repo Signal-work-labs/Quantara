@@ -362,12 +362,12 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
         if isinstance(actions, list):
             stock.dividend_ps_ttm = dividends_ttm(actions, utcnow().date())
         if filings:
-            stored_before = dict((await db.execute(
-                select(QuarterlyResult.quarter_end, QuarterlyResult.pbt).where(QuarterlyResult.ticker == stock.ticker)
-            )).tuples().all())
-            # A row without PBT was stored before PBT and the balance sheet were read: fetch it again once.
-            # shortcut: a filing that truly has no PBT is fetched every day; add a parsed-at column if that grows
-            have = {q for q, pbt in stored_before.items() if pbt is not None}
+            rows_before = (await db.execute(select(QuarterlyResult.quarter_end, QuarterlyResult.pbt, QuarterlyResult.eps)
+                                       .where(QuarterlyResult.ticker == stock.ticker))).tuples().all()
+            stored_before = {q for q, _, _ in rows_before}
+            # A row without PBT or EPS was stored before those (or the banking EPS tag) were read: fetch it again.
+            # shortcut: a filing that truly lacks either is fetched every day; add a parsed-at column if that grows
+            have = {q for q, pbt, eps in rows_before if pbt is not None and eps is not None}
             latest = max(filings)
             year_ago = next((q for q in filings if abs((latest - q).days - 365) <= 10), None)
             previous = next((q for q in sorted(filings, reverse=True) if q < latest), None)
