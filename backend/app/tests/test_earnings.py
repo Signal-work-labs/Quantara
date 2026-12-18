@@ -274,11 +274,12 @@ def test_nse_metrics_roe_debt_and_roce_from_the_latest_balance_sheet():
 
 
 @pytest.mark.asyncio
-async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_second_alert(db_session, monkeypatch):
+@pytest.mark.parametrize("pbt,eps", [(None, 4.5), (240.0, None)])  # before PBT was read; before the banks' EPS tag
+async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_second_alert(db_session, monkeypatch, pbt, eps):
     filed = (utcnow() - timedelta(days=1)).strftime("%d-%b-%Y %H:%M:%S")
     db_session.add_all([Stock(ticker="TCS.NS", name="TCS"),
                         QuarterlyResult(ticker="TCS.NS", quarter_end=date(2026, 9, 30), consolidated=True, revenue=1.0, profit=1.0,
-                                        filed_at=utcnow() - timedelta(days=1))])
+                                        pbt=pbt, eps=eps, filed_at=utcnow() - timedelta(days=1))])
     await db_session.commit()
     sent: list = []
 
@@ -303,7 +304,7 @@ async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_sec
     assert await earnings.refresh_results(db_session) == 1
     row = await db_session.get(QuarterlyResult, ("TCS.NS", date(2026, 9, 30)))
     await db_session.refresh(row)
-    assert (row.revenue, row.pbt) == (1200.0, 240.0)
+    assert (row.revenue, row.pbt, row.eps) == (1200.0, 240.0, 4.5)
     assert sent == []  # holders were told about this quarter when it was first stored
 
 @pytest.mark.asyncio
