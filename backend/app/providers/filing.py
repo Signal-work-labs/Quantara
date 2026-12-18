@@ -60,12 +60,16 @@ async def _public_addresses(url: httpx.URL) -> tuple[str, ...]:
     return tuple(dict.fromkeys(addresses))
 
 
-async def _download(url: str) -> tuple[bytes, str, str]:
+async def _download(
+    url: str, *, allowed_hosts: frozenset[str] | None = None, max_bytes: int = MAX_DOWNLOAD_BYTES
+) -> tuple[bytes, str, str]:
     """Connect to the approved IP; retain the real hostname for TLS and HTTP."""
     try:
         async with asyncio.timeout(45):  # covers DNS, connect, every redirect and streaming
             for _ in range(4):
                 source = httpx.URL(url)
+                if allowed_hosts is not None and source.host not in allowed_hosts:
+                    raise FilingError("The filing host is not approved")
                 addresses = await _public_addresses(source)
                 host = source.raw_host.decode("ascii")
                 # A separate client per hop prevents TLS connection reuse across distinct
@@ -100,10 +104,14 @@ async def _download(url: str) -> tuple[bytes, str, str]:
                                     raise FilingError(f"The server returned HTTP {response.status_code}")
                                 if response.headers.get("content-encoding", "identity").lower() != "identity":
                                     raise FilingError("The server returned unsupported compression")
+                                size = response.headers.get("content-length")
+                                if size and (not size.isascii() or not size.isdecimal() or len(size) > 16
+                                             or int(size) > max_bytes):
+                                    raise FilingError("Invalid or oversized filing body")
                                 contents = bytearray()
                                 async for part in response.aiter_bytes(chunk_size=65536):
-                                    if len(contents) + len(part) > MAX_DOWNLOAD_BYTES:
-                                        raise FilingError("The file is larger than 25 MB")
+                                    if len(contents) + len(part) > max_bytes:
+                                        raise FilingError("The filing body exceeds the download limit")
                                     contents.extend(part)
                                 return bytes(contents), response.headers.get("content-type", "").lower(), str(source)
                         except (httpx.ConnectError, httpx.ConnectTimeout):
