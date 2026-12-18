@@ -11,7 +11,10 @@ from pydantic import BaseModel, Field
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
+from app.core.logging import get_logger
 from app.services.research_engine import ResearchEngine
+
+logger = get_logger(__name__)
 
 router = APIRouter()
 research_engine = ResearchEngine()
@@ -661,6 +664,78 @@ async def get_technicals(ticker: str, current_user: CurrentUser) -> TechnicalsRe
             detail=f"Not enough price history for {history.ticker}",
         )
     return TechnicalsResponse(ticker=history.ticker, **values)
+
+
+class ValuationPoint(BaseModel):
+    date: str
+    pe: float | None = Field(None, description="null: no recent filing, or a loss")
+    eps: float | None = Field(None, description="EPS behind this P/E: last audited year or last four quarters")
+
+
+class ValuationHistory(BaseModel):
+    """P/E over time against its own median, from NSE filings and split-adjusted closes."""
+
+    ticker: str
+    range: str
+    points: list[ValuationPoint]
+    median_pe: float | None
+    weekly: bool
+    note: str
+
+
+_VALUATION_RANGES: dict[str, tuple[str, str]] = {"1Y": ("1y", "1d"), "3Y": ("3y", "1wk"), "5Y": ("5y", "1wk")}
+_valuation_cache: dict[tuple[str, str], tuple[float, ValuationHistory]] = {}
+
+
+@router.get("/stocks/{ticker}/valuation", response_model=ValuationHistory)
+async def get_valuation_history(
+    ticker: str,
+    current_user: CurrentUser,
+    db: DBSession,
+    range: Annotated[Literal["1Y", "3Y", "5Y"], Query()] = "5Y",
+) -> ValuationHistory:
+    """P/E for each close (weekly past a year) and its median over the range: NSE stocks, 2019 on."""
+    import time
+
+    from sqlalchemy import select
+
+    from app.models.quarterly_result import QuarterlyEps, QuarterlyResult
+    from app.services import valuation
+    from app.services.price_service import _yahoo
+
+    key = (ticker.upper(), range)
+    if not key[0].endswith(".NS"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "P/E history comes from NSE filings: NSE stocks only")
+    cached = _valuation_cache.get(key)
+    if cached and time.monotonic() - cached[0] < _HISTORY_TTL_SECONDS:
+        return cached[1]
+
+    quarters = list((await db.execute(select(QuarterlyResult).where(QuarterlyResult.ticker == key[0]))).scalars())
+    consolidated = max(quarters, key=lambda q: q.quarter_end).consolidated if quarters else True
+    try:
+        await valuation.store_past_eps(db, key[0], consolidated)
+    except Exception as e:  # NSE down: chart what is stored
+        logger.warning(f"Past EPS refresh failed for {key[0]}: {e}")
+        await db.rollback()
+    past = (await db.execute(select(QuarterlyEps.quarter_end, QuarterlyEps.eps).where(
+        QuarterlyEps.ticker == key[0], QuarterlyEps.consolidated == consolidated))).tuples().all()
+    eps_by_quarter = dict(past) | {q.quarter_end: q.eps for q in quarters if q.consolidated == consolidated}
+    try:
+        closes, splits = await _yahoo(valuation.yahoo_closes, key[0], *_VALUATION_RANGES[range])
+    except Exception:
+        closes, splits = [], []
+    series = valuation.pe_series(closes, valuation.eps_steps(list(eps_by_quarter.items())), splits)
+    while series and series[0][1] is None:  # before the first filing
+        series.pop(0)
+    if not any(pe is not None for _, pe, _ in series):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No P/E history for {key[0]}: no filings with EPS, or losses")
+    result = ValuationHistory(
+        ticker=key[0], range=range, weekly=range != "1Y", median_pe=valuation.median_pe(series),
+        points=[ValuationPoint(date=d.isoformat(), pe=pe, eps=eps) for d, pe, eps in series],
+        note=f"EPS from NSE {'consolidated' if consolidated else 'standalone'} filings; prices from Yahoo, split-adjusted.",
+    )
+    _valuation_cache[key] = (time.monotonic(), result)
+    return result
 
 
 class ShareholdingQuarter(BaseModel):

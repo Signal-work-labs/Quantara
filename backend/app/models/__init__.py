@@ -15,7 +15,7 @@ from app.models.portfolio import (
     PortfolioValue,
 )
 from app.models.price_alert import PriceAlert
-from app.models.quarterly_result import AnnualResult, QuarterlyResult
+from app.models.quarterly_result import AnnualResult, QuarterlyEps, QuarterlyResult
 from app.models.recommendation import Recommendation
 from app.models.research import ResearchReport
 from app.models.saved_screen import SavedScreen
@@ -33,6 +33,7 @@ __all__ = [
     "Signal",
     "ResearchReport",
     "AnnualResult",
+    "QuarterlyEps",
     "QuarterlyResult",
     "ExchangeFiling",
     "LargeDeal",

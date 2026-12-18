@@ -330,6 +330,22 @@ test('a stock page shows your position across portfolios, and nothing when you h
   await expect(page.getByRole('region', { name: 'Your position' })).toHaveCount(0);
 });
 
+test('an NSE stock page charts P/E against its median, with the EPS behind it', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/stocks/EXAMPLE.NS/valuation**', route => route.fulfill({ json: {
+    ticker: 'EXAMPLE.NS', range: '5Y', weekly: true, median_pe: 25.1, note: 'EPS from NSE consolidated filings; prices from Yahoo, split-adjusted.',
+    points: [{ date: '2025-12-15', pe: 24, eps: 15 }, { date: '2026-06-15', pe: null, eps: null }, { date: '2026-12-14', pe: 20.1, eps: 15.07 }],
+  } }));
+  await page.goto('/research/EXAMPLE.NS');
+  await expect(page.getByText('20.1 now')).toBeVisible();
+  await expect(page.getByText('median 25.1 over 5Y · 20% below')).toBeVisible();
+  await expect(page.getByText(/EPS from NSE consolidated filings/)).toBeVisible();
+
+  await page.goto('/research/NVDA');
+  await expect(page.getByRole('heading', { name: 'Key numbers' })).toBeVisible();
+  await expect(page.getByText('P/E ratio')).toHaveCount(0);  // NSE filings only
+});
+
 test('a stock page shows what you own of it through your funds, even with no shares held directly', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/portfolio/updates', route => route.fulfill({ json: { portfolios: [] } }));

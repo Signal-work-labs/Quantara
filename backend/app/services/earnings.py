@@ -32,7 +32,7 @@ RECHECK_AFTER = timedelta(hours=24)
 PAUSE_SECONDS = 0.5
 # Results filed longer ago than this aren't news: a stock checked for the first time stores its old quarters
 ALERT_WITHIN = timedelta(days=3)
-KEEP_QUARTERS = 5  # a trailing year (four quarters in a row) plus the quarter a year before the latest
+KEEP_QUARTERS = 8  # two trailing years: also gives P/E history the quarters before the latest year
 # NSE's older results API (ends Dec 2024) holds the audited years before integrated filings began in 2025
 ANNUAL_PATH = "api/corporates-financial-results?index=equities&symbol={symbol}&period=Annual"
 ACTIONS_PATH = "api/corporates-corporateActions?index=equities&symbol={symbol}"

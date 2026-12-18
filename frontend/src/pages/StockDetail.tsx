@@ -8,6 +8,7 @@ import DayChange from "@/components/DayChange"
 import WatchlistButton from "@/components/WatchlistButton"
 import VerdictCard from "@/components/VerdictCard"
 import PriceChart from "@/components/PriceChart"
+import ValuationChart from "@/components/ValuationChart"
 import PriceAlertForm from "@/components/PriceAlertForm"
 import TechnicalsCard from "@/components/TechnicalsCard"
 import ShareholdingCard from "@/components/ShareholdingCard"
@@ -89,6 +90,7 @@ export default function StockDetail() {
                 <div className="lg:col-span-2 space-y-6">
                     <VerdictCard ticker={ticker} version={`${report?.generated_at ?? ""}|${stock?.risk ?? ""}`} />
                     <PriceChart ticker={ticker} />
+                    {ticker.endsWith(".NS") && <ValuationChart ticker={ticker} />}
                 </div>
                 <div className="space-y-6">
                     <YourPosition ticker={ticker} />
