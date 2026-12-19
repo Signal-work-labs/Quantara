@@ -7,6 +7,7 @@ none. The price job then took the close from two days back as "previous close", 
 Yahoo also has no data at all for many SME (Emerge) stocks; those get their price from the newest bhavcopy.
 """
 
+import asyncio
 import csv
 import io
 import time
@@ -24,7 +25,8 @@ EQUITY_SERIES = {"EQ", "BE", "BZ", "SM", "ST", "SZ", "RR", "IV"}  # RR: REIT uni
 # A split or bonus on its ex-date: NSE's close is unadjusted, Yahoo's previous close is adjusted. Keep Yahoo's then;
 # a real one-day gap between the two closes is never this large.
 MAX_GAP = 0.15
-_HEADERS = {"User-Agent": "Mozilla/5.0"}
+_HEADERS = {"User-Agent": "Mozilla/5.0", "Accept-Encoding": "identity"}
+MAX_BHAVCOPY_BYTES = 8 * 1024 * 1024
 # The day's file appears in the evening; until a lookup has found the file for the day right before its key,
 # look again after this long
 RECHECK_SECONDS = 3600
@@ -68,22 +70,31 @@ async def session_before(day: date) -> tuple[date | None, Session]:
     hit = _cache.get(day)
     if hit and (hit[1] == _weekday_before(day) or time.monotonic() - hit[0] < RECHECK_SECONDS):
         return hit[1], hit[2]
-    async with httpx.AsyncClient(headers=_HEADERS, timeout=30) as client:
+    async with httpx.AsyncClient(headers=_HEADERS, timeout=10, trust_env=False, follow_redirects=False) as client:
         for back in range(1, 10):
             d = day - timedelta(days=back)
             if d.weekday() >= 5:
                 continue
             try:
-                resp = await client.get(BHAVCOPY.format(day=d))
-            except httpx.HTTPError as e:
+                async with asyncio.timeout(15), client.stream("GET", BHAVCOPY.format(day=d)) as resp:
+                    if resp.status_code == 404:
+                        continue
+                    if resp.status_code != 200 or resp.headers.get("content-encoding", "identity").lower() != "identity":
+                        logger.warning(f"NSE bhavcopy for {d} returned an unsupported response")
+                        return None, {}  # never fall back past a day that may have traded
+                    payload = bytearray()
+                    async for part in resp.aiter_bytes(chunk_size=65536):
+                        if len(payload) + len(part) > MAX_BHAVCOPY_BYTES:
+                            logger.warning(f"NSE bhavcopy for {d} exceeded the download limit")
+                            return None, {}
+                        payload.extend(part)
+            except (httpx.HTTPError, TimeoutError) as e:
                 logger.warning(f"NSE bhavcopy unavailable: {type(e).__name__}")
                 return None, {}
-            if resp.status_code == 404:  # a holiday, or today's file not out yet: try the day before
-                continue
-            if resp.status_code != 200 or not resp.text.startswith("SYMBOL"):
-                logger.warning(f"NSE bhavcopy for {d} answered {resp.status_code}")
-                return None, {}  # never fall back past a day that may have traded
-            rows = parse_bhavcopy(resp.text)
+            content = payload.decode("utf-8-sig", errors="replace")
+            if not content.startswith("SYMBOL"):
+                return None, {}
+            rows = parse_bhavcopy(content)
             for old in sorted(_cache)[:-2]:  # two keys are in use: today (previous closes) and tomorrow (SME prices)
                 del _cache[old]
             _cache[day] = (time.monotonic(), d, rows)
