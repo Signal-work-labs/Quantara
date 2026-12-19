@@ -49,13 +49,14 @@ async def test_closes_before_skips_holidays_but_never_a_failed_day(monkeypatch):
     asked: list[str] = []
     answers = {"09122026": (404, ""), "08122026": (200, BHAV)}
 
-    async def get(self, url, **kwargs):
+    async def get(self, request):
+        url = str(request.url)
         day = url.rsplit("_", 1)[1].removesuffix(".csv")
         asked.append(day)
         status, text = answers.get(day, (500, ""))
         return httpx.Response(status, text=text)
 
-    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", get)
     nse_closes._cache.clear()
     assert (await nse_closes.closes_before(date(2026, 12, 10)))["EXLABS.NS"] == 1629.0
     assert asked == ["09122026", "08122026"]
@@ -72,13 +73,14 @@ async def test_stocks_yahoo_cannot_price_get_the_newest_nse_close(monkeypatch):
     asked: list[str] = []
     answers = {"10122026": (404, ""), "09122026": (200, BHAV)}  # 10 Dec's file isn't out yet
 
-    async def get(self, url, **kwargs):
+    async def get(self, request):
+        url = str(request.url)
         day = url.rsplit("_", 1)[1].removesuffix(".csv")
         asked.append(day)
         status, text = answers.get(day, (500, ""))
         return httpx.Response(status, text=text)
 
-    monkeypatch.setattr(httpx.AsyncClient, "get", get)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", get)
     nse_closes._cache.clear()
     eod = await nse_closes.missing_prices(["EXSME.NS", "NOFILE.NS", "AAPL"], IN_SESSION)
     assert eod == {"EXSME.NS": (50.5, 50.0, datetime(2026, 12, 9, 10, 0))}  # 15:30 IST on 9 Dec
@@ -91,3 +93,21 @@ async def test_stocks_yahoo_cannot_price_get_the_newest_nse_close(monkeypatch):
     monkeypatch.setattr(nse_closes, "RECHECK_SECONDS", 0)  # an hour later: the evening file is out
     eod = await nse_closes.missing_prices(["EXSME.NS"], IN_SESSION + timedelta(hours=1))
     assert eod["EXSME.NS"][0] == 52.0 and eod["EXSME.NS"][2] == datetime(2026, 12, 10, 10, 0)
+
+async def test_closes_rejects_an_oversized_archive_without_falling_back(monkeypatch):
+    nse_closes._cache.clear()
+    monkeypatch.setattr(nse_closes, "MAX_BHAVCOPY_BYTES", 6)
+    requested = []
+
+    class SyntheticBody(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b"SYMBOL"
+            yield b",SERIES"
+
+    async def get(self, request):
+        requested.append(request.url)
+        return httpx.Response(200, stream=SyntheticBody())
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", get)
+    assert await nse_closes.closes_before(date(2026, 12, 18)) == {}
+    assert len(requested) == 1
