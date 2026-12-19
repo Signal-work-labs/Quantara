@@ -724,7 +724,8 @@ async def get_valuation_history(
         closes, splits = await _yahoo(valuation.yahoo_closes, key[0], *_VALUATION_RANGES[range])
     except Exception:
         closes, splits = [], []
-    series = valuation.pe_series(closes, valuation.eps_steps(list(eps_by_quarter.items())), splits)
+    steps = valuation.eps_steps(list(eps_by_quarter.items()))
+    series = valuation.pe_series(closes, steps, splits)
     while series and series[0][1] is None:  # before the first filing
         series.pop(0)
     if not any(pe is not None for _, pe, _ in series):
@@ -732,7 +733,9 @@ async def get_valuation_history(
     result = ValuationHistory(
         ticker=key[0], range=range, weekly=range != "1Y", median_pe=valuation.median_pe(series),
         points=[ValuationPoint(date=d.isoformat(), pe=pe, eps=eps) for d, pe, eps in series],
-        note=f"EPS from NSE {'consolidated' if consolidated else 'standalone'} filings; prices from Yahoo, split-adjusted.",
+        note=f"EPS from NSE {'consolidated' if consolidated else 'standalone'} filings; prices from Yahoo, split-adjusted."
+        + "".join(f" NSE has no filing for a quarter after {a:%b %Y}: the year to {a:%b %Y} stands in until {b:%b %Y}."
+                  for a, b in valuation.bridged(steps) if series and b > series[0][0]),
     )
     _valuation_cache[key] = (time.monotonic(), result)
     return result

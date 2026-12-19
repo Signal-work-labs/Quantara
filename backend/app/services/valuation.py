@@ -89,6 +89,11 @@ def pe_series(closes: list[tuple[date, float]], steps: list[tuple[date, float]],
     return out
 
 
+def bridged(steps: list[tuple[date, float]]) -> list[tuple[date, date]]:
+    """(held from, until) wherever a missing quarter leaves one trailing year standing in for more than a quarter."""
+    return [(a, b) for (a, _), (b, _) in zip(steps, steps[1:], strict=False) if 100 < (b - a).days and b - a <= STALE_AFTER]
+
+
 def median_pe(points: list[tuple[date, float | None, float | None]]) -> float | None:
     values = [pe for _, pe, _ in points if pe is not None]
     return round(median(values), 1) if values else None

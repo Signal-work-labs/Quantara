@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from app.services.valuation import eps_steps, median_pe, pe_series
+from app.services.valuation import bridged, eps_steps, median_pe, pe_series
 
 
 def test_steps_sum_each_run_of_four_quarters():
@@ -29,3 +29,9 @@ def test_pe_divides_eps_reported_before_a_split_and_stops_when_stale():
 
 def test_a_loss_has_no_pe():
     assert pe_series([(date(2024, 5, 1), 50.0)], [(date(2024, 3, 31), -2.0)], []) == [(date(2024, 5, 1), None, -2.0)]
+
+
+def test_a_missing_quarter_is_bridged_by_the_year_before_and_a_long_hole_is_not():
+    steps = [(date(2024, 9, 30), 12.0), (date(2024, 12, 31), 13.0), (date(2026, 3, 31), 16.0), (date(2026, 6, 30), 15.0),
+             (date(2027, 12, 31), 18.0)]
+    assert bridged(steps) == [(date(2024, 12, 31), date(2026, 3, 31))]
