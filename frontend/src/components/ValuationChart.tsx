@@ -12,7 +12,7 @@ type Range = (typeof RANGES)[number]
 interface ValuationHistory {
     ticker: string
     range: Range
-    points: { date: string; pe: number | null; eps: number | null }[]
+    points: { date: string; pe: number | null; eps: number | null; stand_in?: boolean }[]
     median_pe: number | null
     weekly: boolean
     note: string
@@ -32,6 +32,11 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
     })
     const latest = data?.points?.findLast(p => p.pe !== null)?.pe ?? null
     const vsMedian = latest !== null && data?.median_pe ? (latest / data.median_pe - 1) * 100 : null
+    // Stand-in points draw dashed; each run shares its edge points with the solid line so the two join up
+    const points = data?.points?.map((p, i, all) => {
+        const near = p.stand_in || all[i - 1]?.stand_in || all[i + 1]?.stand_in
+        return { ...p, pe: p.stand_in ? null : p.pe, peStandIn: near ? p.pe : null }
+    })
     const fmtDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", year: "2-digit" })
 
     return (
@@ -59,7 +64,7 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
                         </div>
                     ) : (
                         <ResponsiveContainer width="100%" height="100%">
-                            <ComposedChart data={data.points} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+                            <ComposedChart data={points} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
                                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} vertical={false} />
                                 <XAxis dataKey="date" tickFormatter={fmtDate} minTickGap={40} axisLine={false} tickLine={false} tick={axisTick} />
                                 <YAxis yAxisId="pe" domain={["auto", "auto"]} width={40} axisLine={false} tickLine={false} tick={axisTick} />
@@ -76,6 +81,10 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
                                         label={{ value: `Median ${data.median_pe.toFixed(1)}`, position: "insideTopLeft", fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
                                 )}
                                 <Line yAxisId="pe" type="monotone" dataKey="pe" name="P/E" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} isAnimationActive={false} />
+                                {points?.some(p => p.stand_in) && (
+                                    <Line yAxisId="pe" type="monotone" dataKey="peStandIn" name="P/E (older year)" stroke="hsl(var(--primary))"
+                                        strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
+                                )}
                             </ComposedChart>
                         </ResponsiveContainer>
                     )}

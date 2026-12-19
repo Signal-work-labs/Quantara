@@ -670,6 +670,7 @@ class ValuationPoint(BaseModel):
     date: str
     pe: float | None = Field(None, description="null: no recent filing, or a loss")
     eps: float | None = Field(None, description="EPS behind this P/E: last audited year or last four quarters")
+    stand_in: bool = Field(False, description="A quarter is missing on NSE: an older trailing year stands in")
 
 
 class ValuationHistory(BaseModel):
@@ -730,12 +731,15 @@ async def get_valuation_history(
         series.pop(0)
     if not any(pe is not None for _, pe, _ in series):
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No P/E history for {key[0]}: no filings with EPS, or losses")
+    bridges = [(a, b) for a, b in valuation.bridged(steps) if series and b > series[0][0]]
     result = ValuationHistory(
-        ticker=key[0], range=range, weekly=range != "1Y", median_pe=valuation.median_pe(series),
-        points=[ValuationPoint(date=d.isoformat(), pe=pe, eps=eps) for d, pe, eps in series],
+        ticker=key[0], range=range, weekly=range != "1Y",
+        median_pe=valuation.median_pe([p for p in series if not valuation.stood_in(p[0], bridges)]),
+        points=[ValuationPoint(date=d.isoformat(), pe=pe, eps=eps, stand_in=valuation.stood_in(d, bridges))
+                for d, pe, eps in series],
         note=f"EPS from NSE {'consolidated' if consolidated else 'standalone'} filings; prices from Yahoo, split-adjusted."
-        + "".join(f" NSE has no filing for a quarter after {a:%b %Y}: the year to {a:%b %Y} stands in until {b:%b %Y}."
-                  for a, b in valuation.bridged(steps) if series and b > series[0][0]),
+        + "".join(f" Dashed: NSE has no filing for the quarter after {a:%b %Y}, so the year to {a:%b %Y} stands in"
+                  f" until {b:%b %Y}, left out of the median." for a, b in bridges),
     )
     _valuation_cache[key] = (time.monotonic(), result)
     return result

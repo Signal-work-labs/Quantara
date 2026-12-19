@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from app.services.valuation import bridged, eps_steps, median_pe, pe_series
+from app.services.valuation import bridged, eps_steps, median_pe, pe_series, stood_in
 
 
 def test_steps_sum_each_run_of_four_quarters():
@@ -35,3 +35,6 @@ def test_a_missing_quarter_is_bridged_by_the_year_before_and_a_long_hole_is_not(
     steps = [(date(2024, 9, 30), 12.0), (date(2024, 12, 31), 13.0), (date(2026, 3, 31), 16.0), (date(2026, 6, 30), 15.0),
              (date(2027, 12, 31), 18.0)]
     assert bridged(steps) == [(date(2024, 12, 31), date(2026, 3, 31))]
+    bridge = bridged(steps)
+    assert not stood_in(date(2025, 2, 1), bridge)  # the Mar 2025 quarter hadn't ended: Dec 2024's year is right
+    assert stood_in(date(2025, 4, 15), bridge) and not stood_in(date(2026, 4, 15), bridge)
