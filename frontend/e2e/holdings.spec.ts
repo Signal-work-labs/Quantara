@@ -341,6 +341,16 @@ test('an NSE stock page charts P/E against its median, with the EPS behind it', 
   await expect(page.getByText('median 25.1 over 5Y · 20% below')).toBeVisible();
   await expect(page.getByText(/EPS from NSE consolidated filings/)).toBeVisible();
 
+  await page.route('**/api/v1/stocks/EXAMPLE.NS/valuation**', route => route.fulfill({ json: {
+    ticker: 'EXAMPLE.NS', range: '5Y', weekly: true, median_pe: 25.1,
+    note: 'EPS from NSE consolidated filings. Dashed: NSE has no filing for the quarter after Dec 2024, so the year to Dec 2024 stands in until Mar 2026, left out of the median.',
+    points: [{ date: '2025-01-13', pe: 24, eps: 15 }, { date: '2025-06-16', pe: 22, eps: 15, stand_in: true },
+             { date: '2026-04-13', pe: 20.1, eps: 16 }],
+  } }));
+  await page.reload();
+  await expect(page.getByText(/Dashed: NSE has no filing for the quarter after Dec 2024/)).toBeVisible();
+  await expect(page.locator('.recharts-line path[stroke-dasharray="5 4"]')).toHaveCount(1);
+
   await page.goto('/research/NVDA');
   await expect(page.getByRole('heading', { name: 'Key numbers' })).toBeVisible();
   await expect(page.getByText('P/E ratio')).toHaveCount(0);  // NSE filings only

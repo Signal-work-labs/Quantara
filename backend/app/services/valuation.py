@@ -26,6 +26,7 @@ QUARTERLY_PATH = "api/corporates-financial-results?index=equities&symbol={symbol
 # A trailing year stands in for 15 months at most: bridges NSE's missing Mar 2025 quarter between its two APIs
 STALE_AFTER = timedelta(days=456)
 OLDEST = date(2019, 1, 1)  # earlier filings have no XBRL
+QUARTER = timedelta(days=92)
 REFETCH_SECONDS = 24 * 3600
 _fetched: dict[tuple[str, bool], float] = {}  # (ticker, consolidated) -> when NSE's quarter list was last read
 
@@ -92,6 +93,11 @@ def pe_series(closes: list[tuple[date, float]], steps: list[tuple[date, float]],
 def bridged(steps: list[tuple[date, float]]) -> list[tuple[date, date]]:
     """(held from, until) wherever a missing quarter leaves one trailing year standing in for more than a quarter."""
     return [(a, b) for (a, _), (b, _) in zip(steps, steps[1:], strict=False) if 100 < (b - a).days and b - a <= STALE_AFTER]
+
+
+def stood_in(day: date, bridges: list[tuple[date, date]]) -> bool:
+    """True once the missing quarter would have ended: its year is the older one standing in."""
+    return any(a + QUARTER < day < b for a, b in bridges)
 
 
 def median_pe(points: list[tuple[date, float | None, float | None]]) -> float | None:
