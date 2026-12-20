@@ -10,6 +10,7 @@ import VerdictCard from "@/components/VerdictCard"
 import PriceChart from "@/components/PriceChart"
 import ValuationChart from "@/components/ValuationChart"
 import StockCommentary from "@/components/StockCommentary"
+import PeerTable from "@/components/PeerTable"
 import PriceAlertForm from "@/components/PriceAlertForm"
 import TechnicalsCard from "@/components/TechnicalsCard"
 import ShareholdingCard from "@/components/ShareholdingCard"
@@ -93,6 +94,7 @@ export default function StockDetail() {
                     <PriceChart ticker={ticker} />
                     {ticker.endsWith(".NS") && <ValuationChart ticker={ticker} />}
                     <StockCommentary ticker={ticker} />
+                    <PeerTable ticker={ticker} />
                 </div>
                 <div className="space-y-6">
                     <YourPosition ticker={ticker} />
