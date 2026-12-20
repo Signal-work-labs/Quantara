@@ -252,6 +252,29 @@ def _scaled(value: Any, factor: float) -> float | None:
     return round(result, 2) if result == result and abs(result) != float("inf") else None
 
 
+EMPTY_RUN = 10  # this many stocks in a row with nothing from Yahoo: check Yahoo itself is answering
+PROBE_TICKER = "AAPL"  # always has fundamentals on Yahoo
+
+
+async def _yahoo_answers(reset: bool = False) -> bool:
+    """Whether Yahoo returns fundamentals for a stock that always has them.
+
+    yfinance caches one cookie and crumb per process. Once Yahoo rejects them ("Invalid Crumb"), every .info is an
+    empty dict, logged but not raised, until they're cleared; reset clears them first.
+    """
+    if reset:
+        from yfinance.data import YfData
+
+        session = YfData()
+        with session._cookie_lock:
+            session._cookie = None
+            session._crumb = None
+    try:
+        return await _yahoo(fetch_fundamentals, PROBE_TICKER) is not None
+    except (TimeoutError, YFRateLimitError):
+        return False
+
+
 async def refresh_fundamentals(
     db: AsyncSession, max_age: timedelta = FUNDAMENTALS_MAX_AGE, limit: int = FUNDAMENTALS_PER_PASS
 ) -> int:
@@ -272,6 +295,7 @@ async def refresh_fundamentals(
         )
     ).scalars().all()
     updated = 0
+    empty: list[Stock] = []  # Yahoo had nothing for these, in a row; stamped once Yahoo is shown to be answering
     for stock in due:
         try:
             data = await _yahoo(fetch_fundamentals, stock.ticker)
@@ -289,9 +313,24 @@ async def refresh_fundamentals(
             updated += 1
         if stock.ticker.endswith(".NS"):
             await apply_nse_metrics(db, stock)  # the company's own filings win over Yahoo's figures
+        if data is None:
+            empty.append(stock)
+            if len(empty) < EMPTY_RUN:
+                continue
+            if not await _yahoo_answers():
+                if not await _yahoo_answers(reset=True):
+                    logger.warning(f"Yahoo refuses this process's session; fundamentals pass stopped after {updated}")
+                    empty = []  # unstamped: asked again next pass
+                    break
+                empty = []  # fetched with the broken session: left unstamped, so the next pass asks again
+                continue
         # Stamped even when Yahoo has nothing (often SME stocks): left unstamped it went first again every pass,
         # and 445 such stocks filled every batch, so held stocks went 5 days without fresh fundamentals
-        stock.fundamentals_updated_at = utcnow()
+        for done in (*empty, stock):
+            done.fundamentals_updated_at = utcnow()
+        empty = []
+    for done in empty:  # shortcut: a session that broke in the pass's last few lookups still stamps them
+        done.fundamentals_updated_at = utcnow()
     await db.commit()
     if due:
         logger.info(f"Refreshed fundamentals for {updated}/{len(due)} stocks")

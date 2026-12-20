@@ -357,3 +357,56 @@ async def test_stale_yahoo_quote_cannot_overwrite_or_alert(db_session, monkeypat
     result = await live_quote.live_quote(db_session, "AAPL")
     assert result["price"] == 200.0 and result["live"] is False
     assert result["as_of"] == now.replace(tzinfo=UTC).isoformat()
+
+
+class _Session:
+    """Stands in for yfinance's per-process cookie/crumb holder: broken until its crumb is cleared."""
+    import threading
+
+    _cookie_lock = threading.Lock()
+
+    def __init__(self, state):
+        self.state = state
+
+    def __setattr__(self, name, value):
+        if name == "_crumb":
+            self.state["resets"] += 1
+        object.__setattr__(self, name, value)
+
+
+async def _empty_run_pass(db_session, monkeypatch, *, broken: bool, heals: bool):
+    import yfinance.data
+
+    db_session.add_all([Stock(ticker=f"E{i:02}.NS", name=f"E{i}") for i in range(15)])
+    await db_session.commit()
+    state = {"resets": 0}
+    monkeypatch.setattr(yfinance.data, "YfData", lambda: _Session(state))
+
+    def fetch(t):
+        if broken and not (heals and state["resets"]):
+            return None  # every lookup empty, the probe's too
+        return {"name": t} if t == price_service.PROBE_TICKER or (broken and heals) else None
+
+    monkeypatch.setattr(price_service, "fetch_fundamentals", fetch)
+    updated = await price_service.refresh_fundamentals(db_session, limit=15)
+    stamped = (await db_session.execute(select(Stock.ticker).where(Stock.fundamentals_updated_at.is_not(None)))).scalars().all()
+    return updated, sorted(stamped), state["resets"]
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_yahoo_session_is_reset_and_its_empty_answers_are_asked_again(db_session, monkeypatch):
+    updated, stamped, resets = await _empty_run_pass(db_session, monkeypatch, broken=True, heals=True)
+    assert resets == 1 and updated == 5
+    assert stamped == [f"E{i:02}.NS" for i in range(10, 15)]  # the first 10 got empty dicts from the broken session
+
+
+@pytest.mark.asyncio
+async def test_stocks_yahoo_truly_lacks_are_stamped_without_a_reset(db_session, monkeypatch):
+    updated, stamped, resets = await _empty_run_pass(db_session, monkeypatch, broken=False, heals=False)
+    assert (updated, len(stamped), resets) == (0, 15, 0)
+
+
+@pytest.mark.asyncio
+async def test_the_pass_stops_when_yahoo_still_refuses_after_a_reset(db_session, monkeypatch):
+    updated, stamped, resets = await _empty_run_pass(db_session, monkeypatch, broken=True, heals=False)
+    assert (updated, stamped, resets) == (0, [], 1)
