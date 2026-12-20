@@ -20,9 +20,9 @@ export default function StockCommentary({ ticker }: { ticker: string }) {
     })
     const lines = Array.isArray(data) ? data : []
     return (
-        <Panel id="commentary" title="What stands out" description="Its figures against the median of its sector; close calls are left out">
+        <Panel id="commentary" title="What stands out" description="Its figures against the median of its industry, or its sector when the industry is small; close calls are left out">
             {isLoading ? <PanelSkeleton rows={3} /> : isError ? <PanelMessage>Couldn't load this right now.</PanelMessage>
-                : !lines.length ? <PanelMessage>Nothing stands out against its sector, or its figures aren't in yet.</PanelMessage> : (
+                : !lines.length ? <PanelMessage>Nothing stands out against its peers, or its figures aren't in yet.</PanelMessage> : (
                 <ul className="divide-y divide-border/60 px-4 pb-2">
                     {lines.map(l => {
                         const good = l.mood === "positive"

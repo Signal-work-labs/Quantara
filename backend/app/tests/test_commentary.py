@@ -1,5 +1,7 @@
 """Rule-written commentary: each line compares a figure with its sector median, and close calls say nothing."""
 
+import pytest
+
 from app.models.stock import Stock
 from app.services.commentary import Peers, commentary, peer_medians
 
@@ -57,3 +59,20 @@ async def test_peers_are_the_industry_when_big_enough_else_the_sector_and_never_
     assert [(line.title, line.message) for line in lines] == [
         ("Higher return on equity than its industry",
          "It earns 30.0% a year on shareholders' money, against a median of 12.0% in Oil Refining.")]
+
+
+@pytest.mark.asyncio
+async def test_peer_table_puts_the_stock_first_then_the_largest_peers(client, db_session):
+    for i in range(10):
+        db_session.add(Stock(ticker=f"P{i}.NS", name=f"Peer {i}", sector="Technology", industry="IT Services",
+                             market_cap=1e10 * (i + 1), roe_pct=10.0 + i))
+    db_session.add(Stock(ticker="ME.NS", name="Me", sector="Technology", industry="IT Services", market_cap=6e9, roe_pct=40.0))
+    await db_session.commit()
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    body = (await client.get("/api/v1/stocks/me.ns/peers", headers=headers)).json()
+    assert (body["group"], body["kind"], body["total"]) == ("IT Services", "industry", 10)
+    assert [r["ticker"] for r in body["rows"]] == ["ME.NS", *(f"P{i}.NS" for i in range(9, 1, -1))]
+    assert body["medians"] == {"roe_pct": 14.5}  # over all ten peers, not just the eight shown
+    assert (await client.get("/api/v1/stocks/AAPL/peers", headers=headers)).status_code == 404

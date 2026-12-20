@@ -751,6 +751,45 @@ class CommentaryLine(BaseModel):
     mood: Literal["positive", "negative"]
 
 
+class PeerRow(BaseModel):
+    ticker: str
+    name: str
+    market_cap: float | None
+    pe_ratio: float | None
+    roe_pct: float | None
+    revenue_cagr_3y_pct: float | None
+    profit_margin_pct: float | None
+    dividend_yield_pct: float | None
+
+
+class PeerTable(BaseModel):
+    group: str
+    kind: Literal["industry", "sector"]
+    rows: list[PeerRow] = Field(description="The stock first, then its largest peers by market cap")
+    medians: dict[str, float] = Field(description="Over the whole group, not just the rows shown")
+    total: int = Field(description="Companies in the group besides the stock")
+
+
+PEERS_SHOWN = 8
+
+
+@router.get("/stocks/{ticker}/peers", response_model=PeerTable)
+async def get_peers(ticker: str, current_user: CurrentUser, db: DBSession) -> PeerTable:
+    """The stock beside the largest companies in its industry (or sector), same figures as What stands out."""
+    from app.models.stock import Stock
+    from app.services.commentary import medians, peer_stocks
+
+    stock = await db.get(Stock, ticker.upper())
+    group = await peer_stocks(db, stock) if stock else None
+    if stock is None or group is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No peer group for {ticker.upper()}")
+    name, kind, peers = group
+    largest = sorted(peers, key=lambda p: p.market_cap or 0, reverse=True)[:PEERS_SHOWN]
+    rows = [PeerRow(ticker=s.ticker, name=s.name or s.ticker, **{f: getattr(s, f) for f in PeerRow.model_fields
+                                                                 if f not in ("ticker", "name")}) for s in (stock, *largest)]
+    return PeerTable(group=name, kind=kind, rows=rows, medians=medians(peers), total=len(peers))
+
+
 @router.get("/stocks/{ticker}/commentary", response_model=list[CommentaryLine])
 async def get_commentary(ticker: str, current_user: CurrentUser, db: DBSession) -> list[CommentaryLine]:
     """What stands out: the stock's growth, returns, debt, valuation and promoter moves against its peers' medians."""

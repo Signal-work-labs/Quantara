@@ -356,6 +356,25 @@ test('an NSE stock page charts P/E against its median, with the EPS behind it', 
   await expect(page.getByText('P/E ratio')).toHaveCount(0);  // NSE filings only
 });
 
+test('a stock page lists its largest peers beside it, with the group median', async ({ page }) => {
+  await signedIn(page);
+  const row = (ticker: string, name: string, cap: number, pe: number | null) => ({
+    ticker, name, market_cap: cap, pe_ratio: pe, roe_pct: 20, revenue_cagr_3y_pct: 8, profit_margin_pct: 12, dividend_yield_pct: null,
+  });
+  await page.route('**/api/v1/stocks/EXAMPLE.NS/peers', route => route.fulfill({ json: {
+    group: 'IT Services', kind: 'industry', total: 12, medians: { pe_ratio: 24.5, roe_pct: 18 },
+    rows: [row('EXAMPLE.NS', 'Example Ltd', 5e11, 30), row('BIGPEER.NS', 'Big Peer Ltd', 9e12, 22)],
+  } }));
+  await page.goto('/research/EXAMPLE.NS');
+  const panel = page.getByRole('region', { name: 'Peers', exact: true });
+  await expect(panel.getByText('Largest of 12 companies in its industry, IT Services')).toBeVisible();
+  const table = panel.getByRole('region', { name: 'EXAMPLE and its peers' });
+  await expect(table.getByRole('row')).toHaveCount(4);  // header, the stock, one peer, median
+  await expect(table.getByRole('row').nth(1)).toContainText('₹50,000 Cr');
+  await expect(table.getByRole('link', { name: 'BIGPEER' })).toHaveAttribute('href', '/research/BIGPEER.NS');
+  await expect(table.getByRole('row').last()).toContainText('Median24.518.0%');
+});
+
 test('a stock page says what stands out against its sector, marked good or bad in words too', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/stocks/EXAMPLE.NS/commentary', route => route.fulfill({ json: [

@@ -41,26 +41,36 @@ class Peers:
     medians: dict[str, float]
 
 
-async def peer_medians(db: AsyncSession, stock: Stock) -> Peers | None:
-    """Median of each figure over the stock's industry in its own market (Indian or not), or its sector when the
-    industry has under MIN_PEERS companies of MIN_CAP; a figure with under MIN_PEERS values is left out."""
+async def peer_stocks(db: AsyncSession, stock: Stock) -> tuple[str, Literal["industry", "sector"], list[Stock]] | None:
+    """The stock's industry in its own market (Indian or not), or its sector when the industry has under MIN_PEERS
+    companies of MIN_CAP: (group name, which it is, its companies other than the stock)."""
     indian = _indian(stock.ticker)
     for kind, name in (("industry", stock.industry), ("sector", stock.sector)):
         if not name:
             continue
-        rows = (await db.execute(select(Stock.ticker, *(getattr(Stock, f) for f in FIELDS)).where(
-            getattr(Stock, kind) == name, Stock.ticker != stock.ticker, Stock.market_cap >= MIN_CAP[indian]))).all()
-        peers = [r for r in rows if _indian(r[0]) == indian]
-        if len(peers) < MIN_PEERS:
-            continue
-        out = {}
-        for i, field in enumerate(FIELDS, start=1):
-            # P/E: losses have none; yield: most stocks pay nothing, so compare with the payers
-            values = [r[i] for r in peers if r[i] is not None and (field not in ("pe_ratio", "dividend_yield_pct") or r[i] > 0)]
-            if len(values) >= MIN_PEERS:
-                out[field] = median(values)
-        return Peers(name, kind, out)  # type: ignore[arg-type]
+        rows = (await db.execute(select(Stock).where(
+            getattr(Stock, kind) == name, Stock.ticker != stock.ticker, Stock.market_cap >= MIN_CAP[indian]))).scalars().all()
+        peers = [r for r in rows if _indian(r.ticker) == indian]
+        if len(peers) >= MIN_PEERS:
+            return name, kind, peers  # type: ignore[return-value]
     return None
+
+
+def medians(peers: list[Stock]) -> dict[str, float]:
+    """Median of each figure; a figure with under MIN_PEERS values is left out."""
+    out = {}
+    for field in FIELDS:
+        # P/E: losses have none; yield: most stocks pay nothing, so compare with the payers
+        values = [v for r in peers if (v := getattr(r, field)) is not None
+                  and (field not in ("pe_ratio", "dividend_yield_pct") or v > 0)]
+        if len(values) >= MIN_PEERS:
+            out[field] = median(values)
+    return out
+
+
+async def peer_medians(db: AsyncSession, stock: Stock) -> Peers | None:
+    group = await peer_stocks(db, stock)
+    return Peers(group[0], group[1], medians(group[2])) if group else None
 
 
 def _pct(v: float) -> str:
