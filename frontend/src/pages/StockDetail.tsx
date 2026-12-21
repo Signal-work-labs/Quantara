@@ -9,6 +9,7 @@ import WatchlistButton from "@/components/WatchlistButton"
 import VerdictCard from "@/components/VerdictCard"
 import PriceChart from "@/components/PriceChart"
 import ValuationChart from "@/components/ValuationChart"
+import ResultsChart from "@/components/ResultsChart"
 import StockCommentary from "@/components/StockCommentary"
 import PeerTable from "@/components/PeerTable"
 import PriceAlertForm from "@/components/PriceAlertForm"
@@ -93,6 +94,7 @@ export default function StockDetail() {
                     <VerdictCard ticker={ticker} version={`${report?.generated_at ?? ""}|${stock?.risk ?? ""}`} />
                     <PriceChart ticker={ticker} />
                     {ticker.endsWith(".NS") && <ValuationChart ticker={ticker} />}
+                    {ticker.endsWith(".NS") && <ResultsChart ticker={ticker} />}
                     <StockCommentary ticker={ticker} />
                     <PeerTable ticker={ticker} />
                 </div>

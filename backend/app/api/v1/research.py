@@ -757,6 +757,51 @@ async def get_valuation_history(
     return result
 
 
+class ResultQuarter(BaseModel):
+    quarter_end: str
+    revenue: float | None = Field(description="Revenue from operations, rupees")
+    profit: float | None = Field(description="Profit for the period, rupees (minority interest included)")
+    margin_pct: float | None
+    revenue_yoy_pct: float | None
+    profit_yoy_pct: float | None
+
+
+class ResultsHistory(BaseModel):
+    ticker: str
+    consolidated: bool
+    quarters: list[ResultQuarter] = Field(description="Oldest first, all on the latest filing's basis")
+
+
+@router.get("/stocks/{ticker}/results", response_model=ResultsHistory)
+async def get_results_history(ticker: str, current_user: CurrentUser, db: DBSession) -> ResultsHistory:
+    """Quarterly sales, profit and net margin from NSE filings, each against the same quarter a year before."""
+    from sqlalchemy import select
+
+    from app.models.quarterly_result import QuarterlyResult
+    from app.services.earnings import growth
+
+    rows = list((await db.execute(select(QuarterlyResult).where(QuarterlyResult.ticker == ticker.upper())
+                                  .order_by(QuarterlyResult.quarter_end))).scalars())
+    if not rows or not any(r.revenue is not None or r.profit is not None for r in rows):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No NSE results filed for {ticker.upper()}")
+    basis = rows[-1].consolidated
+    rows = [r for r in rows if r.consolidated == basis]  # a standalone quarter beside consolidated ones isn't comparable
+
+    def year_ago(r: QuarterlyResult) -> QuarterlyResult | None:
+        return next((o for o in rows if abs((r.quarter_end - o.quarter_end).days - 365) <= 10), None)
+
+    quarters = []
+    for r in rows:
+        before = year_ago(r)
+        quarters.append(ResultQuarter(
+            quarter_end=r.quarter_end.isoformat(), revenue=r.revenue, profit=r.profit,
+            margin_pct=round(r.profit / r.revenue * 100, 1) if r.profit is not None and r.revenue else None,
+            revenue_yoy_pct=growth(r.revenue, before.revenue if before else None),
+            profit_yoy_pct=growth(r.profit, before.profit if before else None),
+        ))
+    return ResultsHistory(ticker=ticker.upper(), consolidated=basis, quarters=quarters)
+
+
 class CommentaryLine(BaseModel):
     title: str
     message: str

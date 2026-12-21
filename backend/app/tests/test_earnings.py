@@ -378,3 +378,27 @@ def test_growth_starts_from_the_audited_year_about_three_years_back():
     loss = AnnualResult(ticker="X.NS", year_end=date(2023, 9, 30), consolidated=True, revenue=215.0, profit=-5.0)
     assert nse_metrics(_year(), 400.0, 860.0, loss)["profit_cagr_3y_pct"] is None  # no growth rate from a loss
     assert nse_metrics(_year()[:3], 400.0, 860.0, None, dividend_ps=8.0) == {"dividend_yield_pct": 2.0}  # yield needs no quarters
+
+
+@pytest.mark.asyncio
+async def test_results_history_compares_each_quarter_with_a_year_before_on_one_basis(client, db_session):
+    def q(end, revenue, profit, consolidated=True):
+        return QuarterlyResult(ticker="EXRES.NS", quarter_end=end, consolidated=consolidated, revenue=revenue, profit=profit)
+    db_session.add_all([
+        q(date(2025, 6, 30), 1, 1, consolidated=False),  # an older standalone filing: left out
+        q(date(2025, 9, 30), 1000e7, 100e7),
+        q(date(2025, 12, 31), 1100e7, -50e7),
+        q(date(2026, 9, 30), 1200e7, 150e7),
+    ])
+    await db_session.commit()
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    body = (await client.get("/api/v1/stocks/exres.ns/results", headers=headers)).json()
+    assert body["consolidated"] is True
+    assert [x["quarter_end"] for x in body["quarters"]] == ["2025-09-30", "2025-12-31", "2026-09-30"]
+    first, loss, latest = body["quarters"]
+    assert (first["margin_pct"], first["revenue_yoy_pct"]) == (10.0, None)
+    assert loss["margin_pct"] == -4.5
+    assert (latest["margin_pct"], latest["revenue_yoy_pct"], latest["profit_yoy_pct"]) == (12.5, 20.0, 50.0)
+    assert (await client.get("/api/v1/stocks/AAPL/results", headers=headers)).status_code == 404

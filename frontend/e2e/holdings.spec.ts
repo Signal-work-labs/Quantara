@@ -356,6 +356,25 @@ test('an NSE stock page charts P/E against its median, with the EPS behind it', 
   await expect(page.getByText('P/E ratio')).toHaveCount(0);  // NSE filings only
 });
 
+test('an NSE stock page charts quarterly sales and profit with the net margin', async ({ page }) => {
+  await signedIn(page);
+  const q = (quarter_end: string, revenue: number, profit: number, margin_pct: number, revenue_yoy_pct: number | null, profit_yoy_pct: number | null) =>
+    ({ quarter_end, revenue, profit, margin_pct, revenue_yoy_pct, profit_yoy_pct });
+  await page.route('**/api/v1/stocks/EXAMPLE.NS/results', route => route.fulfill({ json: {
+    ticker: 'EXAMPLE.NS', consolidated: true,
+    quarters: [q('2025-09-30', 1000e7, 100e7, 10, null, null), q('2025-12-31', 1100e7, -50e7, -4.5, null, null),
+               q('2026-09-30', 1200e7, 150e7, 12.5, 20, 50)],
+  } }));
+  await page.goto('/research/EXAMPLE.NS');
+  await expect(page.getByText('Sep 26: sales ₹1,200 Cr (+20% YoY) · profit ₹150 Cr (+50% YoY) · margin 12.5%')).toBeVisible();
+  await expect(page.getByText(/From NSE consolidated quarterly filings/)).toBeVisible();
+  await expect(page.locator('.recharts-bar-rectangle')).toHaveCount(6);  // sales and profit for three quarters
+
+  await page.goto('/research/NVDA');
+  await expect(page.getByRole('heading', { name: 'Key numbers' })).toBeVisible();
+  await expect(page.getByText('Sales and profit')).toHaveCount(0);  // NSE filings only
+});
+
 test('a stock page lists its largest peers beside it, with the group median', async ({ page }) => {
   await signedIn(page);
   const row = (ticker: string, name: string, cap: number, pe: number | null) => ({
