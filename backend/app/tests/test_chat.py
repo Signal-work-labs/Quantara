@@ -164,3 +164,41 @@ async def test_my_holdings_includes_funds_valued_like_the_portfolio_page(db_sess
     assert fund["market_value"] == 500.0 and fund["unrealized_pnl_pct"] == 25.0 and fund["price_date"] == "2026-11-20"
     assert p["totals"][0]["market_value"] == 8500.0 and "sector_allocation" not in p["totals"][0]
     json.dumps(out)  # goes to the model as JSON
+
+
+
+@pytest.mark.asyncio
+async def test_a_hanging_or_broken_lookup_still_gets_an_answer(client, db_session, monkeypatch):
+    """Yahoo hanging (or a lookup raising) used to stall the reply for minutes, or cut it off mid-stream."""
+    import asyncio
+
+    from fastapi import HTTPException
+
+    from app.api.v1 import research
+
+    db_session.add(Stock(ticker="AAPL", name="Apple Inc.", sector="Technology", price=200.0, research_score=60.0, risk_score=50.0))
+    await db_session.commit()
+    monkeypatch.setattr(chat_api, "AsyncOpenAI", FakeStreamingOpenAI)
+    headers = await _headers(client)
+
+    async def ask() -> dict:
+        FakeStreamingOpenAI.calls = []
+        resp = await client.post("/api/v1/chat/stream", json={"messages": [{"role": "user", "content": "Apple?"}]},
+                                 headers=headers)
+        assert resp.status_code == 200
+        assert resp.text.split(chat_api.STREAM_TRAILER)[0] == "**Hold**: fairly priced."  # the answer still comes
+        return json.loads(FakeStreamingOpenAI.calls[1][-1]["content"])
+
+    async def no_history(*args, **kwargs):
+        raise HTTPException(status_code=404, detail="No price history found")
+
+    monkeypatch.setattr(research, "get_price_history", no_history)
+    tool = await ask()
+    assert tool["stock"]["name"] == "Apple Inc." and "price_history_1y" not in tool  # the rest of the snapshot
+
+    async def hang(*args, **kwargs):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(chat_api, "TOOL_SECONDS", 0.2)
+    monkeypatch.setattr(chat_api, "stock_snapshot", hang)
+    assert (await ask())["error"] == "this lookup timed out"
