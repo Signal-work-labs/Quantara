@@ -121,7 +121,7 @@ async def test_stock_export_drives_screener_and_verdict(client, db_session, monk
     })))
     monkeypatch.setattr(settings, "stock_fundamentals_file", str(path))
     db_session.add(Stock(ticker="DEMO.NS", name="Demo", roe_pct=4, pe_ratio=3,
-                         risk_score=42, research_score=95))
+                         risk_score=42, research_score=95, price=100, price_updated_at=utcnow()))
     await db_session.commit()
     assert await sourced_fundamentals.refresh_sourced_fundamentals(db_session) == 1
 

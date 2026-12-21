@@ -250,11 +250,14 @@ async def test_data_health_flags_prices_a_stopped_job_left_behind(client, db_ses
 
 @pytest.mark.asyncio
 async def test_screener_filters_and_sorts_on_fundamentals(client, db_session):
+    from app.core.clock import utcnow
+
+    observed = utcnow()
     db_session.add_all([
-        Stock(ticker="QUAL.NS", name="Quality", roe_pct=28.0, debt_to_equity=0.1, revenue_growth_pct=15.0, return_1y_pct=12.0),
-        Stock(ticker="LEVER.NS", name="Levered", roe_pct=22.0, debt_to_equity=2.5, revenue_growth_pct=20.0, return_1y_pct=-5.0),
-        Stock(ticker="SLOW.NS", name="Slow", roe_pct=9.0, debt_to_equity=0.0, revenue_growth_pct=2.0, return_1y_pct=3.0),
-        Stock(ticker="NODATA.NS", name="No data"),
+        Stock(ticker="QUAL.NS", name="Quality", price=100, price_updated_at=observed, roe_pct=28.0, debt_to_equity=0.1, revenue_growth_pct=15.0, return_1y_pct=12.0),
+        Stock(ticker="LEVER.NS", name="Levered", price=100, price_updated_at=observed, roe_pct=22.0, debt_to_equity=2.5, revenue_growth_pct=20.0, return_1y_pct=-5.0),
+        Stock(ticker="SLOW.NS", name="Slow", price=100, price_updated_at=observed, roe_pct=9.0, debt_to_equity=0.0, revenue_growth_pct=2.0, return_1y_pct=3.0),
+        Stock(ticker="NODATA.NS", name="No data", price=100, price_updated_at=observed),
         ListedSecurity(ticker="UNTRACKED.NS", name="Untracked", exchange="NSE"),
         # Tracked stocks show only while an exchange lists them (delisted ones are hidden)
         *(ListedSecurity(ticker=t, name=t, exchange="NSE") for t in ["QUAL.NS", "LEVER.NS", "SLOW.NS", "NODATA.NS"]),
