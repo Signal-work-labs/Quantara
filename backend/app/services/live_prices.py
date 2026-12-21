@@ -10,6 +10,7 @@ import statistics
 from datetime import UTC, datetime, timedelta
 from math import isfinite
 
+import httpx
 import sentry_sdk
 from sqlalchemy import or_, select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,9 @@ logger = get_logger(__name__)
 
 LIVE_EVERY_SECONDS = 60
 LIVE_LOCK_ID = 7_301_013
+# Yahoo answering 429: wait this long, doubling while it keeps refusing, up to the cap; asking every minute keeps the block on
+REFUSED_FIRST_WAIT = 15 * 60
+REFUSED_MAX_WAIT = 60 * 60
 # Median age of the latest Yahoo trade at the last live pass, so the app can say how live "live" is
 last_lag: dict[str, float | int | str | None] = {"median_seconds": None, "stocks": 0, "measured_at": None}
 
@@ -99,13 +103,21 @@ async def run_periodic_live_prices() -> None:
         async with AsyncSessionLocal() as db:
             await refresh_live(db)
 
+    refused = 0
     while True:
+        wait = LIVE_EVERY_SECONDS
         if nse_open():
             try:
                 await run_exclusive(LIVE_LOCK_ID, job)
+                refused = 0
             except asyncio.CancelledError:
                 raise
             except Exception as e:
-                logger.error(f"Error in live price refresh: {e}", exc_info=True)
-                sentry_sdk.capture_exception(e)
-        await sleep_wall(LIVE_EVERY_SECONDS)
+                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 429:
+                    refused += 1
+                    wait = min(REFUSED_FIRST_WAIT * 2 ** (refused - 1), REFUSED_MAX_WAIT)
+                    logger.warning(f"Yahoo refused live prices (429, {refused} in a row); next try in {wait // 60} min")
+                else:
+                    logger.error(f"Error in live price refresh: {e}", exc_info=True)
+                    sentry_sdk.capture_exception(e)
+        await sleep_wall(wait)
