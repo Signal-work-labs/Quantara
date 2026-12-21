@@ -369,6 +369,12 @@ test('the verdict says what it means for you: owned or not, and how crowded its 
   const card = page.getByRole('region', { name: 'Verdict' });
   await expect(card.getByRole('heading', { name: "For you: Keep, don't add" })).toBeVisible();
   await expect(card.getByRole('heading', { name: 'Verdict for a moderate investor' })).toBeVisible();
+  await card.getByText('What do the scores mean?').click();
+  await expect(card.getByText('Higher means riskier, which is not the same as worse.')).toBeVisible();
+  const sections = page.getByRole('navigation', { name: 'Sections of this page' });
+  await sections.getByRole('link', { name: 'Research & filings' }).click();
+  await expect(page).toHaveURL(/#s-research$/);
+  await expect(page.locator('#s-research')).toBeInViewport();
   await expect(card).toContainText('You own it');
   await expect(card.getByRole('listitem').filter({ hasText: 'This stock' })).toContainText('24% of your portfolio · limit 20% · over');
   await expect(card.getByRole('listitem').filter({ hasText: 'Technology' })).toContainText('30% of your portfolio · limit 35%');
@@ -431,13 +437,13 @@ test('a stock page lists its largest peers beside it, with the group median', as
 test('a stock page says what stands out against its sector, marked good or bad in words too', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/stocks/EXAMPLE.NS/commentary', route => route.fulfill({ json: [
-    { title: 'Cheaper than its sector', message: 'P/E of 17.5 against a median of 23.8 in Technology: 27% below.', mood: 'positive' },
+    { title: 'Cheaper than Technology peers', message: 'P/E of 17.5 against a median of 23.8 in Technology: 27% below.', mood: 'positive' },
     { title: 'Heavy borrowing', message: 'It owes 2.0 times its shareholders\' equity.', mood: 'negative' },
   ] }));
   await page.goto('/research/EXAMPLE.NS');
   const panel = page.getByRole('region', { name: 'What stands out' });
   await expect(panel.getByRole('listitem')).toHaveCount(2);
-  await expect(panel.getByRole('listitem').first()).toContainText('Cheaper than its sector (good sign)P/E of 17.5 against a median of 23.8');
+  await expect(panel.getByRole('listitem').first()).toContainText('Cheaper than Technology peers (good sign)P/E of 17.5 against a median of 23.8');
   await expect(panel.getByRole('listitem').last()).toContainText('Heavy borrowing (watch out)');
 
   await page.goto('/research/OTHER.NS');  // the catch-all answers {}: no lines

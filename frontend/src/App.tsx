@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react"
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom"
+import { BrowserRouter as Router, Routes, Route, Navigate, Link } from "react-router-dom"
+import { EmptyState } from "@/components/ui/feedback"
 import { ThemeProvider } from "@/context/ThemeProvider"
 import { AuthProvider } from "@/context/AuthContext"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -48,6 +49,17 @@ const SharedChat = lazy(() => import("@/pages/SharedChat"))
 const Settings = lazy(() => import("@/pages/Settings"))
 const Account = lazy(() => import("@/pages/Account"))
 
+// An address that matches no page (typed, or an old link) said nothing at all: a blank screen
+function NotFound() {
+  return (
+    <div className="p-4 md:p-6 max-w-[1400px] mx-auto">
+      <EmptyState title="There's no page here" action={<Link to="/" className="text-sm text-primary underline">Go to Home</Link>}>
+        The address may be mistyped, or the page has moved.
+      </EmptyState>
+    </div>
+  )
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -88,6 +100,8 @@ function App() {
                   <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
                   <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
                   <Route path="/reset-password" element={<ResetPassword />} />
+                  <Route path="/chats" element={<Navigate to="/gallery" replace />} />{/* the sidebar calls it Chats */}
+                  <Route path="*" element={<ProtectedRoute><NotFound /></ProtectedRoute>} />
                 </Routes>
               </Suspense>
               </RouteErrorBoundary>

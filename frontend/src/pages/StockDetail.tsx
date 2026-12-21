@@ -24,6 +24,10 @@ import { useResearch } from "@/hooks/useResearch"
 import { quotePrice, quoteTime, useLiveQuote } from "@/hooks/useLiveQuote"
 
 /** One stock: what it is and costs, the call, how risky it is, how it has moved, and the research behind it. */
+// The page is long: these jump to each part (the ids are on wrappers here, not inside the cards)
+const SECTIONS = [["s-verdict", "Verdict"], ["s-charts", "Charts"], ["s-peers", "Against peers"],
+    ["s-holders", "Technicals & holders"], ["s-research", "Research & filings"]] as const
+
 export default function StockDetail() {
     const ticker = (useParams().ticker || "").toUpperCase()
     const { data: report } = useResearch(ticker)
@@ -89,14 +93,26 @@ export default function StockDetail() {
                 </div>
             </header>
 
+            <nav aria-label="Sections of this page" className="sticky top-0 z-10 -mx-4 md:-mx-6 px-4 md:px-6 py-2 bg-background border-b border-border/60 flex gap-4 overflow-x-auto text-sm">
+                {SECTIONS.map(([id, label]) => (
+                    <a key={id} href={`#${id}`} className="shrink-0 text-muted-foreground hover:text-foreground">{label}</a>
+                ))}
+            </nav>
+
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                 <div className="lg:col-span-2 space-y-6">
-                    <VerdictCard ticker={ticker} version={`${report?.generated_at ?? ""}|${stock?.risk ?? ""}`} />
-                    <PriceChart ticker={ticker} />
-                    {ticker.endsWith(".NS") && <ValuationChart ticker={ticker} />}
-                    {ticker.endsWith(".NS") && <ResultsChart ticker={ticker} />}
-                    <StockCommentary ticker={ticker} />
-                    <PeerTable ticker={ticker} />
+                    <div id="s-verdict" className="scroll-mt-14">
+                        <VerdictCard ticker={ticker} version={`${report?.generated_at ?? ""}|${stock?.risk ?? ""}`} />
+                    </div>
+                    <div id="s-charts" className="scroll-mt-14 space-y-6">
+                        <PriceChart ticker={ticker} />
+                        {ticker.endsWith(".NS") && <ValuationChart ticker={ticker} />}
+                        {ticker.endsWith(".NS") && <ResultsChart ticker={ticker} />}
+                    </div>
+                    <div id="s-peers" className="scroll-mt-14 space-y-6">
+                        <StockCommentary ticker={ticker} />
+                        <PeerTable ticker={ticker} />
+                    </div>
                 </div>
                 <div className="space-y-6">
                     <YourPosition ticker={ticker} />
@@ -107,12 +123,12 @@ export default function StockDetail() {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+            <div id="s-holders" className="scroll-mt-14 grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                 <TechnicalsCard ticker={ticker} />
                 <ShareholdingCard ticker={ticker} />
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+            <div id="s-research" className="scroll-mt-14 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                 <div className="lg:col-span-2"><ResearchReport ticker={ticker} risk={risk} /></div>
                 <FilingCard ticker={ticker} />
             </div>

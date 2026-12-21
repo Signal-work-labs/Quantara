@@ -18,11 +18,11 @@ def test_lines_compare_with_the_sector_and_say_which_way():
     lines = commentary(_stock(revenue_cagr_3y_pct=6.0, profit_cagr_3y_pct=12.0, roe_pct=20.0, pe_ratio=18.0,
                               debt_to_equity=2.0, promoter_change_pp=-1.5, promoter_pct=50.0, dividend_yield_pct=3.0), MEDIANS)
     got = {line.title: (line.mood, line.message) for line in lines}
-    assert got["Slower revenue growth than its sector"] == (
+    assert got["Slower revenue growth than Industrials peers"] == (
         "negative", "Revenue grew 6.0% a year over 3 years, against a median of 10.0% in Industrials.")
     assert got["Profit growing faster than revenue"][0] == "positive"
-    assert got["Higher return on equity than its sector"][0] == "positive"
-    assert got["Cheaper than its sector"] == ("positive", "P/E of 18.0 against a median of 30.0 in Industrials: 40% below.")
+    assert got["Higher return on equity than Industrials peers"][0] == "positive"
+    assert got["Cheaper than Industrials peers"] == ("positive", "P/E of 18.0 against a median of 30.0 in Industrials: 40% below.")
     assert got["Heavy borrowing"][0] == "negative"
     assert got["Promoters cut their stake"][1] == "Promoter holding fell 1.5 points in the last quarter, to 50.0%."
     assert got["High dividend yield"][0] == "positive"
@@ -57,7 +57,7 @@ async def test_peers_are_the_industry_when_big_enough_else_the_sector_and_never_
     assert await peer_medians(db_session, other) == Peers("Energy", "sector", {"roe_pct": 22.0})
     lines = commentary(me, await peer_medians(db_session, me))
     assert [(line.title, line.message) for line in lines] == [
-        ("Higher return on equity than its industry",
+        ("Higher return on equity than Oil Refining peers",
          "It earns 30.0% a year on shareholders' money, against a median of 12.0% in Oil Refining.")]
 
 

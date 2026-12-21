@@ -129,6 +129,7 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
                     {data.reasons.map(r => <li key={r}>{r}</li>)}
                 </ul>
             ) : null}
+            {data && verdict !== "Unrated" && <ScoreKey />}
             {(data?.pros?.length || data?.cons?.length) ? (
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                     <div>
@@ -191,5 +192,21 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
                 </details>
             )}
         </section>
+    )
+}
+
+/** The page shows several scores out of 100; this says which is which, so they don't read as rival answers. */
+function ScoreKey() {
+    return (
+        <details className="mt-3 text-xs text-muted-foreground">
+            <summary className="cursor-pointer font-medium text-foreground">What do the scores mean?</summary>
+            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <dt className="font-medium text-foreground">Score</dt><dd>The overall mark behind this verdict. Higher is better.</dd>
+                <dt className="font-medium text-foreground">Research outlook</dt><dd>What the AI report thinks of the business, pulled toward 50 when its data is incomplete. Higher is better.</dd>
+                <dt className="font-medium text-foreground">Fit with your risk profile</dt><dd>How close the stock's risk is to the risk you chose in your profile. Higher is a closer fit.</dd>
+                <dt className="font-medium text-foreground">Market signals</dt><dd>Recent deals, stake changes and news. 50 is neutral.</dd>
+                <dt className="font-medium text-foreground">Risk (in Key numbers)</dt><dd>How much the stock swings and how much it borrows. Higher means riskier, which is not the same as worse.</dd>
+            </dl>
+        </details>
     )
 }
