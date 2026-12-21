@@ -4,12 +4,14 @@ The model only sees numbers the app itself computes, fetched through tools that 
 functions as the pages (risk, price history, verdict, research report, signals, holdings).
 """
 
+import asyncio
 import json
 import secrets
 from collections.abc import AsyncIterator
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
+import sentry_sdk
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import StreamingResponse
 from openai import AsyncOpenAI, OpenAIError
@@ -28,6 +30,7 @@ router = APIRouter()
 logger = get_logger(__name__)
 
 MAX_TOOL_ROUNDS = 4
+TOOL_SECONDS = 25.0  # per lookup; Yahoo can hang far longer, and the user is watching "Looking at the data…"
 CHAT_LIMIT_PER_HOUR = 40
 SHARES_PER_HOUR = 20
 SAVES_PER_HOUR = 300  # every answer re-saves its chat
@@ -163,7 +166,10 @@ async def stock_snapshot(ticker: str, user: dict, db: Any) -> dict:
 
     snap: dict[str, Any] = {"stock": item.model_dump(exclude={"status", "signal"}, mode="json"),
                             "live_quote": await live_quote(db, ticker)}
-    history = (await get_price_history(ticker, user, range="1Y")).points
+    try:
+        history = (await get_price_history(ticker, user, range="1Y")).points
+    except HTTPException:  # no history from Yahoo: the rest of the snapshot still answers
+        history = []
     if history:
         closes = [p.close for p in history]
         snap["price_history_1y"] = {
@@ -286,7 +292,13 @@ async def _answer_tool_calls(
             args = json.loads(c["arguments"] or "{}")
         except json.JSONDecodeError:
             args = {}
-        result = await _run_tool(c["name"], args, user, db, redis, turn)
+        try:
+            result = await asyncio.wait_for(_run_tool(c["name"], args, user, db, redis, turn), TOOL_SECONDS)
+        except Exception as e:  # one slow or broken lookup must not end the answer: the model says what's missing
+            logger.warning(f"Chat tool {c['name']} failed: {type(e).__name__}: {e}")
+            await db.rollback()
+            result = {"error": "this lookup timed out" if isinstance(e, TimeoutError) else "this lookup failed",
+                      "note": "answer from the other lookups and say this data is unavailable right now"}
         if c["name"] == "stock_snapshot" and "stock" in result:
             tickers.append(result["stock"]["ticker"])  # the listing actually looked up
         messages.append({"role": "tool", "tool_call_id": c["id"], "content": json.dumps(result, default=str)})
@@ -355,6 +367,10 @@ async def chat_stream(
         except OpenAIError as e:  # headers are already sent, so the failure goes into the text
             logger.error(f"Chat LLM stream failed: {e}")
             yield "\n\nThe assistant is unavailable right now. Please try again."
+        except Exception as e:  # anything else would cut the reply off with a network error in the browser
+            logger.error(f"Chat stream failed: {e}", exc_info=True)
+            sentry_sdk.capture_exception(e)
+            yield "\n\nSomething went wrong while answering. Please try again."
         yield _trailer(tickers)
 
     return StreamingResponse(answer(), media_type="text/plain; charset=utf-8")

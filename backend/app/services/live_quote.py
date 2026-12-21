@@ -25,6 +25,7 @@ logger = get_logger(__name__)
 
 IST = timezone(timedelta(hours=5, minutes=30))
 FRESH_MINUTES = 15  # older than this: the market is closed or quotes are delayed
+QUOTE_SECONDS = 8.0  # a page or the chat waits on this; past it, the stored price
 CACHE_SECONDS = 15.0  # one Yahoo call per stock per 15 s, however many tabs or questions ask
 _cache: dict[str, tuple[float, tuple[float, datetime] | None]] = {}
 
@@ -46,7 +47,15 @@ async def latest_price(ticker: str) -> tuple[float, datetime] | None:
     hit = _cache.get(ticker)
     if hit and time.monotonic() - hit[0] < CACHE_SECONDS:
         return hit[1]
-    quote = await asyncio.to_thread(_latest_bar, ticker)
+    from app.services.price_service import yahoo_quiet
+
+    if yahoo_quiet():  # Yahoo is refusing: the stored price, without waiting on it
+        return None
+    try:
+        quote = await asyncio.wait_for(asyncio.to_thread(_latest_bar, ticker), QUOTE_SECONDS)
+    except TimeoutError:
+        logger.warning(f"Live quote for {ticker} timed out")
+        quote = None
     _cache[ticker] = (time.monotonic(), quote)
     return quote
 
