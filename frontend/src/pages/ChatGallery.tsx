@@ -20,7 +20,7 @@ interface GalleryItem {
 function ChatCard({ c, onDelete }: { c: GalleryItem; onDelete?: () => void }) {
     return (
         <li className="relative">
-            <Link to={`/shared/${c.token}`} className="block h-full rounded-md border border-border bg-background p-4 pr-10 hover:border-primary/50">
+            <Link to={`/shared/${c.token}`} className="block h-full rounded-md border border-border bg-background p-4 pr-10 pb-9 hover:border-primary/50">
                 <p className="text-sm font-semibold text-foreground line-clamp-3">{c.question}</p>
                 <p className="mt-2 text-xs text-muted-foreground">
                     {c.mine && <span className="font-medium text-foreground">{c.listed ? "Shared" : "Private"} · </span>}
@@ -28,6 +28,9 @@ function ChatCard({ c, onDelete }: { c: GalleryItem; onDelete?: () => void }) {
                     {c.messages} messages · {new Date(c.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                 </p>
             </Link>
+            {/* Opens the chat and hands it to the assistant, so the conversation carries on where it stopped */}
+            <Link to={`/shared/${c.token}?continue`} className="absolute bottom-2 right-2 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-muted"
+                aria-label={`Continue chat: ${c.question}`}>Continue</Link>
             {onDelete && (
                 <Button variant="ghost" size="icon-sm" onClick={onDelete} aria-label={`Delete chat: ${c.question}`} className="absolute right-2 top-2 hover:text-q-risk-high">
                     <Trash2 aria-hidden="true" />

@@ -127,6 +127,7 @@ class SharedChatResponse(BaseModel):
     messages: list[ChatMessage]
     created_at: datetime
     listed: bool = False
+    mine: bool = False  # the viewer's own: continuing it keeps saving here, not to a new copy
 
 
 class GalleryItem(BaseModel):
@@ -405,7 +406,8 @@ async def read_shared_chat(token: str, current_user: CurrentUser, db: DBSession)
     shared = await db.get(SharedChat, token)
     if shared is None or not (shared.listed or shared.user_id == int(current_user["id"])):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This shared chat doesn't exist or was removed")
-    return SharedChatResponse(token=shared.token, messages=shared.messages, created_at=shared.created_at, listed=shared.listed)
+    return SharedChatResponse(token=shared.token, messages=shared.messages, created_at=shared.created_at, listed=shared.listed,
+                              mine=shared.user_id == int(current_user["id"]))
 
 
 @router.post("/saved", response_model=SavedChatResponse)
