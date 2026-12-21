@@ -73,6 +73,20 @@ def yf_download(*args: Any, **kwargs: Any) -> Any:
 
 
 Quote = tuple[float, float | None, datetime]
+
+# While Yahoo refuses, every page that values a portfolio would queue on the download lock for nothing: after a
+# pass that gets no quotes (or the live job's 429), refreshes use NSE's closes only, until this passes
+YAHOO_QUIET = timedelta(minutes=15)
+_yahoo_quiet_until: datetime | None = None
+
+
+def quiet_yahoo(for_: timedelta = YAHOO_QUIET) -> None:
+    global _yahoo_quiet_until
+    _yahoo_quiet_until = max(_yahoo_quiet_until or utcnow(), utcnow() + for_)
+
+
+def yahoo_quiet() -> bool:
+    return _yahoo_quiet_until is not None and utcnow() < _yahoo_quiet_until
 US_EASTERN = ZoneInfo("America/New_York")
 ALERT_MAX_AGE = timedelta(minutes=30)
 
@@ -151,13 +165,17 @@ async def refresh_prices(db: AsyncSession, tickers: list[str] | None = None) -> 
 
     tickers_all = [s.ticker for s in stocks]
     quotes: dict[str, Quote] = {}
-    for start in range(0, len(tickers_all), PRICE_BATCH):
+    asked = not yahoo_quiet()
+    for start in range(0, len(tickers_all), PRICE_BATCH) if asked else ():
         if start:
             await asyncio.sleep(PRICE_BATCH_PAUSE_SECONDS)
         try:
             quotes.update(await _yahoo(fetch_quotes, tickers_all[start:start + PRICE_BATCH]))
         except Exception as e:  # one failed batch keeps the rest of the pass
             logger.warning(f"Price refresh batch {start // PRICE_BATCH + 1} failed: {e}")
+    if asked and not quotes:  # 5 days of closes for none of them: Yahoo is refusing, not the stocks
+        quiet_yahoo()
+        logger.warning(f"Yahoo gave no prices; NSE closes only for {YAHOO_QUIET.seconds // 60} min")
     from app.services.nse_closes import fix_previous_closes
 
     now = utcnow()

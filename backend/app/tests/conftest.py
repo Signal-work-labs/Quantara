@@ -86,6 +86,14 @@ def _open_sign_up(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _yahoo_not_quiet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test whose mock Yahoo returns nothing would otherwise silence Yahoo for the tests after it."""
+    from app.services import price_service
+
+    monkeypatch.setattr(price_service, "_yahoo_quiet_until", None)
+
+
+@pytest.fixture(autouse=True)
 def _no_network(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     """Tests must not depend on Yahoo, SEC or OpenAI being reachable."""
     import curl_cffi.requests

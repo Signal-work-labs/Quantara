@@ -98,3 +98,6 @@ async def test_live_loop_backs_off_while_yahoo_refuses_and_resets_after(monkeypa
     with pytest.raises(asyncio.CancelledError):
         await live_prices.run_periodic_live_prices()
     assert waits == [15 * 60, 30 * 60, 60 * 60, 60 * 60, 60, 60]
+    from app.services.price_service import yahoo_quiet
+
+    assert yahoo_quiet()  # the 429s silenced page refreshes too, for as long as the job waits
