@@ -1,7 +1,9 @@
 """Minute-by-minute prices for held and watched stocks in market hours."""
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import select
 
@@ -70,3 +72,29 @@ async def test_live_pass_prices_watched_stocks_fires_alerts_and_measures_the_lag
     assert alert.triggered_price == 106.0
     assert await live_prices.refresh_live(db_session) == 0  # duplicate source bars do not write or alert again
     assert 60 <= live_prices.last_lag["median_seconds"] <= 400 and live_prices.last_lag["stocks"] == 2
+
+
+@pytest.mark.asyncio
+async def test_live_loop_backs_off_while_yahoo_refuses_and_resets_after(monkeypatch):
+    import app.core.database as database
+
+    refusal = httpx.HTTPStatusError("429", request=httpx.Request("GET", "https://x"), response=httpx.Response(429))
+    outcomes = [refusal, refusal, refusal, refusal, None, RuntimeError("other")]
+    waits: list[float] = []
+
+    async def fake_run(_lock, _job):
+        outcome = outcomes.pop(0)
+        if outcome:
+            raise outcome
+
+    async def fake_sleep(seconds):
+        waits.append(seconds)
+        if not outcomes:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(database, "run_exclusive", fake_run)
+    monkeypatch.setattr(live_prices, "nse_open", lambda: True)
+    monkeypatch.setattr(live_prices, "sleep_wall", fake_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await live_prices.run_periodic_live_prices()
+    assert waits == [15 * 60, 30 * 60, 60 * 60, 60 * 60, 60, 60]
