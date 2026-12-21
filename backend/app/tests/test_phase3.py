@@ -1,6 +1,7 @@
 import pytest
 from httpx import AsyncClient
 
+from app.core.clock import utcnow
 from app.models.stock import Stock
 
 
@@ -8,6 +9,7 @@ from app.models.stock import Stock
 async def test_stocks_search_endpoint(client: AsyncClient, db_session):
     # Ensure database seeding occurred on lifespan/startup or seed manually for test
     # (FastAPI tests might bypass lifespan depending on setup, let's ensure we seed manually)
+    observed = utcnow()
     db_session.add(
         Stock(
             ticker="AAPL",
@@ -16,6 +18,7 @@ async def test_stocks_search_endpoint(client: AsyncClient, db_session):
             risk_score=14.0,
             research_score=85.0,
             price=189.42,
+            price_updated_at=observed,
             market_cap=2.94e12,
             pe_ratio=25.0,
             beta=1.1,
@@ -29,6 +32,7 @@ async def test_stocks_search_endpoint(client: AsyncClient, db_session):
             risk_score=72.0,
             research_score=60.0,
             price=175.22,
+            price_updated_at=observed,
             market_cap=5.582e11,
             pe_ratio=60.0,
             beta=1.5,
