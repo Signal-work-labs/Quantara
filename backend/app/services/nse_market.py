@@ -339,3 +339,47 @@ async def etf_list() -> list[dict] | None:
     data = await nse_json("api/etf")
     rows = data.get("data") if isinstance(data, dict) else None
     return parse_etfs(rows) if isinstance(rows, list) else None
+
+
+HOLIDAYS_PATH = "api/holiday-master?type=trading"
+HOLIDAYS_EVERY_SECONDS = 24 * 3600
+HOLIDAYS_RETRY_SECONDS = 3600
+
+
+def parse_holidays(data: Any) -> set[date]:
+    """Equity (CM) trading holidays from NSE's holiday master; weekend entries are harmless."""
+    rows = data.get("CM") if isinstance(data, dict) else None
+    days = set()
+    for row in rows if isinstance(rows, list) else []:
+        try:
+            days.add(datetime.strptime(str(row.get("tradingDate")), "%d-%b-%Y").date())
+        except ValueError:
+            continue
+    return days
+
+
+async def refresh_holidays() -> bool:
+    """Load NSE's trading holidays into market_hours; on a failed read the last list stays."""
+    from app.core.market_hours import set_holidays
+
+    days = parse_holidays(await nse_json(HOLIDAYS_PATH, ttl=0))
+    if not days:
+        return False
+    set_holidays(days)
+    logger.info(f"NSE trading holidays loaded: {len(days)}, through {max(days)}")
+    return True
+
+
+async def run_periodic_holiday_refresh() -> None:
+    """Every worker keeps its own copy: market hours are checked in requests, not only in the jobs."""
+    from app.core.clock import sleep_wall
+
+    while True:
+        try:
+            ok = await refresh_holidays()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning(f"NSE holiday refresh failed: {e}")
+            ok = False
+        await sleep_wall(HOLIDAYS_EVERY_SECONDS if ok else HOLIDAYS_RETRY_SECONDS)

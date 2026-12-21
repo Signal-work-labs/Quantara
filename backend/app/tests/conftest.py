@@ -86,6 +86,14 @@ def _open_sign_up(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_nse_holidays(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every weekday trades unless a test loads holidays itself."""
+    from app.core import market_hours
+
+    monkeypatch.setattr(market_hours, "_holidays", frozenset())
+
+
+@pytest.fixture(autouse=True)
 def _yahoo_not_quiet(monkeypatch: pytest.MonkeyPatch) -> None:
     """A test whose mock Yahoo returns nothing would otherwise silence Yahoo for the tests after it."""
     from app.services import price_service
