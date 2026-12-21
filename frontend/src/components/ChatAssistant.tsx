@@ -7,6 +7,7 @@ import { Notice } from "@/components/ui/feedback"
 import { Input, Textarea } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import MiniPriceChart from "@/components/MiniPriceChart"
+import { CONTINUE_EVENT, type ContinueDetail } from "@/lib/chat"
 
 interface Message {
     role: "user" | "assistant"
@@ -117,6 +118,19 @@ export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: b
             setPending(false)
         }
     }
+
+    useEffect(() => {
+        const onContinue = (e: Event) => {
+            const { messages: saved, token } = (e as CustomEvent<ContinueDetail>).detail
+            setMessages(saved)
+            savedToken.current = token
+            setError(null)
+            setShare("idle")
+            setOpen(true)
+        }
+        window.addEventListener(CONTINUE_EVENT, onContinue)
+        return () => window.removeEventListener(CONTINUE_EVENT, onContinue)
+    }, [setOpen])
 
     useEffect(() => { if (open) inputRef.current?.focus() }, [open])
     useEffect(() => () => recognitionRef.current?.stop(), [])

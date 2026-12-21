@@ -447,14 +447,56 @@ test('the gallery lists all my chats, private or shared, then other users\' shar
   ] }));
   await page.goto('/gallery');
   const mine = page.getByRole('region', { name: 'Your chats' });
-  await expect(mine.getByRole('link', { name: /Is TCS a buy\?/ })).toHaveAttribute('href', '/shared/mine1');
-  await expect(mine.getByRole('link', { name: /Is TCS a buy\?/ })).toContainText('Private · TCS · 2 messages');
-  await expect(mine.getByRole('link', { name: /How risky is ITC\?/ })).toContainText('Shared · 4 messages');
+  await expect(mine.getByRole('link', { name: /^Is TCS a buy\?/ })).toHaveAttribute('href', '/shared/mine1');
+  await expect(mine.getByRole('link', { name: /^Is TCS a buy\?/ })).toContainText('Private · TCS · 2 messages');
+  await expect(mine.getByRole('link', { name: /^How risky is ITC\?/ })).toContainText('Shared · 4 messages');
   const theirs = page.getByRole('region', { name: 'Shared by other users' });
-  await expect(theirs.getByRole('link', { name: /Compare banks/ })).toBeVisible();
+  await expect(theirs.getByRole('link', { name: /^Compare banks/ })).toBeVisible();
   await expect(theirs.getByRole('button')).toHaveCount(0);  // only your own chats can be deleted
   await mine.getByRole('button', { name: 'Delete chat: Is TCS a buy?' }).click();
   await expect.poll(() => deleted).toMatch(/\/chat\/shared\/mine1$/);
+});
+
+test('a saved chat continues from the gallery: mine in place, someone else\'s as my own copy', async ({ page }) => {
+  await signedIn(page);
+  const chats: Record<string, unknown> = {
+    mine1: { token: 'mine1', mine: true, listed: false, created_at: '2026-11-12T10:00:00',
+      messages: [{ role: 'user', content: 'Is TCS a buy?' }, { role: 'assistant', content: 'A Hold for now.' }] },
+    their1: { token: 'their1', mine: false, listed: true, created_at: '2026-11-10T10:00:00',
+      messages: [{ role: 'user', content: 'Compare banks' }, { role: 'assistant', content: 'HDFC is cheaper.' }] },
+  };
+  await page.route('**/api/v1/chat/gallery', route => route.fulfill({ json: [
+    { token: 'mine1', mine: true, listed: false, question: 'Is TCS a buy?', tickers: [], messages: 2, created_at: '2026-11-12T10:00:00' },
+    { token: 'their1', mine: false, listed: true, question: 'Compare banks', tickers: [], messages: 2, created_at: '2026-11-10T10:00:00' },
+  ] }));
+  await page.route('**/api/v1/chat/shared/*', route => route.fulfill({ json: chats[route.request().url().split('/').pop()!] }));
+  let sent: { messages: { content: string }[] } | null = null;
+  await page.route('**/api/v1/chat/stream', route => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ body: 'Still a Hold.', contentType: 'text/plain' });
+  });
+  const saves: { method: string; url: string }[] = [];
+  await page.route('**/api/v1/chat/saved**', route => {
+    saves.push({ method: route.request().method(), url: route.request().url() });
+    return route.fulfill({ json: { token: 'new1' } });
+  });
+
+  await page.goto('/gallery');
+  await page.getByRole('link', { name: 'Continue chat: Is TCS a buy?' }).click();
+  await expect(page.getByText('A Hold for now.').last()).toBeVisible();
+  await page.getByLabel('Message').fill('And now?');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByText('Still a Hold.')).toBeVisible();
+  expect(sent!.messages.map(m => m.content)).toEqual(['Is TCS a buy?', 'A Hold for now.', 'And now?']);  // the model sees the earlier turns
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toMatchObject({ method: 'PUT', url: expect.stringMatching(/\/chat\/saved\/mine1$/) });  // same chat, not a copy
+
+  await page.goto('/shared/their1');
+  await page.getByRole('button', { name: 'Continue in your own chat' }).click();
+  await page.getByLabel('Message').fill('And ICICI?');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[1].method).toBe('POST');  // their chat stays theirs: mine is a new one
 });
 
 test('Find stocks opens on Indian stocks, largest first', async ({ page }) => {

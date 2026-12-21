@@ -160,14 +160,16 @@ async def test_chats_are_saved_private_and_shared_only_with_signed_in_users(clie
     assert (await second_browser.put(f"/api/v1/chat/saved/{token}", headers=other, json={"messages": messages})).status_code == 404
 
     # Saved: the owner reads it; nobody else, and never without signing in
-    assert (await client.get(f"/api/v1/chat/shared/{token}", headers=headers)).json()["messages"] == messages
+    own = (await client.get(f"/api/v1/chat/shared/{token}", headers=headers)).json()
+    assert own["messages"] == messages and own["mine"] is True  # its owner can continue it in place
     assert (await second_browser.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 404
     assert (await client.get(f"/api/v1/chat/shared/{token}")).status_code in (401, 403)
 
     # Shared: the same chat (no copy) opens for other signed-in users, still not for the signed-out
     shared = await client.post("/api/v1/chat/share", headers=headers, json={"messages": messages, "listed": True, "token": token})
     assert shared.json()["token"] == token and shared.json()["listed"] is True
-    assert (await second_browser.get(f"/api/v1/chat/shared/{token}", headers=other)).status_code == 200
+    theirs = await second_browser.get(f"/api/v1/chat/shared/{token}", headers=other)
+    assert theirs.status_code == 200 and theirs.json()["mine"] is False  # continuing starts the reader's own copy
     assert (await client.get(f"/api/v1/chat/shared/{token}")).status_code in (401, 403)
 
     # Stop sharing: private again, but kept for the owner
