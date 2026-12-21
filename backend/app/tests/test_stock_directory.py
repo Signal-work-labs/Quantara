@@ -249,16 +249,23 @@ async def test_data_health_flags_prices_a_stopped_job_left_behind(client, db_ses
     from datetime import timedelta
 
     from app.core.clock import utcnow
+    from app.core.market_hours import quote_cutoffs
 
-    db_session.add(Stock(ticker="OLD", price=1.0, price_updated_at=utcnow() - timedelta(hours=50)))
+    db_session.add(Stock(ticker="OLD.NS", price=1.0, price_updated_at=utcnow() - timedelta(hours=50)))
     await db_session.commit()
-    health = (await client.get("/api/v1/market/data-health", headers=await _headers(client))).json()
+    headers = await _headers(client)
+    health = (await client.get("/api/v1/market/data-health", headers=headers)).json()
     assert health["prices_stale"] is True and health["directory_stale"] is False
 
-    stock = await db_session.get(Stock, "OLD")
-    stock.price_updated_at = utcnow()
+    # Stamped with the trade's time: the last session's close is current all evening, not stale after 2 hours
+    cutoff = quote_cutoffs(utcnow())[0]
+    stock = await db_session.get(Stock, "OLD.NS")
+    stock.price_updated_at = cutoff + timedelta(minutes=1)
     await db_session.commit()
-    assert (await client.get("/api/v1/market/data-health", headers=await _headers(client))).json()["prices_stale"] is False
+    assert (await client.get("/api/v1/market/data-health", headers=headers)).json()["prices_stale"] is False
+    stock.price_updated_at = cutoff - timedelta(minutes=1)
+    await db_session.commit()
+    assert (await client.get("/api/v1/market/data-health", headers=headers)).json()["prices_stale"] is True
 
 
 @pytest.mark.asyncio

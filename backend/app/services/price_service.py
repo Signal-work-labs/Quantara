@@ -165,7 +165,9 @@ async def refresh_prices(db: AsyncSession, tickers: list[str] | None = None) -> 
 
     tickers_all = [s.ticker for s in stocks]
     quotes: dict[str, Quote] = {}
-    asked = not yahoo_quiet()
+    # A page asking (named tickers) doesn't wait behind the all-stocks pass, which holds the download lock for
+    # minutes: it takes the stored and NSE prices now, and the pass prices it anyway
+    asked = not yahoo_quiet() and not (tickers is not None and _download_lock.locked())
     for start in range(0, len(tickers_all), PRICE_BATCH) if asked else ():
         if start:
             await asyncio.sleep(PRICE_BATCH_PAUSE_SECONDS)

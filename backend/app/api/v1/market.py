@@ -218,7 +218,6 @@ def _build_alerts(quotes: dict[str, tuple[float, float]]) -> list[MarketAlert]:
     return alerts
 
 
-PRICES_STALE_AFTER_HOURS = 2  # the price job stamps every stock each 15-minute pass, weekends included
 DIRECTORY_STALE_AFTER_HOURS = 48
 
 
@@ -247,13 +246,15 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
 
     from app.core.clock import utcnow
     from app.core.config import settings
-    from app.core.market_hours import nse_open
+    from app.core.market_hours import nse_open, quote_cutoffs
     from app.models.listed_security import ListedSecurity
     from app.models.stock import Stock
     from app.services.live_prices import last_lag
     from app.services.price_service import yahoo_quiet
 
-    prices = (await db.execute(select(func.max(Stock.price_updated_at)))).scalar()
+    # Prices carry their trade's time, so after the close the newest is hours old by design: stale means older
+    # than the last NSE session should have left (30 min while it trades). shortcut: a holiday reads stale, no calendar
+    prices = (await db.execute(select(func.max(Stock.price_updated_at)).where(Stock.ticker.like("%.NS")))).scalar()
     directory = (await db.execute(select(func.max(ListedSecurity.updated_at)))).scalar()
     tracked, with_fundamentals = (await db.execute(
         select(func.count(), func.count(Stock.fundamentals_updated_at))
@@ -261,7 +262,7 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
     now = utcnow()
     return DataHealthResponse(
         prices_updated_at=prices,
-        prices_stale=prices is not None and now - prices > timedelta(hours=PRICES_STALE_AFTER_HOURS),
+        prices_stale=prices is not None and prices < quote_cutoffs(now)[0],
         directory_updated_at=directory,
         directory_stale=directory is not None and now - directory > timedelta(hours=DIRECTORY_STALE_AFTER_HOURS),
         tracked=tracked,

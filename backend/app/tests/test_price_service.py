@@ -66,6 +66,14 @@ async def test_refresh_survives_download_failure(db_session, monkeypatch):
     await price_service.refresh_prices(db_session, ["AAPL"])
     assert asked == [["AAPL"]]  # once it has passed, Yahoo is asked again
 
+    # The all-stocks pass is downloading: a page's refresh doesn't queue behind it
+    price_service._download_lock.acquire()
+    try:
+        await price_service.refresh_prices(db_session, ["AAPL"])
+    finally:
+        price_service._download_lock.release()
+    assert asked == [["AAPL"]]
+
 
 def test_fetch_quotes_parses_batched_download(monkeypatch):
     monkeypatch.setattr(price_service, "utcnow", lambda: datetime(2026, 10, 22))
