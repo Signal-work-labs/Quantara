@@ -155,6 +155,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     from app.services.held_research import run_periodic_held_research
     from app.services.live_prices import run_periodic_live_prices
     from app.services.monthly_plan import run_periodic_monthly_plan
+    from app.services.nse_market import run_periodic_holiday_refresh
     from app.services.price_service import run_periodic_price_refresh
     from app.services.signal_engine import run_periodic_signal_processing
     from app.services.stock_directory import run_periodic_directory_refresh
@@ -171,6 +172,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
             asyncio.create_task(run_periodic_held_research()),
             asyncio.create_task(run_periodic_daily_digest()),
             asyncio.create_task(run_periodic_monthly_plan()),
+            asyncio.create_task(run_periodic_holiday_refresh()),
         ]
         logger.info("Background signal, price, filing watch, directory, nightly research, daily digest and monthly plan tasks started")
     if settings.slack_bot_token and settings.slack_app_token:

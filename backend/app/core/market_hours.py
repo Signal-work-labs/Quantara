@@ -1,22 +1,33 @@
-"""When NSE trades: Monday to Friday, 9:15 to 15:30 IST. Exchange holidays aren't known here, so on a holiday the
-fast refresh simply finds no new trades."""
+"""When NSE trades: 9:15 to 15:30 IST on weekdays that aren't NSE trading holidays. The holidays come from NSE's
+own list (nse_market.refresh_holidays, daily); until it has loaded, every weekday counts as a trading day."""
 
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
+
+_holidays: frozenset[date] = frozenset()
+
+
+def set_holidays(days: set[date]) -> None:
+    global _holidays
+    _holidays = frozenset(days)
+
+
+def trading_day(day: date) -> bool:
+    return day.weekday() < 5 and day not in _holidays
 
 
 def nse_open(now: datetime | None = None) -> bool:
     ist = (now or datetime.now(UTC)).astimezone(IST)
     minutes = ist.hour * 60 + ist.minute
-    return ist.weekday() < 5 and 9 * 60 + 15 <= minutes <= 15 * 60 + 30
+    return trading_day(ist.date()) and 9 * 60 + 15 <= minutes <= 15 * 60 + 30
 
 
 def nse_traded_today(now: datetime | None = None) -> bool:
     """Whether today's session has begun (and maybe ended): from 9:15 IST on a weekday until midnight."""
     ist = (now or datetime.now(UTC)).astimezone(IST)
-    return ist.weekday() < 5 and ist.hour * 60 + ist.minute >= 9 * 60 + 15
+    return trading_day(ist.date()) and ist.hour * 60 + ist.minute >= 9 * 60 + 15
 
 def quote_cutoffs(now: datetime) -> tuple[datetime, datetime]:
     """Oldest eligible trading timestamp for India and other markets, in naive UTC."""
@@ -26,9 +37,9 @@ def quote_cutoffs(now: datetime) -> tuple[datetime, datetime]:
         india = max(ist - timedelta(minutes=30), datetime.combine(ist.date(), time(9, 15), IST))
     else:
         session = ist.date()
-        if ist.time() < time(9, 15) or ist.weekday() >= 5:
+        if ist.time() < time(9, 15) or not trading_day(session):
             session -= timedelta(days=1)
-        while session.weekday() >= 5:
+        while not trading_day(session):
             session -= timedelta(days=1)
         india = datetime.combine(session, time(15, 0), IST)
     # Until an exchange calendar is wired for other markets, prefer unranked over stale.
