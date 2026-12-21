@@ -21,6 +21,8 @@ from app.services.portfolio_balance import (
     rebalance_plan,
     sip_plan,
     split,
+    stance,
+    stock_fit,
     trim_to,
 )
 
@@ -317,3 +319,32 @@ async def test_retirement_goal_saves_ages_and_counts_what_you_hold(client: Async
     assert (await client.delete(url, headers=headers)).status_code == 204
     assert (await client.get(url, headers=headers)).json()["goal"] is None
     assert (await client.get(url)).status_code in (401, 403)
+
+
+def test_a_verdict_reads_differently_for_a_stock_you_own_and_one_you_dont():
+    from dataclasses import replace
+
+    holdings = [h("A.NS", 4000, "Financials"), h("B.NS", 1000, "Financials"), h("C.NS", 1000, "Technology"),
+                h("100", 2000, kind="fund", name="Example Flexi Cap Fund")]
+    look = {"100": [FundLine("A Ltd", "A.NS", "equity", 50, "Financials"), FundLine("D Ltd", "D.NS", "equity", 50, "Technology")]}
+
+    def fit(ticker, sector, target=MODERATE):
+        return stock_fit(holdings, look, target, ticker, sector, "INR")
+
+    a = fit("A.NS", "Financials")  # 4,000 direct + 1,000 through the fund, of 8,000
+    assert (a.held, a.direct, a.via_funds, a.stock_pct, a.sector_pct) == (True, 4000, 1000, 62.5, 75.0)
+    assert stance("Buy", False, a)[0] == "Keep, don't add"  # above the 20% one-company limit
+    assert stance("Hold", False, a)[0] == "Keep, maybe trim"
+    assert stance("Avoid", False, a)[0] == "Review it"
+    assert stance("Avoid", True, a)[0] == "Worth a review"  # weak numbers alone aren't a sell call
+    assert stance("Hold", False, fit("C.NS", "Technology"))[0] == "Keep holding"
+
+    assert stance("Buy", False, fit("NEW.NS", "Financials"))[0] == "Crowded sector"  # 75% against a 35% limit
+    action, note = stance("Buy", False, fit("NEW.NS", "Technology"))  # 1,000 + 1,000 in the fund = 25%
+    assert action == "Candidate to buy" and "Technology is 25% of your portfolio" in note
+    assert stance("Buy", False, fit("NEW.NS", "Technology", replace(MODERATE, max_sector=28)))[0] == "Buy, mind the sector"
+    assert "₹1,000 of it through your funds" in stance("Buy", False, fit("D.NS", "Technology"))[1]
+    assert stance("Hold", False, fit("NEW.NS", "Energy"))[0] == "No rush to buy"
+    assert stance("Avoid", False, fit("NEW.NS", "Energy"))[0] == "Leave it out"
+    assert stance("Unrated", False, fit("NEW.NS", "Energy")) is None
+    assert stock_fit([], {}, MODERATE, "NEW.NS", "Energy", "INR").sector_pct is None  # owns nothing: no %

@@ -328,3 +328,34 @@ async def test_search_falls_back_to_close_names_when_nothing_contains_the_text(c
     page = (await client.get("/api/v1/stocks/search?query=example elexi", headers=headers)).json()
     assert [s["ticker"] for s in page["stocks"]] == ["EXLX.NS"] and page["stocks"][0]["tracked"]
     assert (await client.get("/api/v1/stocks/search?query=zzqqxx", headers=headers)).json()["total_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_verdict_says_what_it_means_given_what_you_already_own(client, db_session):
+    from sqlalchemy import select
+
+    from app.core.clock import utcnow
+    from app.models.portfolio import Portfolio, PortfolioPosition
+    from app.models.user import User
+
+    fresh = {"sector": "Technology", "research_score": 90.0, "risk_score": 50.0, "price": 100.0, "previous_close": 100.0,
+             "price_updated_at": utcnow()}
+    db_session.add_all([Stock(ticker="MINE.NS", name="Mine Ltd", **fresh), Stock(ticker="NEW.NS", name="New Ltd", **fresh)])
+    user = (await db_session.execute(select(User).where(User.email == "test@quantara.com"))).scalar_one()
+    pf = Portfolio(user_id=user.id, name="Main")
+    pf.positions.append(PortfolioPosition(ticker="MINE.NS", weight=1.0, shares=10, cost_basis=90))
+    db_session.add(pf)
+    await db_session.commit()
+    headers = await _headers(client)
+
+    mine = (await client.get("/api/v1/recommendations/MINE.NS/verdict", headers=headers)).json()
+    assert mine["verdict"] == "Buy"
+    assert mine["you"] | {"note": ""} == {"action": "Keep, don't add", "note": "", "held": True, "stock_pct": 100.0,
+                                          "sector": "Technology", "sector_pct": 100.0, "max_stock": 20.0, "max_sector": 35.0}
+    other = (await client.get("/api/v1/recommendations/NEW.NS/verdict", headers=headers)).json()
+    assert (other["you"]["action"], other["you"]["held"]) == ("Crowded sector", False)
+
+    ideas = (await client.get("/api/v1/recommendations/", headers=headers)).json()["recommendations"]
+    by = {r["ticker"]: r for r in ideas}
+    assert by["MINE.NS"]["verdict"] == "Buy" and by["MINE.NS"]["you"]["held"] is True
+    assert by["NEW.NS"]["you"]["action"] == "Crowded sector"

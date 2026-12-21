@@ -45,6 +45,8 @@ test.describe('Dashboard E2E Tests', () => {
               },
               explanation: 'Top stock pick.',
               reasoning_metadata: { risk_score: 31.5 },
+              verdict: 'Buy',
+              you: { action: 'Keep, add elsewhere', note: 'Technology is 41% of your portfolio, above your 35% sector limit.', held: true },
             },
           ],
           total_count: 1,
@@ -85,6 +87,7 @@ test.describe('Dashboard E2E Tests', () => {
     await expect(aaplRow).toContainText('88.0'); // match score
     await expect(aaplRow).toContainText('Low · 31.5'); // risk, in words and number
     await expect(aaplRow).toContainText('Strong'); // signal score above 70
+    await expect(aaplRow).toContainText('You own it · Keep, add elsewhere'); // what it means given what you hold
 
     const signals = page.getByRole('region', { name: 'Recent signals' });
     await expect(signals).toContainText('AAPL · Bullish trend');

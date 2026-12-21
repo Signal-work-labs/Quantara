@@ -1,21 +1,70 @@
+from collections.abc import Sequence
 from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.clock import utcnow
 from app.core.dependencies import CurrentUser, DBSession
+from app.core.logging import get_logger
 from app.models.recommendation import Recommendation
 from app.models.signal import Signal
 from app.models.stock import Stock
+from app.services.portfolio_balance import Holding, Look, Target
 from app.services.price_service import DEAD_AFTER
-from app.services.recommendation_engine import RecommendationEngine, signal_score
+from app.services.recommendation_engine import (
+    RecommendationEngine,
+    StockRecommendation,
+    signal_score,
+)
 from app.services.stock_call import ScoreAdjustment, ScoreInput
 
 router = APIRouter()
+logger = get_logger(__name__)
+Owned = tuple[Sequence[Holding], Look, Target] | None
 recommendation_engine = RecommendationEngine()
+
+
+class ForYou(BaseModel):
+    """The verdict against what the user already owns (all portfolios, counting what their funds hold)."""
+
+    action: str = Field(description="short: Keep holding, Candidate to buy, Crowded sector, ...")
+    note: str
+    held: bool
+    stock_pct: float | None = Field(None, description="this company's % of the portfolio in its currency, with funds")
+    sector: str | None = None
+    sector_pct: float | None = None
+    max_stock: float
+    max_sector: float
+
+
+async def _owned(db: DBSession, current_user: dict) -> Owned:
+    """What the user owns, or None if it can't be read: the verdict never fails over the portfolio."""
+    from app.api.v1.portfolio import owned_context
+
+    try:
+        return await owned_context(db, current_user)
+    except Exception as e:
+        logger.warning(f"Holdings for the verdict note failed: {e}")
+        await db.rollback()
+        return None
+
+
+def _for_you(owned: Owned, ticker: str, sector: str | None, verdict: str, from_numbers: bool) -> ForYou | None:
+    from app.services.portfolio_balance import stance, stock_fit
+    from app.services.portfolio_history import currency_of
+
+    if owned is None:
+        return None
+    holdings, look, target = owned
+    fit = stock_fit(holdings, look, target, ticker, sector, currency_of(ticker))
+    said = stance(verdict, from_numbers, fit)
+    if said is None:
+        return None
+    return ForYou(action=said[0], note=said[1], held=fit.held, stock_pct=fit.stock_pct, sector=fit.sector,
+                  sector_pct=fit.sector_pct, max_stock=fit.max_stock, max_sector=fit.max_sector)
 
 
 class RecommendationScoresResponse(BaseModel):
@@ -36,6 +85,8 @@ class RecommendationResponse(BaseModel):
     scores: RecommendationScoresResponse
     explanation: str
     reasoning_metadata: dict
+    verdict: str | None = Field(None, description="the label the stock page shows: Buy, Hold or Avoid")
+    you: ForYou | None = None
 
 
 class RecommendationsListResponse(BaseModel):
@@ -150,7 +201,21 @@ async def get_recommendations(
 
     await db.commit()
 
-    # 7. Convert to response format
+    # 7. What each means for this user: the same label the stock page shows, against what they already own
+    from app.services.stock_call import live_data_call, sourced_for
+
+    owned = await _owned(db, current_user)
+    by_symbol = {s.ticker: s for s in stocks_db}
+
+    def label(rec: StockRecommendation) -> tuple[str, bool]:
+        stock = by_symbol[rec.ticker]
+        if sourced_for(stock.ticker):
+            return live_data_call(stock, user_risk_level, rec.scores.signal_score).verdict, True
+        return recommendation_engine.verdict(rec.scores)[0], False
+
+    labels = {rec.ticker: label(rec) for rec in recommendations}
+
+    # 8. Convert to response format
     response_recommendations = [
         RecommendationResponse(
             ticker=rec.ticker,
@@ -164,6 +229,8 @@ async def get_recommendations(
             ),
             explanation=rec.explanation,
             reasoning_metadata=rec.reasoning_metadata,
+            verdict=labels[rec.ticker][0],
+            you=_for_you(owned, rec.ticker, by_symbol[rec.ticker].sector, *labels[rec.ticker]),
         )
         for rec in recommendations
     ]
@@ -190,6 +257,7 @@ class VerdictResponse(BaseModel):
     inputs: list[ScoreInput] = []
     adjustments: list[ScoreAdjustment] = []
     sourced: bool = False
+    you: ForYou | None = None
 
 
 @router.get("/{ticker}/verdict", response_model=VerdictResponse)
@@ -218,7 +286,8 @@ async def get_verdict(ticker: str, current_user: CurrentUser, db: DBSession) -> 
         return VerdictResponse(ticker=stock.ticker, verdict=call.verdict, final_score=call.score, reasons=[],
                                missing=missing, user_risk_level=user_risk_level, basis="data",
                                pros=call.pros, cons=call.cons, inputs=call.inputs, adjustments=call.adjustments,
-                               sourced=sourced_for(stock.ticker))
+                               sourced=sourced_for(stock.ticker),
+                               you=_for_you(await _owned(db, current_user), stock.ticker, stock.sector, call.verdict, True))
 
     from app.services.verdict_tracking import verdict_for
 
@@ -233,7 +302,8 @@ async def get_verdict(ticker: str, current_user: CurrentUser, db: DBSession) -> 
         pros, cons = call.pros, call.cons
     return VerdictResponse(ticker=stock.ticker, verdict=v.verdict, final_score=round(v.final_score, 1),
                            reasons=v.reasons, missing=[], user_risk_level=user_risk_level,
-                           pros=pros, cons=cons)
+                           pros=pros, cons=cons,
+                           you=_for_you(await _owned(db, current_user), stock.ticker, stock.sector, v.verdict, False))
 
 
 class VerdictOutcome(BaseModel):

@@ -237,6 +237,22 @@ def exposures(group: Sequence[Holding], look: Look) -> list[Exposure]:
     return sorted(by.values(), key=lambda e: -e.total)
 
 
+def sector_values(group: Sequence[Holding], look: Look) -> tuple[dict[str, float], dict[str, float]]:
+    """Value per sector: in companies held directly, and inside funds (each fund's equity lines at its share)."""
+    direct: dict[str, float] = {}
+    in_funds: dict[str, float] = {}
+    for h in _companies(group):
+        if h.sector:
+            direct[h.sector] = direct.get(h.sector, 0.0) + (h.market_value or 0)
+    for h in group:
+        lines = look.get(h.ticker) if h.kind == "fund" else None
+        weights = sum(line.weight for line in lines or [])
+        for line in lines or []:
+            if line.kind == "equity" and line.sector and weights > 0:
+                in_funds[line.sector] = in_funds.get(line.sector, 0.0) + (h.market_value or 0.0) * line.weight / weights
+    return direct, in_funds
+
+
 def _money(value: float, currency: str) -> str:
     return f"{'₹' if currency == 'INR' else '$'}{value:,.0f}"
 
@@ -264,7 +280,6 @@ def balance_flags(
                 mix[c] = mix.get(c, 0.0) + value / total * 100
         mixes[currency] = {k: round(v) for k, v in mix.items()}  # whole %, as the flags quote it
 
-        companies = _companies(group)
         for e in exposures(group, look):
             pct = e.total / total * 100
             if pct <= target.max_stock:
@@ -287,17 +302,7 @@ def balance_flags(
                 currency, e.ticker,
                 round(min(e.direct, trim_to(e.total, total, target.max_stock)), 2) if e.direct else None))
 
-        direct: dict[str, float] = {}
-        in_funds: dict[str, float] = {}
-        for h in companies:
-            if h.sector:
-                direct[h.sector] = direct.get(h.sector, 0.0) + (h.market_value or 0)
-        for h in group:  # each fund's equity lines, at its share of the fund
-            lines = look.get(h.ticker) if h.kind == "fund" else None
-            weights = sum(line.weight for line in lines or [])
-            for line in lines or []:
-                if line.kind == "equity" and line.sector and weights > 0:
-                    in_funds[line.sector] = in_funds.get(line.sector, 0.0) + (h.market_value or 0.0) * line.weight / weights
+        direct, in_funds = sector_values(group, look)
         for sector in sorted(direct.keys() | in_funds.keys(), key=lambda k: -(direct.get(k, 0) + in_funds.get(k, 0))):
             mine, funds = direct.get(sector, 0.0), in_funds.get(sector, 0.0)
             pct = (mine + funds) / total * 100
@@ -506,3 +511,81 @@ def sip_plan(holdings: Sequence[Holding], target: Target, monthly: float, look: 
             not any(h.kind == "fund" for h in good),
         ))
     return lines
+
+
+NEAR_LIMIT_PTS = 5.0  # a sector this close to its limit: a sizeable buy would pass it
+
+
+@dataclass
+class StockFit:
+    """One stock against what the user already owns, in that stock's currency, counting what their funds hold."""
+
+    held: bool  # shares in any portfolio
+    direct: float
+    via_funds: float
+    stock_pct: float | None  # None: nothing priced is held in that currency
+    sector: str | None
+    sector_pct: float | None
+    max_stock: float
+    max_sector: float
+    currency: str = "INR"
+
+
+def stock_fit(holdings: Sequence[Holding], look: Look, target: Target, ticker: str, sector: str | None,
+              currency: str) -> StockFit:
+    symbol = ticker.upper().split(".")[0]  # funds list the NSE ticker; the page may show the BSE one
+    held = any(h.kind == "stock" and h.ticker.upper() == ticker.upper() for h in holdings)
+    group = [h for h in holdings if h.currency == currency and h.market_value]
+    total = sum(h.market_value or 0.0 for h in group)
+    mine = [e for e in exposures(group, look) if e.ticker and e.ticker.upper().split(".")[0] == symbol]
+    direct, via = sum(e.direct for e in mine), sum(e.via_funds for e in mine)
+    in_sector = None
+    if sector and total:
+        d, f = sector_values(group, look)
+        in_sector = round((d.get(sector, 0.0) + f.get(sector, 0.0)) / total * 100, 1)
+    return StockFit(held, round(direct, 2), round(via, 2), round((direct + via) / total * 100, 1) if total else None,
+                    sector, in_sector, target.max_stock, target.max_sector, currency)
+
+
+def stance(verdict: str, from_numbers: bool, fit: StockFit) -> tuple[str, str] | None:
+    """What the verdict means for this user: a short action and why, given whether they own the stock and how
+    crowded its company and sector already are against their own limits. Rules of thumb, not advice."""
+    if verdict not in ("Buy", "Hold", "Avoid"):
+        return None
+    over_stock = fit.stock_pct is not None and fit.stock_pct > fit.max_stock
+    over_sector = fit.sector_pct is not None and fit.sector_pct > fit.max_sector
+    near_sector = not over_sector and fit.sector_pct is not None and fit.sector_pct > fit.max_sector - NEAR_LIMIT_PTS
+    sector_line = f"{fit.sector} is {fit.sector_pct:g}% of your portfolio" if fit.sector_pct is not None else ""
+    if fit.held:
+        if verdict == "Buy":
+            if over_stock:
+                return "Keep, don't add", (f"It's already {fit.stock_pct:g}% of your portfolio, above your "
+                                           f"{fit.max_stock:g}% limit for one company.")
+            if over_sector:
+                return "Keep, add elsewhere", (f"Still rated Buy, but {sector_line}, above your {fit.max_sector:g}% "
+                                               "sector limit, so new money spreads risk better elsewhere.")
+            return "Keep; adding fits", ("Still rated Buy for your profile, and a top-up stays within your limits"
+                                         + (f", though {sector_line}, close to your {fit.max_sector:g}% limit." if near_sector else "."))
+        if verdict == "Hold":
+            if over_stock:
+                return "Keep, maybe trim", (f"Rated Hold, and at {fit.stock_pct:g}% of your portfolio it's above your "
+                                            f"{fit.max_stock:g}% one-company limit; the Balance page shows how much to trim.")
+            return "Keep holding", "Rated Hold: nothing here says sell, and not a strong enough case to add more."
+        if from_numbers:
+            return "Worth a review", ("Its numbers look weak. On their own that isn't a reason to sell; "
+                                      "check the cons above against why you bought it.")
+        return "Review it", "Rated Avoid: the research, risk or signals no longer back holding it. Check the reasons above."
+    funds = f" You already own about {_money(fit.via_funds, fit.currency)} of it through your funds." if fit.via_funds else ""
+    if verdict == "Buy":
+        if over_sector:
+            return "Crowded sector", (f"Rated Buy, but {sector_line}, above your {fit.max_sector:g}% limit; "
+                                      "buying it adds to that." + funds)
+        if near_sector:
+            return "Buy, mind the sector", (f"Rated Buy. {sector_line}, close to your {fit.max_sector:g}% limit, "
+                                            "so keep the amount modest." + funds)
+        return "Candidate to buy", ("Rated Buy for your profile" + (f", and {sector_line}." if sector_line else ".") + funds)
+    if verdict == "Hold":
+        return "No rush to buy", "Rated Hold: not a strong enough case to start a position now." + funds
+    if from_numbers:
+        return "Leave it for now", "Its numbers look weak, so there's no case to start a position." + funds
+    return "Leave it out", "Rated Avoid for your risk profile right now." + funds

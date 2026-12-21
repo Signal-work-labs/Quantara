@@ -23,7 +23,7 @@ export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
     const { rows, header } = useSort(ideas, (o, k: Key) => (k === "signal" ? SIGNAL[o.signal] ?? 0 : o[k]))
     return (
         <Panel id="ideas" title={`Ideas for a ${riskLevel.toLowerCase()} investor`}
-            description="Ranked by research quality, recent signals and how well the risk fits you. A starting point, not a buy list.">
+            description="Ranked by research quality, recent signals and how well the risk fits you; under each, what it means given what you already own. A starting point, not a buy list.">
             <AdviceNotice className="px-4 pt-2" />
             {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load ideas.</PanelMessage> : ideas.length === 0 ? (
                 <PanelMessage>No ideas yet. They appear once enough stocks have research reports.</PanelMessage>
@@ -43,6 +43,15 @@ export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
                                 <Td>
                                     <Link to={`/research/${o.ticker}`} className="font-medium text-foreground hover:text-primary">{o.ticker}</Link>
                                     <YourSectorTag sector={o.sector} />
+                                    {o.you && (
+                                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                                            <Tip label={o.you.note}>
+                                                <span className="underline decoration-dotted underline-offset-4">
+                                                    {o.you.held ? "You own it · " : ""}{o.you.action}
+                                                </span>
+                                            </Tip>
+                                        </div>
+                                    )}
                                 </Td>
                                 <Td numeric className="font-semibold">
                                     <details>
