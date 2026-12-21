@@ -162,12 +162,29 @@ async def get_recommendations(
         filtered_stocks = candidate_stocks
 
     # 5. Rank recommendations
-    recommendations = recommendation_engine.rank_recommendations(
+    ranked = recommendation_engine.rank_recommendations(
         filtered_stocks,
         user_risk_level,
         user_volatility_tolerance,
-        top_n=limit,
+        top_n=limit * 3,  # room to drop the ones the stock page would call Avoid
     )
+
+    # 5b. The label the stock page shows; an idea it would call Avoid isn't an idea
+    from app.services.stock_call import live_data_call, sourced_for
+
+    by_symbol = {s.ticker: s for s in stocks_db}
+
+    def label(rec: StockRecommendation) -> tuple[str, bool]:
+        stock = by_symbol[rec.ticker]
+        if sourced_for(stock.ticker):
+            return live_data_call(stock, user_risk_level, rec.scores.signal_score).verdict, True
+        return recommendation_engine.verdict(rec.scores)[0], False
+
+    labels = {rec.ticker: label(rec) for rec in ranked}
+
+    recommendations = [rec for rec in ranked if labels[rec.ticker][0] != "Avoid"][:limit]
+    for i, rec in enumerate(recommendations, 1):
+        rec.rank = i
 
     # 6. Persist recommendations into database
     user_id_int = int(current_user["id"])
@@ -201,21 +218,8 @@ async def get_recommendations(
 
     await db.commit()
 
-    # 7. What each means for this user: the same label the stock page shows, against what they already own
-    from app.services.stock_call import live_data_call, sourced_for
-
+    # 7. Convert to response format, with what each means given what the user owns
     owned = await _owned(db, current_user)
-    by_symbol = {s.ticker: s for s in stocks_db}
-
-    def label(rec: StockRecommendation) -> tuple[str, bool]:
-        stock = by_symbol[rec.ticker]
-        if sourced_for(stock.ticker):
-            return live_data_call(stock, user_risk_level, rec.scores.signal_score).verdict, True
-        return recommendation_engine.verdict(rec.scores)[0], False
-
-    labels = {rec.ticker: label(rec) for rec in recommendations}
-
-    # 8. Convert to response format
     response_recommendations = [
         RecommendationResponse(
             ticker=rec.ticker,

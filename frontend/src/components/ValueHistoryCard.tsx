@@ -6,6 +6,13 @@ import Panel from "@/components/Panel"
 import { Segmented } from "@/components/ui/tabs"
 import { money, pct, tone } from "@/lib/money"
 
+// Returns near zero need a decimal, or the axis reads 0%, -0%, -1%, -1%
+const pctTick = (x: number) => {
+    const digits = Math.abs(x) < 10 ? 1 : 0
+    const r = Number(x.toFixed(digits))
+    return r === 0 ? "0%" : `${r.toFixed(digits)}%`  // -0.0 reads as 0
+}
+
 interface ValuePoint { day: string; value: number; invested: number; growth: number; benchmark: number | null }
 interface ValueSeries { currency: "INR" | "USD"; benchmark: string | null; points: ValuePoint[] }
 
@@ -30,7 +37,7 @@ function SeriesChart({ s, view }: { s: ValueSeries; view: "return" | "value" }) 
                         <XAxis dataKey="day" tickFormatter={day} tick={{ fontSize: 11 }} minTickGap={24} />
                         {view === "return" ? (
                             <>
-                                <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11 }} width={44} tickFormatter={v => `${(Number(v) - 100).toFixed(0)}%`} />
+                                <YAxis domain={["auto", "auto"]} tick={{ fontSize: 11 }} width={44} tickFormatter={v => pctTick(Number(v) - 100)} />
                                 <Tooltip contentStyle={tooltipStyle} labelFormatter={l => day(String(l))} formatter={v => pct(Number(v) - 100)} />
                                 <Line type="monotone" dataKey="growth" name="Your holdings" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} isAnimationActive={false} />
                                 {s.benchmark && <Line type="monotone" dataKey="benchmark" name={s.benchmark} stroke="hsl(var(--muted-foreground))" strokeDasharray="4 3" strokeWidth={1.5} dot={false} connectNulls isAnimationActive={false} />}

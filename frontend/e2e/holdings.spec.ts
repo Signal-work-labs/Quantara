@@ -201,7 +201,7 @@ test('a portfolio shows its mix against the target, a rebalancing plan, new mone
   await page.goto('/portfolios/7');
   const balance = page.getByRole('region', { name: 'Balance check' });
   await expect(balance).toContainText('90% target 70%');
-  await expect(balance).toContainText('starting point for a Moderate investor');
+  await expect(balance).toContainText('starting point for a moderate investor');
   await expect(balance.getByRole('link', { name: 'Example Ltd is 50% of this portfolio' })).toHaveAttribute('href', '/research/EXAMPLE.NS');
   await expect(balance).toContainText('About ₹375.00');
   await expect(balance).toContainText('over your company limit');
@@ -360,6 +360,7 @@ test('the verdict says what it means for you: owned or not, and how crowded its 
   await signedIn(page);
   const verdict = (you: object) => ({ ticker: 'EXAMPLE.NS', verdict: 'Buy', final_score: 72, reasons: [], missing: [],
     user_risk_level: 'Moderate', basis: 'ai', pros: [], cons: [], you });
+  const aggressive = { ...verdict(null), user_risk_level: 'Aggressive', you: null };
   await page.route('**/api/v1/recommendations/EXAMPLE.NS/verdict', route => route.fulfill({ json: verdict({
     action: "Keep, don't add", note: "It's already 24% of your portfolio, above your 20% limit for one company.", held: true,
     stock_pct: 24, sector: 'Technology', sector_pct: 30, max_stock: 20, max_sector: 35,
@@ -367,6 +368,7 @@ test('the verdict says what it means for you: owned or not, and how crowded its 
   await page.goto('/research/EXAMPLE.NS');
   const card = page.getByRole('region', { name: 'Verdict' });
   await expect(card.getByRole('heading', { name: "For you: Keep, don't add" })).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Verdict for a moderate investor' })).toBeVisible();
   await expect(card).toContainText('You own it');
   await expect(card.getByRole('listitem').filter({ hasText: 'This stock' })).toContainText('24% of your portfolio · limit 20% · over');
   await expect(card.getByRole('listitem').filter({ hasText: 'Technology' })).toContainText('30% of your portfolio · limit 35%');
@@ -381,6 +383,11 @@ test('the verdict says what it means for you: owned or not, and how crowded its 
   await expect(card).toContainText('Not in your portfolios');
   await expect(card.getByRole('listitem').filter({ hasText: 'This stock' })).toHaveCount(0);  // not owned: no stock share
   await expect(card.getByRole('listitem').filter({ hasText: 'Technology' })).toContainText('· over');
+
+  await page.route('**/api/v1/recommendations/EXAMPLE.NS/verdict', route => route.fulfill({ json: aggressive }));
+  await page.reload();
+  await expect(card.getByRole('heading', { name: 'Verdict for an aggressive investor' })).toBeVisible();
+  await expect(card.getByRole('heading', { name: /For you/ })).toHaveCount(0);  // no note: nothing about holdings
 });
 
 test('an NSE stock page charts quarterly sales and profit with the net margin', async ({ page }) => {

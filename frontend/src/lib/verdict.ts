@@ -8,3 +8,9 @@ export const WEAK_NUMBERS = "Weak numbers"
 export function dataCallLabel(call: string): string {
     return call === "Avoid" ? WEAK_NUMBERS : call
 }
+
+/** "a moderate investor", "an aggressive investor" */
+export function investor(level: string): string {
+    const word = level.toLowerCase()
+    return `${/^[aeiou]/.test(word) ? "an" : "a"} ${word} investor`
+}

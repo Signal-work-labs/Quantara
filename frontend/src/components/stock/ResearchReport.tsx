@@ -67,6 +67,11 @@ export default function ResearchReport({ ticker, risk }: { ticker: string; risk:
                     <div className="flex flex-wrap gap-2 text-xs">
                         {outlookWord && <Badge variant={outlookWord === "Positive" ? "positive" : outlookWord === "Negative" ? "negative" : "neutral"}>Outlook: {outlookWord} ({Math.round(outlook!)}/100)</Badge>}
                         <Tip label="How complete the data behind the report is"><Badge tabIndex={0}>Data completeness: {Math.round(report.confidence_score)}%</Badge></Tip>
+                        {outlook != null && Math.round(50 + (outlook - 50) * report.confidence_score / 100) !== Math.round(outlook) && (
+                            <Tip label="The verdict pulls the outlook toward a neutral 50 when the data is incomplete, so a bullish read on thin data doesn't count in full">
+                                <Badge tabIndex={0}>Counts as {Math.round(50 + (outlook - 50) * report.confidence_score / 100)} in the verdict</Badge>
+                            </Tip>
+                        )}
                     </div>
                     <p className="text-sm leading-relaxed text-foreground">{report.summary}</p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

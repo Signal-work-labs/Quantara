@@ -257,17 +257,48 @@ class RecommendationEngine:
             label = "Buy"
         else:
             label = "Hold"
-        parts = {k: getattr(scores, k) for k in self._COMPONENT_LABELS}
+        r, f, sig = scores.research_score, scores.risk_alignment_score, scores.signal_score
+        # First line: the rule that decided it, in the same numbers the cut-offs use, so a Hold beside "positive"
+        # figures doesn't read as a contradiction. It names the parts it uses; the rest follow by weight.
+        if label == "Avoid":
+            if r < self.BEARISH_OUTLOOK:
+                why, used = f"Avoid: the research outlook is bearish ({r:.0f}/100, below {self.BEARISH_OUTLOOK:.0f})", {"research_score"}
+            elif f < self.POOR_FIT:
+                why, used = f"Avoid: its risk is far from your profile (fit {f:.0f}/100, below {self.POOR_FIT:.0f})", {"risk_alignment_score"}
+            elif sig < self.BEARISH_SIGNALS:
+                why, used = f"Avoid: market signals are clearly negative ({sig:.0f}/100, below {self.BEARISH_SIGNALS:.0f})", {"signal_score"}
+            else:
+                why, used = (f"Avoid: riskier than your profile (fit {f:.0f}/100) without a positive outlook to make up for it "
+                             f"({r:.0f}/100)"), {"risk_alignment_score", "research_score"}
+        elif label == "Buy":
+            why, used = (f"Buy: research outlook {r:.0f}/100 (a Buy needs {self.BULLISH_OUTLOOK:.0f}+), risk fit {f:.0f}/100 "
+                         f"({self.GOOD_FIT:.0f}+) and no negative signals"), {"research_score", "risk_alignment_score", "signal_score"}
+        else:
+            short = [(k, text) for k, ok, text in (
+                ("research_score", r >= self.BULLISH_OUTLOOK, f"research outlook {r:.0f}/100, a Buy needs {self.BULLISH_OUTLOOK:.0f}+"),
+                ("risk_alignment_score", f >= self.GOOD_FIT, f"risk fit {f:.0f}/100, a Buy needs {self.GOOD_FIT:.0f}+"),
+                ("signal_score", sig >= self.NOT_BEARISH_SIGNALS, f"market signals {sig:.0f}/100, a Buy needs {self.NOT_BEARISH_SIGNALS:.0f}+"),
+            ) if not ok]
+            why, used = ("Not a Buy yet: " + "; ".join(t for _, t in short) if short else "Hold"), {k for k, _ in short}
+        parts = {k: getattr(scores, k) for k in self._COMPONENT_LABELS if k not in used}
         # Distance from a neutral 50, weighted by how much each part counts in the final score
         weight = {"research_score": "research", "signal_score": "signal",
                   "risk_alignment_score": "risk_alignment", "macro_fit_score": "macro_fit"}
         ranked = sorted(parts, key=lambda k: abs(parts[k] - 50) * self.WEIGHTS[weight[k]], reverse=True)
-        reasons = [
-            f"{'Strong' if parts[k] >= 60 else 'Weak' if parts[k] < 40 else 'Average'} "
-            f"{self._COMPONENT_LABELS[k]} ({parts[k]:.0f}/100)"
-            for k in ranked[:3]
-        ]
+        reasons = [why] + [f"{self._word(k, parts[k])} {self._COMPONENT_LABELS[k]} ({parts[k]:.0f}/100)" for k in ranked[:2]]
         return label, reasons
+
+    def _word(self, part: str, v: float) -> str:
+        """A part's word, cut where the verdict's rules cut, so the words and the call agree."""
+        if part == "research_score":
+            return ("Bullish" if v >= self.BULLISH_OUTLOOK else "Mildly positive" if v >= 50
+                    else "Neutral" if v >= self.BEARISH_OUTLOOK else "Bearish")
+        if part == "risk_alignment_score":
+            return "Good" if v >= self.GOOD_FIT else "Partial" if v >= self.POOR_FIT else "Poor"
+        if part == "signal_score":
+            return ("Positive" if v >= 55 else "Neutral" if v >= self.NOT_BEARISH_SIGNALS
+                    else "Negative" if v >= self.BEARISH_SIGNALS else "Clearly negative")
+        return "Good" if v >= 60 else "Poor" if v < 40 else "Average"
 
     def filter_by_risk_band(
         self,
