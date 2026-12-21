@@ -64,7 +64,7 @@ def test_parsers_map_to_yahoo_tickers_and_dedupe_bse_by_isin():
 
 def test_index_members_skip_placeholder_symbols():
     text = "Company Name,Industry,Symbol,Series,ISIN Code\nTCS Ltd.,IT,TCS,EQ,INE467B01029\nDummy HEG Ltd.,X,DUMMYHEG,EQ,X\n"
-    assert parse_index_members(text) == [{"ticker": "TCS.NS", "name": "TCS Ltd."}]
+    assert parse_index_members(text) == [{"ticker": "TCS.NS", "name": "TCS Ltd.", "industry": "IT"}]
 
 
 async def _headers(client):
@@ -147,13 +147,14 @@ async def test_verdict_needs_scores_then_maps_final_score(client, db_session):
 
 @pytest.mark.asyncio
 async def test_refresh_loads_every_list_and_names_bare_ticker_stocks(db_session, monkeypatch):
-    nifty = "Company Name,Industry,Symbol,Series,ISIN Code\nTata Consultancy Services Ltd.,IT,TCS,EQ,INE467B01029\n"
+    nifty = ("Company Name,Industry,Symbol,Series,ISIN Code\nTata Consultancy Services Ltd.,Information Technology,TCS,EQ,INE467B01029\n"
+             "LG Electronics India Ltd.,Consumer Durables,LGEINDIA,EQ,INE324D01010\n")
     # The SME file spells its headers differently; TMPV in both files (moving boards) is kept once
     sme = ("SYMBOL,NAME_OF_COMPANY,SERIES,DATE_OF_LISTING,PAID_UP_VALUE,ISIN_NUMBER,FACE_VALUE,\n"
            "EXSME,Example Small Co Limited,SM,08-Dec-26,10,INE000S01011,10,\n"
            "TMPV,Tata Motors Passenger Vehicles Limited,ST,14-Oct-25,2,INE155A01022,2,\n")
     pages = {stock_directory.NSE_EQUITY_LIST: NSE, stock_directory.NSE_SME_LIST: sme, stock_directory.NSE_ETF_LIST: NSE_ETF,
-             stock_directory.US_LIST: US, stock_directory.NIFTY_500_LIST: nifty}
+             stock_directory.US_LIST: US, stock_directory.INDEX_LIST: nifty}
 
     async def fake_get(client, url):
         return pages[url]
@@ -167,15 +168,20 @@ async def test_refresh_loads_every_list_and_names_bare_ticker_stocks(db_session,
     await db_session.commit()
 
     # TCS from the Nifty 500 file, then every other NSE share (TMPV, SME EXSME); ETFs aren't tracked
-    assert await stock_directory.refresh_directory(db_session) == {"NSE": 5, "BSE": 3, "US": 5, "newly_tracked": 3}
+    assert await stock_directory.refresh_directory(db_session) == {"NSE": 5, "BSE": 3, "US": 5, "newly_tracked": 4}
     assert await db_session.get(Stock, "TMPV.NS") is not None and await db_session.get(Stock, "NIFTYBEES.NS") is None
     sme_row = await db_session.get(ListedSecurity, "EXSME.NS")
     assert sme_row.name == "Example Small Co Limited" and sme_row.isin == "INE000S01011"
     stock = await db_session.get(Stock, "AAPL")
     await db_session.refresh(stock)
     assert stock.name == "Apple Inc."
-    assert (await db_session.get(Stock, "TCS.NS")) is not None  # Nifty 500 members are tracked
+    tcs = await db_session.get(Stock, "TCS.NS")
+    assert tcs is not None and tcs.industry == "Information Technology"  # index members are tracked, with NSE's industry
+    tcs.industry = "Information Technology Services"  # Yahoo's, from before
+    await db_session.commit()
     assert await stock_directory.refresh_directory(db_session) == {"NSE": 5, "BSE": 3, "US": 5, "newly_tracked": 0}
+    await db_session.refresh(tcs)
+    assert tcs.industry == "Information Technology"  # NSE's grouping wins, so Indian peers share one vocabulary
 
     pages[stock_directory.NSE_SME_LIST] = None  # SME list down: yesterday's NSE rows stay
     assert "NSE" not in await stock_directory.refresh_directory(db_session)
