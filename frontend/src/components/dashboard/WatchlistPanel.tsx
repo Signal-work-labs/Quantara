@@ -26,7 +26,7 @@ export default function WatchlistPanel() {
                                     <Link to={`/research/${w.ticker}`} className="font-medium text-foreground hover:text-primary">{w.ticker}</Link>
                                     <span className="block max-w-[16rem] truncate text-xs text-muted-foreground">{w.name}</span>
                                 </Td>
-                                <Td numeric>{w.price}</Td>
+                                <Td numeric>{w.price}{w.price_stale && <span className="block text-xs text-muted-foreground">Last verified</span>}</Td>
                                 <Td numeric className="text-xs">{w.change_pct != null && <Change value={w.change_pct} />}</Td>
                                 <Td numeric className="text-xs">{riskWord(w.risk)}{w.risk !== null && <span className="text-muted-foreground"> · {Math.round(w.risk)}</span>}</Td>
                             </Tr>

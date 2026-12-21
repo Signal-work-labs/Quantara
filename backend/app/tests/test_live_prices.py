@@ -68,4 +68,5 @@ async def test_live_pass_prices_watched_stocks_fires_alerts_and_measures_the_lag
     assert (await db_session.get(Stock, "AHEAD.NS")).price == 50  # an older Yahoo bar doesn't overwrite a newer price
     alert = (await db_session.execute(select(PriceAlert))).scalar_one()
     assert alert.triggered_price == 106.0
+    assert await live_prices.refresh_live(db_session) == 0  # duplicate source bars do not write or alert again
     assert 60 <= live_prices.last_lag["median_seconds"] <= 400 and live_prices.last_lag["stocks"] == 2

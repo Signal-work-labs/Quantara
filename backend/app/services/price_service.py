@@ -179,7 +179,7 @@ async def refresh_prices(db: AsyncSession, tickers: list[str] | None = None) -> 
         if timestamp > now or not isfinite(price) or price <= 0:
             continue
         result = await db.execute(update(Stock).where(
-            Stock.ticker == ticker, or_(Stock.price_updated_at.is_(None), Stock.price_updated_at <= timestamp),
+            Stock.ticker == ticker, or_(Stock.price_updated_at.is_(None), Stock.price_updated_at < timestamp),
         ).values(price=price, previous_close=previous, price_updated_at=timestamp).returning(Stock.ticker))
         if result.scalar_one_or_none() is not None:
             updated += 1

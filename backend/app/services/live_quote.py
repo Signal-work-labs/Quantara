@@ -59,25 +59,23 @@ async def live_quote(db: AsyncSession, text: str) -> dict[str, Any]:
         return {"error": f"{text} is not a tracked listing; try find_ticker"}
     quote = await latest_price(ticker)
     now = utcnow().replace(tzinfo=UTC)
-    accepted = False
     if quote is not None:
         candidate, source_time = quote
         observed = source_time.astimezone(UTC)
         if isfinite(candidate) and candidate > 0 and observed <= now:
             stamp = observed.replace(tzinfo=None)
-            same_or_newer = or_(Stock.price_updated_at.is_(None), Stock.price_updated_at <= stamp)
-            result = await db.execute(
-                update(Stock).where(Stock.ticker == ticker, same_or_newer)
-                .values(price=candidate, price_updated_at=stamp).returning(Stock.ticker)
+            strictly_newer = or_(Stock.price_updated_at.is_(None), Stock.price_updated_at < stamp)
+            await db.execute(
+                update(Stock).where(Stock.ticker == ticker, strictly_newer)
+                .values(price=candidate, price_updated_at=stamp)
             )
-            accepted = result.scalar_one_or_none() is not None
             await db.commit()
             await db.refresh(stock)
     price = stock.price
     prev = stock.previous_close
     as_of = stock.price_updated_at.replace(tzinfo=UTC) if stock.price_updated_at else None
     age = (now - as_of).total_seconds() / 60 if as_of else None
-    live = accepted and age is not None and 0 <= age <= FRESH_MINUTES
+    live = quote is not None and as_of == quote[1].astimezone(UTC) and age is not None and 0 <= age <= FRESH_MINUTES
     return {
         "ticker": ticker,
         "name": stock.name,

@@ -76,7 +76,7 @@ async def refresh_live(db: AsyncSession) -> int:
         if prev and isfinite(prev) and prev > 0:
             values["previous_close"] = prev
         result = await db.execute(update(Stock).where(
-            Stock.ticker == ticker, or_(Stock.price_updated_at.is_(None), Stock.price_updated_at <= at),
+            Stock.ticker == ticker, or_(Stock.price_updated_at.is_(None), Stock.price_updated_at < at),
         ).values(**values).returning(Stock.ticker))
         if result.scalar_one_or_none() is not None:
             updated += 1
