@@ -236,6 +236,7 @@ class DataHealthResponse(BaseModel):
     # Median age of Yahoo's latest trade for held and watched stocks at the last minute-by-minute pass (market hours)
     quote_lag_seconds: float | None = None
     quote_lag_measured_at: str | None = None
+    source_refusing: bool = False  # Yahoo is refusing the server right now: prices come from NSE's closes
 
 
 @router.get("/data-health", response_model=DataHealthResponse)
@@ -250,6 +251,7 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
     from app.models.listed_security import ListedSecurity
     from app.models.stock import Stock
     from app.services.live_prices import last_lag
+    from app.services.price_service import yahoo_quiet
 
     prices = (await db.execute(select(func.max(Stock.price_updated_at)))).scalar()
     directory = (await db.execute(select(func.max(ListedSecurity.updated_at)))).scalar()
@@ -268,6 +270,7 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
         nse_open=nse_open(),
         quote_lag_seconds=last_lag["median_seconds"],
         quote_lag_measured_at=last_lag["measured_at"],
+        source_refusing=yahoo_quiet(),
     )
 
 

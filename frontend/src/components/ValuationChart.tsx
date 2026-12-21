@@ -55,6 +55,12 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
                 <Segmented label="P/E range" size="xs" value={range} onValueChange={setRange} items={RANGES.map(r => ({ value: r, label: r }))} />
             </CardHeader>
             <CardContent className="p-4 pt-0">
+                {data?.points?.length ? (
+                    <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                        <span><span className="mr-1 inline-block h-0.5 w-4 align-middle bg-primary" aria-hidden="true" />P/E (numbers on the left)</span>
+                        <span><span className="mr-1 inline-block size-2.5 align-middle bg-muted-foreground/25" aria-hidden="true" />Earnings per share over 12 months, to show how they moved (hover for figures)</span>
+                    </p>
+                ) : null}
                 <div className="h-64">
                     {isLoading ? (
                         <Skeleton className="h-full" />
@@ -68,8 +74,8 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
                                 <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} vertical={false} />
                                 <XAxis dataKey="date" tickFormatter={fmtDate} minTickGap={40} axisLine={false} tickLine={false} tick={axisTick} />
                                 <YAxis yAxisId="pe" domain={["auto", "auto"]} width={40} axisLine={false} tickLine={false} tick={axisTick} />
-                                <YAxis yAxisId="eps" orientation="right" width={44} axisLine={false} tickLine={false} tick={axisTick}
-                                    tickFormatter={(v) => `₹${Number(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`} />
+                                {/* Two number scales read as one: EPS keeps its own scale but shows only its shape */}
+                                <YAxis yAxisId="eps" orientation="right" hide />
                                 <Tooltip
                                     contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", fontSize: "11px" }}
                                     labelFormatter={(d) => `${data.weekly ? "Week of " : ""}${new Date(`${d}T00:00:00Z`).toLocaleDateString()}`}

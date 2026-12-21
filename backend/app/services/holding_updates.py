@@ -135,7 +135,9 @@ async def holding_updates(
     for before, after in zip(snaps, snaps[1:], strict=False):
         if before.ticker == after.ticker and before.verdict != after.verdict:
             tone = {"Buy": "good", "Avoid": "bad"}.get(after.verdict, "neutral")
-            found[after.ticker].append(HoldingUpdate("verdict", after.day, f"Verdict changed: {before.verdict} → {after.verdict}", tone))
+            found[after.ticker].append(HoldingUpdate("verdict", after.day, (
+                f"Verdict changed: {before.verdict} → {after.verdict} "
+                f"(score {before.final_score:.0f} → {after.final_score:.0f})"), tone))
 
     for items in found.values():
         items.sort(key=lambda u: u.day, reverse=True)

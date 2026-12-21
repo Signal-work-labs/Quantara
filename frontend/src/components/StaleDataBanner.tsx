@@ -12,6 +12,7 @@ interface DataHealth {
     directory_stale: boolean
     nse_open?: boolean
     quote_lag_seconds?: number | null
+    source_refusing?: boolean
 }
 
 const LAG_WARN_SECONDS = 5 * 60
@@ -36,6 +37,8 @@ export default function StaleDataBanner() {
             <span>
                 {behind && !data.prices_stale
                     ? `Prices are running about ${behind} minutes behind the market: that's how late our price source is delivering trades right now.`
+                    : data.prices_stale && data.source_refusing
+                    ? "Our live price source isn't answering right now, so prices are NSE's last closing prices and may be a day old. They update by themselves once it answers again."
                     : data.prices_stale && data.prices_updated_at
                     ? `Prices last updated ${timeAgo(data.prices_updated_at)}, so prices, risk and verdicts may be out of date. If the computer was asleep, they catch up within 15 minutes of waking; if this stays, restart the backend.`
                     : "The stock list hasn't refreshed in over two days; new listings may be missing."}

@@ -81,7 +81,7 @@ def commentary(stock: Stock, peers: Peers | None) -> list[Line]:
     """The lines worth saying, most telling first; a figure close to its peers' median says nothing and is left out."""
     lines: list[Line] = []
     medians = peers.medians if peers else {}
-    group, its = (peers.name, f"its {peers.kind}") if peers else ("its peers", "its peers")
+    group, its = (peers.name, f"{peers.name} peers") if peers else ("its peers", "its peers")  # the name the Peers table shows
 
     growth, peer_growth = stock.revenue_cagr_3y_pct, medians.get("revenue_cagr_3y_pct")
     if growth is not None and peer_growth is not None and abs(growth - peer_growth) >= 3:

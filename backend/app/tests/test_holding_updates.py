@@ -108,6 +108,6 @@ async def test_updates_feed_per_portfolio(client: AsyncClient, db_session, monke
     assert "Price alert hit: went above 405" in texts
     assert "Earnings-call transcript in; AI summary ready" in texts
     assert "Results for the quarter to 30 Sep 2026: profit ₹5,500 Cr, up 10% on a year ago" in texts
-    assert "Verdict changed: Hold → Buy" in texts  # the Moderate call only
+    assert "Verdict changed: Hold → Buy (score 55 → 70)" in texts  # the Moderate call only, with what moved
     assert not any("Avoid" in t or "net buying" in t for t in texts)
     assert texts[-1] == "Board meeting on results" and core["updates"]["ITC.NS"][-1]["upcoming"] is True

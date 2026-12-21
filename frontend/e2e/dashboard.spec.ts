@@ -213,6 +213,21 @@ test('a running delay in market hours is said out loud', async ({ page }) => {
   await expect(page.getByRole('alert').filter({ hasText: 'about 15 minutes behind the market' })).toBeVisible();
 });
 
+test('stale prices while the price source refuses say so, not "restart the backend"', async ({ page }) => {
+  await homeApi(page);
+  await page.route('**/api/v1/market/data-health', route => route.fulfill({ json: {
+    prices_updated_at: new Date(Date.now() - 3 * 3600_000).toISOString(), prices_stale: true,
+    directory_updated_at: new Date().toISOString(), directory_stale: false, nse_open: false, source_refusing: true } }));
+  await page.goto('/');
+  await expect(page.getByRole('alert').filter({ hasText: "live price source isn't answering" })).toBeVisible();
+  await expect(page.getByText('restart the backend')).toHaveCount(0);
+
+  await page.goto('/no-such-page');
+  await expect(page.getByText("There's no page here")).toBeVisible();
+  await page.goto('/chats');
+  await expect(page).toHaveURL(/\/gallery$/);
+});
+
 async function homeApi(page: import('@playwright/test').Page, opts: { lastVisit?: string } = {}) {
   await page.addInitScript(last => {
     localStorage.setItem('quantara_user', JSON.stringify({ id: '1', email: 'analyst@quantara.com' }));
