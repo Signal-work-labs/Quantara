@@ -56,6 +56,16 @@ async def test_refresh_survives_download_failure(db_session, monkeypatch):
     aapl = (await db_session.execute(select(Stock))).scalar_one()
     assert aapl.price == 100.0
 
+    # Yahoo gave nothing: page refreshes stop asking it (they'd queue on the download lock) and use NSE's closes
+    asked = []
+    monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: asked.append(tickers) or {})
+    assert price_service.yahoo_quiet()
+    assert await price_service.refresh_prices(db_session, ["AAPL"]) == 0
+    assert asked == []
+    monkeypatch.setattr(price_service, "_yahoo_quiet_until", utcnow() - timedelta(seconds=1))
+    await price_service.refresh_prices(db_session, ["AAPL"])
+    assert asked == [["AAPL"]]  # once it has passed, Yahoo is asked again
+
 
 def test_fetch_quotes_parses_batched_download(monkeypatch):
     monkeypatch.setattr(price_service, "utcnow", lambda: datetime(2026, 10, 22))
@@ -223,6 +233,7 @@ async def test_a_stock_without_a_price_for_a_week_is_only_asked_about_on_sundays
     await db_session.commit()
     asked: list[list[str]] = []
     monkeypatch.setattr(price_service, "fetch_quotes", lambda tickers: asked.append(sorted(tickers)) or {})
+    monkeypatch.setattr(price_service, "yahoo_quiet", lambda: False)  # this is about who's asked, not refusals
 
     monkeypatch.setattr(price_service, "utcnow", lambda: wednesday)
     await price_service.refresh_prices(db_session)

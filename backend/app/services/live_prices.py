@@ -22,6 +22,7 @@ from app.models.portfolio import PortfolioPosition
 from app.models.price_alert import PriceAlert
 from app.models.stock import Stock
 from app.models.watchlist import WatchlistItem
+from app.services.price_service import quiet_yahoo
 
 logger = get_logger(__name__)
 
@@ -116,6 +117,7 @@ async def run_periodic_live_prices() -> None:
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 429:
                     refused += 1
                     wait = min(REFUSED_FIRST_WAIT * 2 ** (refused - 1), REFUSED_MAX_WAIT)
+                    quiet_yahoo(timedelta(seconds=wait))  # page refreshes stop asking too
                     logger.warning(f"Yahoo refused live prices (429, {refused} in a row); next try in {wait // 60} min")
                 else:
                     logger.error(f"Error in live price refresh: {e}", exc_info=True)
