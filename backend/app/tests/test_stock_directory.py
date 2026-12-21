@@ -124,8 +124,15 @@ async def test_verdict_needs_scores_then_maps_final_score(client, db_session):
     stock.research_score, stock.risk_score = 90.0, 50.0  # strong research, inside a Moderate band
     await db_session.commit()
     rated = (await client.get("/api/v1/recommendations/GOOD/verdict", headers=headers)).json()
-    assert rated["verdict"] == "Buy" and rated["final_score"] > 0 and len(rated["reasons"]) == 3
-    assert rated["reasons"][0].startswith("Strong research outlook")
+    assert rated["verdict"] == "Buy" and rated["final_score"] > 0 and len(rated["reasons"]) == 2
+    assert rated["reasons"][0].startswith("Buy: research outlook 90/100 (a Buy needs 65+)")
+
+    # A Hold says what's missing for a Buy, in the numbers the rules use, and the words agree with the call
+    label, reasons = RecommendationEngine().verdict(RecommendationScore(63, 50, 72, 50, 60))
+    assert label == "Hold"
+    assert reasons == ["Not a Buy yet: research outlook 63/100, a Buy needs 65+",
+                       "Good fit with your risk profile (72/100)", "Neutral market signals (50/100)"]
+    assert RecommendationEngine().verdict(RecommendationScore(35, 50, 88, 50, 55))[1][0].startswith("Avoid: the research outlook is bearish")
 
     engine = RecommendationEngine()
     # (research outlook, signals, risk fit, macro, final)
@@ -359,3 +366,9 @@ async def test_verdict_says_what_it_means_given_what_you_already_own(client, db_
     by = {r["ticker"]: r for r in ideas}
     assert by["MINE.NS"]["verdict"] == "Buy" and by["MINE.NS"]["you"]["held"] is True
     assert by["NEW.NS"]["you"]["action"] == "Crowded sector"
+
+    db_session.add(Stock(ticker="WEAK.NS", name="Weak Ltd", **{**fresh, "research_score": 30.0}))  # bearish: Avoid
+    await db_session.commit()
+    ideas = (await client.get("/api/v1/recommendations/", headers=headers)).json()["recommendations"]
+    assert "WEAK.NS" not in {r["ticker"] for r in ideas}  # the stock page would call it Avoid: not an idea
+    assert [r["rank"] for r in ideas] == list(range(1, len(ideas) + 1))

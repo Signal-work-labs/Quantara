@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import apiClient from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { dataCallLabel } from "@/lib/verdict"
+import { dataCallLabel, investor } from "@/lib/verdict"
 
 interface Verdict {
     verdict: "Buy" | "Hold" | "Avoid" | "Unrated"
@@ -98,7 +98,7 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
         <section aria-label="Verdict" className="rounded-xl border border-border/60 bg-card p-4">
             <div className="flex items-center justify-between gap-3">
                 <h2 className="text-sm font-semibold text-foreground">
-                    Verdict{data?.user_risk_level ? ` for a ${data.user_risk_level.toLowerCase()} investor` : ""}
+                    Verdict{data?.user_risk_level ? ` for ${investor(data.user_risk_level)}` : ""}
                 </h2>
                 {data?.final_score != null && (
                     <span className="text-xs text-muted-foreground" title="Overall score behind the verdict">Score <span className="tabular-nums">{data.final_score}/100</span></span>

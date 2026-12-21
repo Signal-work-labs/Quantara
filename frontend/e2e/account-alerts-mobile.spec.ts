@@ -85,6 +85,11 @@ test('account saves your horizon and preferred sectors, and ideas mark those sec
   const ideas = page.getByRole('region', { name: /Ideas for/ });
   await expect(ideas.getByRole('row', { name: /ENERGY1/ })).toContainText('your sector');
   await expect(ideas.getByRole('row', { name: /BANK1/ })).not.toContainText('your sector');
+
+  profile = { ...profile, sector_preferences: { Energy: 1, Financials: 1 } };  // every idea in a preferred sector
+  await page.reload();
+  await expect(ideas.getByRole('row', { name: /BANK1/ })).toBeVisible();
+  await expect(ideas.getByText('your sector')).toHaveCount(0);  // a tag on every row says nothing
 });
 
 test('account deletion needs password and confirmation, then signs out', async ({ page }) => {

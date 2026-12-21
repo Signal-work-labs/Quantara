@@ -4,9 +4,11 @@ import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
 import { useRecommendations } from "@/hooks/useRecommendations"
 import { riskWord } from "@/components/dashboard/riskWord"
 import YourSectorTag from "@/components/YourSectorTag"
+import { usePreferredSectors } from "@/hooks/useUserProfile"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { Tip } from "@/components/ui/tooltip"
 import { useSort } from "@/hooks/useSort"
+import { investor } from "@/lib/verdict"
 
 type Key = "score" | "risk" | "research" | "signal"
 const COLUMNS: [string, string, Key][] = [
@@ -21,8 +23,11 @@ const SIGNAL = { up: 1, neutral: 0, down: -1 } as Record<string, number>
 export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
     const { data: ideas = [], isLoading, isError } = useRecommendations()
     const { rows, header } = useSort(ideas, (o, k: Key) => (k === "signal" ? SIGNAL[o.signal] ?? 0 : o[k]))
+    const preferred = usePreferredSectors()
+    // A tag on every row tells you nothing: show it only when it picks some out
+    const tagSectors = ideas.some(o => !o.sector || !preferred.has(o.sector))
     return (
-        <Panel id="ideas" title={`Ideas for a ${riskLevel.toLowerCase()} investor`}
+        <Panel id="ideas" title={`Ideas for ${investor(riskLevel)}`}
             description="Ranked by research quality, recent signals and how well the risk fits you; under each, what it means given what you already own. A starting point, not a buy list.">
             <AdviceNotice className="px-4 pt-2" />
             {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load ideas.</PanelMessage> : ideas.length === 0 ? (
@@ -42,7 +47,7 @@ export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
                             <Tr key={o.ticker}>
                                 <Td>
                                     <Link to={`/research/${o.ticker}`} className="font-medium text-foreground hover:text-primary">{o.ticker}</Link>
-                                    <YourSectorTag sector={o.sector} />
+                                    {tagSectors && <YourSectorTag sector={o.sector} />}
                                     {o.you && (
                                         <div className="mt-0.5 text-[11px] text-muted-foreground">
                                             <Tip label={o.you.note}>
