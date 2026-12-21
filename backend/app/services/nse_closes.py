@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 
 from app.core.logging import get_logger
-from app.core.market_hours import IST, nse_traded_today
+from app.core.market_hours import IST, nse_traded_today, trading_day
 
 logger = get_logger(__name__)
 
@@ -52,7 +52,7 @@ def parse_bhavcopy(text: str) -> Session:
 
 def _weekday_before(day: date) -> date:
     d = day - timedelta(days=1)
-    while d.weekday() >= 5:
+    while not trading_day(d):
         d -= timedelta(days=1)
     return d
 
@@ -71,7 +71,7 @@ async def session_before(day: date) -> tuple[date | None, Session]:
     async with httpx.AsyncClient(headers=_HEADERS, timeout=30) as client:
         for back in range(1, 10):
             d = day - timedelta(days=back)
-            if d.weekday() >= 5:
+            if not trading_day(d):  # no bhavcopy on a weekend or an NSE holiday
                 continue
             try:
                 resp = await client.get(BHAVCOPY.format(day=d))
