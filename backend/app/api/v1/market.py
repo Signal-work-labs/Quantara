@@ -15,6 +15,7 @@ from sqlalchemy import select
 from app.core.clock import utcnow
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
 from app.core.logging import get_logger
+from app.core.market_hours import quote_fresh
 from app.models.stock import Stock
 from app.services import exchange_feeds, nse_market, yahoo_market
 
@@ -322,16 +323,14 @@ class MarketOverviewResponse(BaseModel):
 MOVERS_SHOWN = 10
 # Gainers/losers skip shares that barely traded (a ₹3 stock up 40% on ₹10 lakh of trades)
 MOVER_MIN_TURNOVER = 1e7  # ₹1 crore in the last session
-# Long enough to span a holiday weekend, short enough to drop stocks the price job no longer updates
-PRICE_MAX_AGE = timedelta(days=5)
 
 
 def summarize_stocks(stocks: list[Stock]) -> tuple[list[Mover], list[Mover], list[SectorSummary]]:
     """Top movers and per-sector averages among stocks with a recent price and previous close."""
     moved: list[tuple[Stock, float]] = []
-    cutoff = utcnow() - PRICE_MAX_AGE
+    now = utcnow()
     for s in stocks:
-        if s.price and s.previous_close and s.price_updated_at and s.price_updated_at >= cutoff:
+        if s.price and s.previous_close and quote_fresh(s.ticker, s.price_updated_at, now):
             moved.append((s, round((s.price / s.previous_close - 1) * 100, 2)))
     moved.sort(key=lambda m: m[1], reverse=True)
 
@@ -361,9 +360,9 @@ def summarize_stocks(stocks: list[Stock]) -> tuple[list[Mover], list[Mover], lis
 
 def most_traded(stocks: list[Stock]) -> list[Mover]:
     """Highest traded value in the last session, from the daily technicals snapshot."""
-    cutoff = utcnow() - PRICE_MAX_AGE
+    now = utcnow()
     ranked = sorted(
-        (s for s in stocks if s.turnover_1d and s.price and s.price_updated_at and s.price_updated_at >= cutoff),
+        (s for s in stocks if s.turnover_1d and s.price and quote_fresh(s.ticker, s.price_updated_at, now)),
         key=lambda s: s.turnover_1d or 0, reverse=True,
     )[:MOVERS_SHOWN]
     return [

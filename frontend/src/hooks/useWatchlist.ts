@@ -7,6 +7,7 @@ export interface WatchlistEntry {
     ticker: string;
     name: string;
     price: string;
+    price_stale?: boolean;
     cap: string;
     risk: number | null;
     signal: string;

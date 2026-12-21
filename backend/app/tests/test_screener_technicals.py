@@ -1,5 +1,7 @@
 """Daily technical snapshot: RSI, moving-average gaps, 52-week position, turnover; screener filters; most traded."""
 
+from datetime import timedelta
+
 import pytest
 
 from app.api.v1.market import most_traded
@@ -50,6 +52,7 @@ async def test_screener_filters_and_sorts_on_technicals(client, db_session):
         Stock(ticker="HOT.NS", name="Hot", price=100, rsi_14=78, sma200_gap_pct=25, from_high_52w_pct=-1, turnover_1d=9e9, turnover_20d=8e9, price_updated_at=now),
         Stock(ticker="COLD.NS", name="Cold", price=100, rsi_14=25, sma200_gap_pct=-12, from_high_52w_pct=-40, turnover_1d=5e8, turnover_20d=4e8, price_updated_at=now),
         Stock(ticker="FLAT.NS", name="Flat", price=100, rsi_14=50, sma200_gap_pct=2, from_high_52w_pct=-10, turnover_1d=1e9, turnover_20d=2e9, price_updated_at=now),
+        Stock(ticker="STALE.NS", name="Stale", price=100, rsi_14=99, turnover_1d=1e11, price_updated_at=now - timedelta(days=7)),
         # Dollar turnover: never compared with rupee filters or rankings
         Stock(ticker="USBIG", name="US Big", price=100, rsi_14=60, turnover_1d=5e10, turnover_20d=5e10, price_updated_at=now),
     ])
@@ -62,6 +65,11 @@ async def test_screener_filters_and_sorts_on_technicals(client, db_session):
         assert resp.status_code == 200, resp.text
         return [s["ticker"] for s in resp.json()["stocks"]]
 
+    unranked = await client.get("/api/v1/stocks/search", params={"query": "STALE.NS"}, headers=headers)
+    row = unranked.json()["stocks"][0]
+    assert row["ticker"] == "STALE.NS" and row["price_stale"] and row["change_pct"] is None
+    ranked = await client.get("/api/v1/stocks/search", params={"sort": "-rsi"}, headers=headers)
+    assert "STALE.NS" not in [s["ticker"] for s in ranked.json()["stocks"]]
     assert await tickers(rsi_max=30) == ["COLD.NS"]
     assert await tickers(sma200_gap_min=0, sort="-rsi") == ["HOT.NS", "FLAT.NS"]
     assert await tickers(sort="-turnover") == ["HOT.NS", "FLAT.NS", "COLD.NS"]

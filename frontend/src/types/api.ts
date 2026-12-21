@@ -10,6 +10,7 @@ export interface StockSearchItem {
     status: string
     change_pct: number | null
     price_updated_at: string | null
+    price_stale?: boolean
     sector: string | null
     pe: number | null
     beta: number | null

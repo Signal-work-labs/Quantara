@@ -272,7 +272,7 @@ export default function ResearchExplorer() {
     )
     const priceCell = (row: StockSearchItem) => row.price === "N/A" && row.tracked === false
         ? <span className="text-muted-foreground">Open to load</span>
-        : <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap"><span className="font-medium text-foreground">{row.price}</span><DayChange pct={row.change_pct} className="text-xs" /></span>
+        : <span className="inline-flex items-baseline gap-1.5 whitespace-nowrap"><span className="font-medium text-foreground">{row.price}</span>{row.price_stale ? <span className="text-xs text-muted-foreground">Last verified</span> : <DayChange pct={row.change_pct} className="text-xs" />}</span>
 
     return (
         <div className="mx-auto max-w-[1600px] space-y-4 p-4 md:p-6">

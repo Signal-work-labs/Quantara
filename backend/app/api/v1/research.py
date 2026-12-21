@@ -12,6 +12,7 @@ from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
 from app.core.logging import get_logger
+from app.core.market_hours import quote_cutoffs, quote_fresh
 from app.services.research_engine import ResearchEngine
 
 logger = get_logger(__name__)
@@ -47,6 +48,7 @@ class StockSearchItem(BaseModel):
     status: str
     change_pct: float | None = None
     price_updated_at: datetime | None = None
+    price_stale: bool = False
     sector: str | None = None
     pe: float | None = None
     beta: float | None = None
@@ -104,6 +106,7 @@ def _directory_item(d: Any) -> StockSearchItem:
         ticker=d.ticker, name=d.name, price=format_price(d.close, d.ticker), cap="N/A", risk=None,
         signal="Unrated", status="neutral" if not change else "up" if change > 0 else "down", change_pct=change,
         price_updated_at=datetime.combine(d.price_date, datetime.min.time()) if d.price_date else None,
+        price_stale=d.close is not None,
         exchange=d.exchange, tracked=False,
     )
 
@@ -134,9 +137,10 @@ def to_search_item(stock: Any) -> StockSearchItem:
         elif stock.research_score < 40:
             sig_str = "Weak"
 
+    fresh = quote_fresh(stock.ticker, stock.price_updated_at, utcnow())
     change_pct = (
         round((stock.price / stock.previous_close - 1) * 100, 2)
-        if stock.price and stock.previous_close
+        if fresh and stock.price and stock.previous_close
         else None
     )
     return StockSearchItem(
@@ -149,6 +153,7 @@ def to_search_item(stock: Any) -> StockSearchItem:
         status="neutral" if not change_pct else "up" if change_pct > 0 else "down",
         change_pct=change_pct,
         price_updated_at=stock.price_updated_at,
+        price_stale=stock.price is not None and not fresh,
         sector=stock.sector,
         pe=metric("pe_ratio"),
         beta=stock.beta,
@@ -322,7 +327,6 @@ async def search_stocks(
         if bound is not None:
             stmt = stmt.where(column >= bound if is_min else column <= bound)
 
-    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
     sort_columns: dict[str, Any] = {
         "ticker": Stock.ticker, "market_cap": Stock.market_cap, "pe": metric("pe_ratio"), "roe": metric("roe_pct"),
         "revenue_growth": metric("revenue_growth_pct"), "profit_margin": metric("profit_margin_pct"),
@@ -334,6 +338,19 @@ async def search_stocks(
     # Traded value is in the listing currency, so rupee filters and rankings cover Indian listings only
     if turnover_min_cr is not None or (sort or "").lstrip("-") == "turnover":
         stmt = stmt.where(or_(Stock.ticker.ilike("%.NS"), Stock.ticker.ilike("%.BO")))
+    data_filters = (pe_min, pe_max, beta_min, beta_max, risk_min, risk_max, signals, roe_min, debt_to_equity_max,
+                    revenue_growth_min, profit_margin_min, dividend_yield_min, return_1y_min, roce_min,
+                    revenue_cagr_3y_min, profit_cagr_3y_min, promoter_min, promoter_change_min, rsi_min, rsi_max,
+                    sma50_gap_min, sma50_gap_max, sma200_gap_min, sma200_gap_max, from_high_min, from_low_max,
+                    turnover_min_cr)
+    ranked = any(f is not None for f in data_filters) or (sort or "ticker").lstrip("-") != "ticker"
+    if ranked:
+        now = utcnow()
+        india_cutoff, other_cutoff = quote_cutoffs(now)
+        indian = or_(Stock.ticker.like("%.NS"), Stock.ticker.like("%.BO"))
+        cutoff = case((indian, india_cutoff), else_=other_cutoff)
+        stmt = stmt.where(Stock.price > 0, Stock.price_updated_at.between(cutoff, now))
+    total = (await db.execute(select(func.count()).select_from(stmt.subquery()))).scalar_one()
     order: Any = Stock.ticker
     if sort:
         column = sort_columns[sort.lstrip("-")]
@@ -343,12 +360,7 @@ async def search_stocks(
 
     response_items = [to_search_item(stock) for stock in db_stocks]
 
-    data_filters = (pe_min, pe_max, beta_min, beta_max, risk_min, risk_max, signals, roe_min, debt_to_equity_max,
-                    revenue_growth_min, profit_margin_min, dividend_yield_min, return_1y_min, roce_min,
-                    revenue_cagr_3y_min, profit_cagr_3y_min, promoter_min, promoter_change_min, rsi_min, rsi_max,
-                    sma50_gap_min, sma50_gap_max, sma200_gap_min, sma200_gap_max, from_high_min, from_low_max,
-                    turnover_min_cr)
-    if all(f is None for f in data_filters):
+    if not ranked:
         q = (query or "").strip().upper()
         listed = directory  # market-filtered, tracked stocks included: for the misspelling fallback below
         directory = directory.where(~ListedSecurity.ticker.in_(select(Stock.ticker)))
