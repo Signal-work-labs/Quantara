@@ -326,6 +326,8 @@ async def refresh_fundamentals(
             break
         if data is not None:
             for field, value in _plausible(data).items():
+                if field == "industry" and stock.ticker.endswith(".NS"):
+                    continue  # NSE's own grouping (stock_directory) decides Indian peers, not Yahoo's
                 if value is not None or (field in IMPLAUSIBLE and data[field] is not None):
                     setattr(stock, field, value)
             updated += 1

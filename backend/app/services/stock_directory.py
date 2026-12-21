@@ -28,7 +28,8 @@ NSE_EQUITY_LIST = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.cs
 NSE_SME_LIST = "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv"
 NSE_ETF_LIST = "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv"
 # Always tracked (prices, fundamentals, risk), so the screener has a real universe to filter
-NIFTY_500_LIST = "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"
+# The 750 largest NSE companies, each with NSE's industry (22 groups): what Indian peers are grouped by
+INDEX_LIST = "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv"
 BSE_BHAVCOPY = "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{day}_F_0000.CSV"
 US_LIST = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqtraded.txt"
 DIRECTORY_LOCK_ID = 7_301_004
@@ -135,7 +136,8 @@ def parse_bse_prices(text: str) -> dict[str, dict]:
 
 def parse_index_members(text: str) -> list[dict]:
     # NSE's index files can hold DUMMY* placeholders (DUMMYHEG) that never trade
-    return [{"ticker": f"{r['Symbol']}.NS", "name": r.get("Company Name") or r["Symbol"]}
+    return [{"ticker": f"{r['Symbol']}.NS", "name": r.get("Company Name") or r["Symbol"],
+             "industry": (r.get("Industry") or "").strip() or None}
             for r in _rows(text) if r.get("Symbol") and not r["Symbol"].startswith("DUMMY")]
 
 
@@ -149,6 +151,12 @@ async def track_index_members(db: AsyncSession, text: str) -> int:
     added = await db.execute(
         pg_insert(Stock).values(members).on_conflict_do_nothing(index_elements=["ticker"]).returning(Stock.ticker)
     )
+    # Members already tracked take NSE's industry too; a company that left the index keeps its last one
+    for industry in {m["industry"] for m in members if m["industry"]}:
+        await db.execute(update(Stock).where(
+            Stock.ticker.in_([m["ticker"] for m in members if m["industry"] == industry]),
+            Stock.industry.is_distinct_from(industry),
+        ).values(industry=industry).execution_options(synchronize_session=False))
     return len(added.all())
 
 
@@ -215,9 +223,9 @@ async def refresh_directory(db: AsyncSession) -> dict[str, int]:
     """Re-load each market whose list downloaded; a failed source keeps yesterday's rows."""
     counts: dict[str, int] = {}
     async with httpx.AsyncClient(timeout=60.0, headers=_HEADERS, follow_redirects=True) as client:
-        nse_text, sme_text, etf_text, bse_text, us_text, nifty500_text = await asyncio.gather(
+        nse_text, sme_text, etf_text, bse_text, us_text, index_text = await asyncio.gather(
             _get(client, NSE_EQUITY_LIST), _get(client, NSE_SME_LIST), _get(client, NSE_ETF_LIST),
-            _latest_bhavcopy(client, date.today()), _get(client, US_LIST), _get(client, NIFTY_500_LIST),
+            _latest_bhavcopy(client, date.today()), _get(client, US_LIST), _get(client, INDEX_LIST),
         )
     # Shares, SME shares and ETFs replace NSE rows together, so one failed list doesn't wipe yesterday's rows;
     # a company moving from SME to the main board could sit in both files for a day, so each ticker is kept once
@@ -241,9 +249,9 @@ async def refresh_directory(db: AsyncSession) -> dict[str, int]:
     if us:
         await _replace(db, us, sorted({*_US_EXCHANGES.values(), "US"}))
         counts["US"] = len(us)
-    newly = await track_index_members(db, nifty500_text) if nifty500_text else 0
+    newly = await track_index_members(db, index_text) if index_text else 0
     newly += await track_listed_equities(db, nse) if nse else 0
-    if nifty500_text or nse:
+    if index_text or nse:
         counts["newly_tracked"] = newly
     # Stocks tracked before they had a name (saved as the bare ticker) take the exchange's name
     listed_name = select(ListedSecurity.name).where(ListedSecurity.ticker == Stock.ticker).scalar_subquery()
