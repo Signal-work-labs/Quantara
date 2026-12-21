@@ -668,6 +668,15 @@ async def _merged(db: DBSession, portfolios: Sequence[Portfolio]) -> tuple[list[
     return list(merged.values()), held_in
 
 
+async def owned_context(db: DBSession, current_user: dict) -> tuple[list[HoldingPerformance], Look, Target]:
+    """Everything the user owns, across portfolios, with what their funds hold and their limits: for judging a
+    stock against what they already have."""
+    portfolios = (await db.execute(select(Portfolio).where(Portfolio.user_id == int(current_user["id"])))).scalars().all()
+    holdings, _ = await _merged(db, portfolios)
+    look, _ = await _look(db, [int(h.ticker) for h in holdings if h.kind == "fund"])
+    return holdings, look, await _target(db, int(current_user["id"]), current_user.get("risk_level"))
+
+
 class SipHolding(BaseModel):
     kind: str = Field(..., description="stock or fund")
     code: str = Field(..., description="ticker, or a fund's scheme code")

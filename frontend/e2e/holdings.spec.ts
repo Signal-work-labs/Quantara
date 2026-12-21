@@ -356,6 +356,33 @@ test('an NSE stock page charts P/E against its median, with the EPS behind it', 
   await expect(page.getByText('P/E ratio')).toHaveCount(0);  // NSE filings only
 });
 
+test('the verdict says what it means for you: owned or not, and how crowded its sector already is', async ({ page }) => {
+  await signedIn(page);
+  const verdict = (you: object) => ({ ticker: 'EXAMPLE.NS', verdict: 'Buy', final_score: 72, reasons: [], missing: [],
+    user_risk_level: 'Moderate', basis: 'ai', pros: [], cons: [], you });
+  await page.route('**/api/v1/recommendations/EXAMPLE.NS/verdict', route => route.fulfill({ json: verdict({
+    action: "Keep, don't add", note: "It's already 24% of your portfolio, above your 20% limit for one company.", held: true,
+    stock_pct: 24, sector: 'Technology', sector_pct: 30, max_stock: 20, max_sector: 35,
+  }) }));
+  await page.goto('/research/EXAMPLE.NS');
+  const card = page.getByRole('region', { name: 'Verdict' });
+  await expect(card.getByRole('heading', { name: "For you: Keep, don't add" })).toBeVisible();
+  await expect(card).toContainText('You own it');
+  await expect(card.getByRole('listitem').filter({ hasText: 'This stock' })).toContainText('24% of your portfolio · limit 20% · over');
+  await expect(card.getByRole('listitem').filter({ hasText: 'Technology' })).toContainText('30% of your portfolio · limit 35%');
+  await expect(card.getByRole('link', { name: "portfolio's Balance check" })).toHaveAttribute('href', '/portfolios');
+
+  await page.route('**/api/v1/recommendations/EXAMPLE.NS/verdict', route => route.fulfill({ json: verdict({
+    action: 'Crowded sector', note: 'Rated Buy, but Technology is 41% of your portfolio, above your 35% limit.', held: false,
+    stock_pct: 0, sector: 'Technology', sector_pct: 41, max_stock: 20, max_sector: 35,
+  }) }));
+  await page.reload();
+  await expect(card.getByRole('heading', { name: 'For you: Crowded sector' })).toBeVisible();
+  await expect(card).toContainText('Not in your portfolios');
+  await expect(card.getByRole('listitem').filter({ hasText: 'This stock' })).toHaveCount(0);  // not owned: no stock share
+  await expect(card.getByRole('listitem').filter({ hasText: 'Technology' })).toContainText('· over');
+});
+
 test('an NSE stock page charts quarterly sales and profit with the net margin', async ({ page }) => {
   await signedIn(page);
   const q = (quarter_end: string, revenue: number, profit: number, margin_pct: number, revenue_yoy_pct: number | null, profit_yoy_pct: number | null) =>

@@ -16,6 +16,8 @@ interface RecommendationResponse {
         };
         explanation: string;
         reasoning_metadata: Record<string, unknown>;
+        verdict?: string | null;
+        you?: { action: string; note: string; held: boolean } | null;
     }>;
     total_count: number;
     user_risk_level: string;
@@ -39,6 +41,7 @@ export const useRecommendations = (options = {}) => {
                 factors: r.scores,
                 weights: r.reasoning_metadata.score_weights as ScoreWeights | undefined,
                 alignment: `${r.scores.risk_alignment_score.toFixed(1)}%`,
+                you: r.you ?? null,
             }));
         },
         ...options

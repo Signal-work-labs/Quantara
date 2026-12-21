@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "react-router-dom"
 import apiClient from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { dataCallLabel } from "@/lib/verdict"
@@ -24,6 +25,53 @@ interface Verdict {
         basis: string | null
     }[]
     adjustments?: { reason: string; points: number }[]
+    you?: ForYou | null
+}
+
+/** The verdict against what the viewer already owns, all portfolios together, counting what their funds hold. */
+interface ForYou {
+    action: string
+    note: string
+    held: boolean
+    stock_pct: number | null
+    sector: string | null
+    sector_pct: number | null
+    max_stock: number
+    max_sector: number
+}
+
+function Share({ label, pct, limit }: { label: string; pct: number; limit: number }) {
+    const over = pct > limit
+    return (
+        <li className="flex justify-between gap-3">
+            <span>{label}</span>
+            <span className={cn("tabular-nums", over && "font-medium text-q-risk-high")}>
+                {pct}% of your portfolio · limit {limit}%{over ? " · over" : ""}
+            </span>
+        </li>
+    )
+}
+
+function ForYouNote({ you }: { you: ForYou }) {
+    return (
+        <div className="mt-3 rounded-lg border border-border/60 bg-muted/30 p-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                <h3 className="text-sm font-semibold text-foreground">For you: {you.action}</h3>
+                <span className="text-[11px] text-muted-foreground">{you.held ? "You own it" : "Not in your portfolios"}</span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">{you.note}</p>
+            {(you.held && you.stock_pct != null) || you.sector_pct != null ? (
+                <ul className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+                    {you.held && you.stock_pct != null && <Share label="This stock" pct={you.stock_pct} limit={you.max_stock} />}
+                    {you.sector && you.sector_pct != null && <Share label={you.sector} pct={you.sector_pct} limit={you.max_sector} />}
+                </ul>
+            ) : null}
+            <p className="mt-2 text-[11px] text-muted-foreground">
+                Counts all your portfolios and the stocks inside your funds. Change the limits in any{" "}
+                <Link to="/portfolios" className="underline underline-offset-2 hover:text-foreground">portfolio's Balance check</Link>.
+            </p>
+        </div>
+    )
 }
 
 const TONE: Record<Verdict["verdict"], string> = {
@@ -72,6 +120,7 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
                     the typical stock, so this describes the numbers and is not a call to sell.
                 </p>
             )}
+            {data?.you && verdict !== "Unrated" && <ForYouNote you={data.you} />}
             {data && verdict === "Unrated" && (
                 <p className="mt-2 text-xs text-muted-foreground">Not enough data on this stock yet to make a call.</p>
             )}
