@@ -2,7 +2,7 @@
 
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Float, String
+from sqlalchemy import Date, DateTime, Float, String, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.clock import utcnow
@@ -45,7 +45,7 @@ class AnnualResult(Base):
 
 
 class QuarterlyEps(Base):
-    """A quarter's EPS from NSE's older results filings (2019 to Dec 2024), for P/E history only.
+    """A quarter's EPS, book value and share count from NSE's older results filings (2019 to Dec 2024), for P/E and P/B history.
 
     Kept apart from quarterly_results so the latest-quarter metrics never read a years-old quarter.
     """
@@ -55,3 +55,6 @@ class QuarterlyEps(Base):
     quarter_end: Mapped[date] = mapped_column(Date, primary_key=True)
     consolidated: Mapped[bool] = mapped_column(primary_key=True)
     eps: Mapped[float | None] = mapped_column(Float, nullable=True, comment="null: the filing has no EPS")
+    book: Mapped[float | None] = mapped_column(Float, nullable=True, comment="Shareholders' equity, rupees: half-year and year ends")
+    shares: Mapped[float | None] = mapped_column(Float, nullable=True, comment="Paid-up capital over face value")
+    book_read: Mapped[bool] = mapped_column(default=True, server_default=false(), nullable=False)

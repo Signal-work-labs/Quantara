@@ -12,17 +12,23 @@ type Range = (typeof RANGES)[number]
 interface ValuationHistory {
     ticker: string
     range: Range
-    points: { date: string; pe: number | null; eps: number | null; stand_in?: boolean }[]
+    points: { date: string; pe: number | null; eps: number | null; pb?: number | null; stand_in?: boolean }[]
     median_pe: number | null
+    median_pb?: number | null
     weekly: boolean
     note: string
 }
 
 const axisTick = { fontSize: 10, fill: "hsl(var(--muted-foreground))" }
 
-/** P/E over time against its own median, with the trailing-year EPS behind it: is it cheap for itself? */
+const METRICS = [{ value: "pe", label: "P/E" }, { value: "pb", label: "P/B" }] as const
+type Metric = (typeof METRICS)[number]["value"]
+
+/** P/E (with the trailing-year EPS behind it) or P/B over time against its own median: is it cheap for itself? */
 export default function ValuationChart({ ticker }: { ticker: string }) {
     const [range, setRange] = useState<Range>("5Y")
+    const [metric, setMetric] = useState<Metric>("pe")
+    const label = metric === "pe" ? "P/E" : "P/B"
     const { data, isLoading, isError } = useQuery({
         queryKey: ["valuationHistory", ticker, range],
         queryFn: async () => (await api.get<ValuationHistory>(`/stocks/${ticker}/valuation`, { params: { range } })).data,
@@ -30,43 +36,50 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
         staleTime: 15 * 60 * 1000,
         retry: false,
     })
-    const latest = data?.points?.findLast(p => p.pe !== null)?.pe ?? null
-    const vsMedian = latest !== null && data?.median_pe ? (latest / data.median_pe - 1) * 100 : null
-    // Stand-in points draw dashed; each run shares its edge points with the solid line so the two join up
+    const latest = data?.points?.findLast(p => p[metric] != null)?.[metric] ?? null
+    const median = (metric === "pe" ? data?.median_pe : data?.median_pb) ?? null
+    const vsMedian = latest !== null && median ? (latest / median - 1) * 100 : null
+    // Stand-in P/E points draw dashed; each run shares its edge points with the solid line so the two join up
     const points = data?.points?.map((p, i, all) => {
+        if (metric === "pb") return { ...p, ratio: p.pb ?? null, standIn: null }
         const near = p.stand_in || all[i - 1]?.stand_in || all[i + 1]?.stand_in
-        return { ...p, pe: p.stand_in ? null : p.pe, peStandIn: near ? p.pe : null }
+        return { ...p, ratio: p.stand_in ? null : p.pe, standIn: near ? p.pe : null }
     })
+    const hasRatio = points?.some(p => p.ratio !== null || p.standIn !== null)
     const fmtDate = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", year: "2-digit" })
 
     return (
         <Card className="bg-card border-border shadow-none rounded-lg">
             <CardHeader className="p-4 pb-2 flex-row items-center justify-between space-y-0 gap-3">
                 <CardTitle className="text-sm font-semibold flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    P/E ratio
+                    {label} ratio
                     {latest !== null && <span className="text-xs font-medium tabular-nums normal-case">{latest.toFixed(1)} now</span>}
-                    {data?.median_pe != null && (
+                    {median != null && (
                         <span className="text-[11px] text-muted-foreground font-normal normal-case tabular-nums">
-                            median {data.median_pe.toFixed(1)} over {range}
+                            median {median.toFixed(1)} over {range}
                             {vsMedian !== null && ` · ${Math.abs(vsMedian).toFixed(0)}% ${vsMedian >= 0 ? "above" : "below"}`}
                         </span>
                     )}
                 </CardTitle>
-                <Segmented label="P/E range" size="xs" value={range} onValueChange={setRange} items={RANGES.map(r => ({ value: r, label: r }))} />
+                <div className="flex gap-2">
+                    <Segmented label="Ratio" size="xs" value={metric} onValueChange={setMetric} items={[...METRICS]} />
+                    <Segmented label={`${label} range`} size="xs" value={range} onValueChange={setRange} items={RANGES.map(r => ({ value: r, label: r }))} />
+                </div>
             </CardHeader>
             <CardContent className="p-4 pt-0">
-                {data?.points?.length ? (
+                {hasRatio ? (
                     <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                        <span><span className="mr-1 inline-block h-0.5 w-4 align-middle bg-primary" aria-hidden="true" />P/E (numbers on the left)</span>
-                        <span><span className="mr-1 inline-block size-2.5 align-middle bg-muted-foreground/25" aria-hidden="true" />Earnings per share over 12 months, to show how they moved (hover for figures)</span>
+                        <span><span className="mr-1 inline-block h-0.5 w-4 align-middle bg-primary" aria-hidden="true" />
+                            {metric === "pe" ? "P/E (numbers on the left)" : "Price over book value per share, from the latest balance sheet"}</span>
+                        {metric === "pe" && <span><span className="mr-1 inline-block size-2.5 align-middle bg-muted-foreground/25" aria-hidden="true" />Earnings per share over 12 months, to show how they moved (hover for figures)</span>}
                     </p>
                 ) : null}
                 <div className="h-64">
                     {isLoading ? (
                         <Skeleton className="h-full" />
-                    ) : isError || !data?.points?.length ? (
+                    ) : isError || !hasRatio ? (
                         <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                            No P/E history for {ticker}: it needs NSE filings with earnings.
+                            No {label} history for {ticker}: it needs NSE filings with {metric === "pe" ? "earnings" : "a balance sheet"}.
                         </div>
                     ) : (
                         <ResponsiveContainer width="100%" height="100%">
@@ -78,24 +91,24 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
                                 <YAxis yAxisId="eps" orientation="right" hide />
                                 <Tooltip
                                     contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", fontSize: "11px" }}
-                                    labelFormatter={(d) => `${data.weekly ? "Week of " : ""}${new Date(`${d}T00:00:00Z`).toLocaleDateString()}`}
+                                    labelFormatter={(d) => `${data?.weekly ? "Week of " : ""}${new Date(`${d}T00:00:00Z`).toLocaleDateString()}`}
                                     formatter={(v, name) => v == null ? ["—", name] : name === "EPS (12 months)" ? [`₹${Number(v).toFixed(2)}`, name] : [Number(v).toFixed(1), name]}
                                 />
-                                <Bar yAxisId="eps" dataKey="eps" name="EPS (12 months)" fill="hsl(var(--muted-foreground))" opacity={0.25} isAnimationActive={false} />
-                                {data.median_pe != null && (
-                                    <ReferenceLine yAxisId="pe" y={data.median_pe} stroke="hsl(var(--muted-foreground))" strokeDasharray="4 4"
-                                        label={{ value: `Median ${data.median_pe.toFixed(1)}`, position: "insideTopLeft", fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
+                                {metric === "pe" && <Bar yAxisId="eps" dataKey="eps" name="EPS (12 months)" fill="hsl(var(--muted-foreground))" opacity={0.25} isAnimationActive={false} />}
+                                {median != null && (
+                                    <ReferenceLine yAxisId="pe" y={median} stroke="hsl(var(--muted-foreground))" strokeDasharray="4 4"
+                                        label={{ value: `Median ${median.toFixed(1)}`, position: "insideTopLeft", fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
                                 )}
-                                <Line yAxisId="pe" type="monotone" dataKey="pe" name="P/E" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} isAnimationActive={false} />
-                                {points?.some(p => p.stand_in) && (
-                                    <Line yAxisId="pe" type="monotone" dataKey="peStandIn" name="P/E (older year)" stroke="hsl(var(--primary))"
+                                <Line yAxisId="pe" type="monotone" dataKey="ratio" name={label} stroke="hsl(var(--primary))" strokeWidth={2} dot={false} isAnimationActive={false} />
+                                {points?.some(p => p.standIn !== null) && (
+                                    <Line yAxisId="pe" type="monotone" dataKey="standIn" name="P/E (older year)" stroke="hsl(var(--primary))"
                                         strokeWidth={2} strokeDasharray="5 4" dot={false} isAnimationActive={false} />
                                 )}
                             </ComposedChart>
                         </ResponsiveContainer>
                     )}
                 </div>
-                {data?.points?.length ? <p className="mt-2 text-[11px] text-muted-foreground">{data.note} Gaps: no recent filing, or a loss.</p> : null}
+                {hasRatio ? <p className="mt-2 text-[11px] text-muted-foreground">{data?.note} Gaps: {metric === "pe" ? "no recent filing, or a loss" : "no recent balance sheet, or negative equity"}.</p> : null}
             </CardContent>
         </Card>
     )

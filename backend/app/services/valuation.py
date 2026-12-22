@@ -1,4 +1,5 @@
-"""P/E over time against its own median, for NSE stocks: each close over the trailing-year EPS known at that date.
+"""P/E and P/B over time against their own medians, for NSE stocks: each close over the trailing-year EPS (or the book
+value per share) known at that date.
 
 EPS comes from the company's quarterly filings: NSE's older results API (XBRL from 2019 to Dec 2024), then the
 integrated filings stored in quarterly_results (2025 on). A quarter's EPS counts from its quarter end, as Screener
@@ -40,7 +41,7 @@ async def store_past_eps(db: AsyncSession, ticker: str, consolidated: bool, now:
         return
     _fetched[(ticker, consolidated)] = now  # shortcut: per process, so a restart reads the list again
     have = set((await db.execute(select(QuarterlyEps.quarter_end).where(
-        QuarterlyEps.ticker == ticker, QuarterlyEps.consolidated == consolidated))).scalars())
+        QuarterlyEps.ticker == ticker, QuarterlyEps.consolidated == consolidated, QuarterlyEps.book_read))).scalars())
     rows = await nse_market.nse_json(QUARTERLY_PATH.format(symbol=quote(ticker.removesuffix(".NS"), safe="")), ttl=0)
     links = earnings.pick_annual(rows if isinstance(rows, list) else [], consolidated)  # newest filing per period end
     for quarter_end, url in sorted(links.items()):
@@ -52,10 +53,25 @@ async def store_past_eps(db: AsyncSession, ticker: str, consolidated: bool, now:
         except filing_provider.FilingError as e:
             logger.warning(f"Quarter XBRL unavailable for {ticker} {quarter_end}: {e}")
             continue  # tried again tomorrow
-        eps = earnings._value(body.decode("utf-8-sig", errors="replace"), earnings._EPS_TAGS)
+        figures = parse_past_quarter(body.decode("utf-8-sig", errors="replace"))
         await db.execute(insert(QuarterlyEps).values(ticker=ticker, quarter_end=quarter_end, consolidated=consolidated,
-                                                     eps=eps).on_conflict_do_nothing())
+                                                     book_read=True, **figures)
+                         .on_conflict_do_update(index_elements=["ticker", "quarter_end", "consolidated"],
+                                                set_={"book": figures["book"], "shares": figures["shares"], "book_read": True}))
     await db.commit()
+
+
+def parse_past_quarter(xml: str) -> dict[str, float | None]:
+    """EPS, shares (paid-up capital over face value) and, at half-year and year ends, shareholders' equity.
+
+    Before 2023 most filings give equity only at the year end, as share capital plus reserves; banks always do.
+    """
+    capital, face = earnings._value(xml, ("PaidUpValueOfEquityShareCapital",)), earnings._value(xml, ("FaceValueOfEquityShareCapital",))
+    reserves = earnings._value(xml, ("ReserveExcludingRevaluationReserves",), "FourD")
+    book = earnings._value(xml, ("EquityAttributableToOwnersOfParent",), "OneI") or (
+        capital + reserves if capital and reserves else None)
+    return {"eps": earnings._value(xml, earnings._EPS_TAGS), "book": book,
+            "shares": capital / face if capital and face and face > 0 else None}
 
 
 async def preload_past_eps(db: AsyncSession, tickers: list[str]) -> int:
@@ -85,6 +101,16 @@ def eps_steps(quarters: list[Quarter]) -> list[tuple[date, float]]:
         if 250 <= (year[0][0] - year[3][0]).days <= 290 and all(eps is not None for _, eps in year):
             steps.append((year[0][0], sum(eps or 0 for _, eps in year)))
     return sorted(steps)
+
+
+def book_steps(books: list[tuple[date, float | None, float | None]]) -> list[tuple[date, float]]:
+    """(date, book value per share) oldest first, from (date, equity, shares); a filing without shares uses the last known."""
+    steps, shares = [], None
+    for day, book, count in sorted(books):
+        shares = count or shares
+        if book is not None and shares:
+            steps.append((day, book / shares))
+    return steps
 
 
 def pe_series(closes: list[tuple[date, float]], steps: list[tuple[date, float]],
@@ -119,6 +145,7 @@ def stood_in(day: date, bridges: list[tuple[date, date]]) -> bool:
 
 
 def median_pe(points: list[tuple[date, float | None, float | None]]) -> float | None:
+    """Median of the ratio column; pe_series over book_steps gives P/B, so this serves both."""
     values = [pe for _, pe, _ in points if pe is not None]
     return round(median(values), 1) if values else None
 

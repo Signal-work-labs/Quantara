@@ -719,16 +719,18 @@ class ValuationPoint(BaseModel):
     date: str
     pe: float | None = Field(None, description="null: no recent filing, or a loss")
     eps: float | None = Field(None, description="EPS behind this P/E: last audited year or last four quarters")
+    pb: float | None = Field(None, description="Price to book value per share; null: no recent balance sheet, or negative equity")
     stand_in: bool = Field(False, description="A quarter is missing on NSE: an older trailing year stands in")
 
 
 class ValuationHistory(BaseModel):
-    """P/E over time against its own median, from NSE filings and split-adjusted closes."""
+    """P/E and P/B over time against their own medians, from NSE filings and split-adjusted closes."""
 
     ticker: str
     range: str
     points: list[ValuationPoint]
     median_pe: float | None
+    median_pb: float | None = None
     weekly: bool
     note: str
 
@@ -767,26 +769,34 @@ async def get_valuation_history(
     except Exception as e:  # NSE down: chart what is stored
         logger.warning(f"Past EPS refresh failed for {key[0]}: {e}")
         await db.rollback()
-    past = (await db.execute(select(QuarterlyEps.quarter_end, QuarterlyEps.eps).where(
+    past = (await db.execute(select(QuarterlyEps.quarter_end, QuarterlyEps.eps, QuarterlyEps.book, QuarterlyEps.shares).where(
         QuarterlyEps.ticker == key[0], QuarterlyEps.consolidated == consolidated))).tuples().all()
-    eps_by_quarter = dict(past) | {q.quarter_end: q.eps for q in quarters if q.consolidated == consolidated}
+    current = [q for q in quarters if q.consolidated == consolidated]
+    eps_by_quarter = {end: eps for end, eps, _, _ in past} | {q.quarter_end: q.eps for q in current}
+    # Integrated filings carry no share count, so it comes from profit over EPS (a weighted average, close enough)
+    books = [(end, book, shares) for end, _, book, shares in past] + [
+        (q.quarter_end, q.owners_equity, q.owners_profit / q.eps if q.owners_profit and q.eps and abs(q.eps) >= 0.1 else None)
+        for q in current]
     try:
         closes, splits = await _yahoo(valuation.yahoo_closes, key[0], *_VALUATION_RANGES[range])
     except Exception:
         closes, splits = [], []
     steps = valuation.eps_steps(list(eps_by_quarter.items()))
     series = valuation.pe_series(closes, steps, splits)
-    while series and series[0][1] is None:  # before the first filing
+    pb = {d: ratio for d, ratio, _ in valuation.pe_series(closes, valuation.book_steps(books), splits)}
+    while series and series[0][1] is None and pb.get(series[0][0]) is None:  # before the first filing
         series.pop(0)
-    if not any(pe is not None for _, pe, _ in series):
-        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No P/E history for {key[0]}: no filings with EPS, or losses")
+    if not any(pe is not None or pb.get(d) is not None for d, pe, _ in series):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"No P/E or P/B history for {key[0]}: no filings with EPS or equity")
     bridges = [(a, b) for a, b in valuation.bridged(steps) if series and b > series[0][0]]
     result = ValuationHistory(
         ticker=key[0], range=range, weekly=range != "1Y",
         median_pe=valuation.median_pe([p for p in series if not valuation.stood_in(p[0], bridges)]),
-        points=[ValuationPoint(date=d.isoformat(), pe=pe, eps=eps, stand_in=valuation.stood_in(d, bridges))
+        median_pb=valuation.median_pe([(d, pb.get(d), None) for d, _, _ in series]),
+        points=[ValuationPoint(date=d.isoformat(), pe=pe, eps=eps, pb=pb.get(d), stand_in=valuation.stood_in(d, bridges))
                 for d, pe, eps in series],
-        note=f"EPS from NSE {'consolidated' if consolidated else 'standalone'} filings; prices from Yahoo, split-adjusted."
+        note=f"EPS and book value from NSE {'consolidated' if consolidated else 'standalone'} filings (book value yearly"
+        " before 2023, half-yearly since); prices from Yahoo, split-adjusted."
         + "".join(f" Dashed: NSE has no filing for the quarter after {a:%b %Y}, so the year to {a:%b %Y} stands in"
                   f" until {b:%b %Y}, left out of the median." for a, b in bridges),
     )
