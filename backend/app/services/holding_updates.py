@@ -85,6 +85,27 @@ def upcoming_events(events: dict, tickers: set[str], today: date) -> dict[str, l
     return out
 
 
+PART_NAMES = {"research_score": "research outlook", "signal_score": "market signals",
+              "risk_alignment_score": "fit with your risk profile", "macro_fit_score": "macro fit"}
+
+
+def moved_most(before: VerdictSnapshot, after: VerdictSnapshot) -> str:
+    """The part whose weighted change moved the score most (", mostly the research outlook 60 → 72"), or ""."""
+    from app.services.recommendation_engine import RecommendationEngine
+
+    weights = {"research_score": "research", "signal_score": "signal",
+               "risk_alignment_score": "risk_alignment", "macro_fit_score": "macro_fit"}
+    moves = []
+    for part, key in weights.items():
+        a, b = getattr(before, part), getattr(after, part)
+        if a is not None and b is not None:
+            moves.append((abs(b - a) * RecommendationEngine.WEIGHTS[key], part, a, b))
+    if not moves or max(moves)[0] < 0.5:  # under half a point: nothing stands out
+        return ""
+    _, part, a, b = max(moves)
+    return f", mostly the {PART_NAMES[part]} {a:.0f} → {b:.0f}"
+
+
 async def holding_updates(
     db: AsyncSession, tickers: set[str], user_id: int, risk_level: str, events: dict, today: date
 ) -> dict[str, list[HoldingUpdate]]:
@@ -137,7 +158,7 @@ async def holding_updates(
             tone = {"Buy": "good", "Avoid": "bad"}.get(after.verdict, "neutral")
             found[after.ticker].append(HoldingUpdate("verdict", after.day, (
                 f"Verdict changed: {before.verdict} → {after.verdict} "
-                f"(score {before.final_score:.0f} → {after.final_score:.0f})"), tone))
+                f"(score {before.final_score:.0f} → {after.final_score:.0f}{moved_most(before, after)})"), tone))
 
     for items in found.values():
         items.sort(key=lambda u: u.day, reverse=True)

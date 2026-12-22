@@ -28,6 +28,7 @@ async def test_snapshot_records_each_rated_stock_once_a_day(db_session):
         select(VerdictSnapshot).where(VerdictSnapshot.risk_level == "Moderate")
     )).scalar_one()
     assert moderate.verdict == "Buy" and moderate.price == 100.0
+    assert moderate.research_score is not None and moderate.risk_alignment_score is not None  # the score's parts
 
 
 @pytest.mark.asyncio
@@ -83,3 +84,15 @@ async def test_track_record_endpoint_only_takes_known_horizons(client):
     ok = await client.get("/api/v1/recommendations/track-record?horizon_days=90", headers=headers)
     assert ok.status_code == 200 and ok.json()["verdicts"] == [] and ok.json()["risk_level"] == "Moderate"
     assert (await client.get("/api/v1/recommendations/track-record?horizon_days=7", headers=headers)).status_code == 422
+
+
+def test_a_verdict_change_names_the_part_that_moved_the_score_most():
+    from app.services.holding_updates import moved_most
+
+    def snap(research, signal, fit=70.0, macro=50.0):
+        return VerdictSnapshot(research_score=research, signal_score=signal, risk_alignment_score=fit, macro_fit_score=macro)
+
+    # Research moved 12 points (×0.4 = 4.8), signals 10 (×0.3 = 3.0): research is named
+    assert moved_most(snap(60, 50), snap(72, 60)) == ", mostly the research outlook 60 → 72"
+    assert moved_most(snap(60, 50), snap(60, 51)) == ""  # 0.3 of a point: nothing stands out
+    assert moved_most(VerdictSnapshot(), snap(72, 60)) == ""  # taken before the parts were stored

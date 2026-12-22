@@ -16,13 +16,18 @@ from app.core.logging import get_logger
 from app.models.signal import Signal
 from app.models.stock import Stock
 from app.models.verdict_snapshot import VerdictSnapshot
-from app.services.recommendation_engine import RecommendationEngine, signal_score
+from app.services.recommendation_engine import (
+    RecommendationEngine,
+    RecommendationScore,
+    signal_score,
+)
 
 logger = get_logger(__name__)
 engine = RecommendationEngine()
 
 RISK_LEVELS = ("Conservative", "Moderate", "Aggressive")
 DEFAULT_TOLERANCE = 60.0
+SCORE_PARTS = ("research_score", "signal_score", "risk_alignment_score", "macro_fit_score")
 # A snapshot price within this many days after the horizon counts (weekends, days the job didn't run)
 PRICE_LOOKAHEAD_DAYS = 7
 
@@ -32,6 +37,7 @@ class StockVerdict:
     verdict: str
     final_score: float
     reasons: list[str]
+    scores: RecommendationScore | None = None
 
 
 async def verdict_for(db: AsyncSession, stock: Stock, risk_level: str, tolerance: float | None) -> StockVerdict | None:
@@ -47,7 +53,7 @@ async def verdict_for(db: AsyncSession, stock: Stock, risk_level: str, tolerance
         top_n=1,
     )
     label, reasons = engine.verdict(rec.scores)
-    return StockVerdict(label, rec.scores.final_score, reasons)
+    return StockVerdict(label, rec.scores.final_score, reasons, rec.scores)
 
 
 async def snapshot_verdicts(db: AsyncSession, day: date | None = None) -> int:
@@ -62,7 +68,8 @@ async def snapshot_verdicts(db: AsyncSession, day: date | None = None) -> int:
             v = await verdict_for(db, stock, level, None)
             if v is not None:
                 rows.append({"day": day, "ticker": stock.ticker, "risk_level": level, "verdict": v.verdict,
-                             "final_score": round(v.final_score, 2), "price": stock.price})
+                             "final_score": round(v.final_score, 2), "price": stock.price,
+                             **{part: round(getattr(v.scores, part), 2) for part in SCORE_PARTS if v.scores}})
     if rows:
         await db.execute(insert(VerdictSnapshot).values(rows).on_conflict_do_nothing(constraint="uq_verdict_snapshot_day"))
         await db.commit()
