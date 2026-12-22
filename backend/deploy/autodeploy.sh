@@ -6,14 +6,14 @@ set -uo pipefail
 ROOT=${ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}
 # git checkout below rewrites this file; bash reads scripts as it runs, so run from a copy
 if [ -z "${FROM_COPY:-}" ]; then
-  script_copy=$(mktemp) || exit 1
-  trap 'rm -f "$script_copy"' EXIT
-  cp -- "$0" "$script_copy" || exit 1
-  ROOT="$ROOT" BRANCH="${BRANCH:-}" FROM_COPY=1 bash "$script_copy"
+  controller=$(cd "$(dirname "$0")" && pwd) || exit 1
+  scratch=$(mktemp -d) || exit 1
+  trap 'rm -rf "$scratch"' EXIT
+  cp -- "$0" "$controller/check_ci.py" "$scratch/" || exit 1
+  ROOT="$ROOT" BRANCH="${BRANCH:-}" FROM_COPY=1 CHECK_CI="$scratch/check_ci.py" bash "$scratch/$(basename "$0")"
   exit $?
 fi
 cd "$ROOT" || exit 1
-REPO=de-ansh/Quantara
 BRANCH=${BRANCH:-main}   # override only to test a branch by hand
 DC=(docker compose -f backend/docker-compose.yml -f backend/docker-compose.prod.yml)
 state=$(git rev-parse --absolute-git-dir) || exit 1
@@ -29,14 +29,25 @@ notify() {  # one line to the Slack webhook, if configured
     --data "$(python3 -c 'import json,sys; print(json.dumps({"text": sys.argv[1]}))' "$1")" "$hook" >/dev/null
 }
 
-git fetch -q origin "$BRANCH" || { log "fetch failed"; exit 1; }
-old=$(git rev-parse HEAD); new=$(git rev-parse "origin/$BRANCH")
+check_ci=${CHECK_CI:?controller validator is required}
+REPO=$(curl -fsS -m 20 "https://api.github.com/repositories/1159879100" |
+  python3 "$check_ci" repository) ||
+  { log "GitHub repository identity unavailable, retrying next run"; exit 0; }
+canonical="https://github.com/${REPO,,}.git"
+origin=$(git remote get-url origin) || exit 1
+if [ "${origin,,}" != "${canonical,,}" ] && [ "${origin,,}" != "${canonical%.git}" ]; then
+  log "Origin does not match the verified Quantara repository; operator review required"
+  exit 1
+fi
+git check-ref-format "refs/heads/$BRANCH" || { log "invalid branch"; exit 1; }
+git fetch -q --no-tags origin "refs/heads/$BRANCH" || { log "fetch failed"; exit 1; }
+old=$(git rev-parse --verify HEAD) || exit 1
+new=$(git rev-parse --verify 'FETCH_HEAD^{commit}') || exit 1
 [ "$old" = "$new" ] && exit 0
 [ -f "$skip" ] && [ "$(cat "$skip")" = "$new" ] && exit 0  # already refused
 
 # The main commit may be a merge/rebase; allow the precisely associated PR head.
 # Fail closed on missing, incomplete, or untrusted CI results.
-check_ci=backend/deploy/check_ci.py
 ci_sha=$(curl -fsS -m 20 "https://api.github.com/repos/$REPO/commits/$new/pulls" |
   python3 "$check_ci" pr-head "$new" "$REPO" "$BRANCH") ||
   { log "GitHub PR lookup failed, retrying next run"; exit 0; }

@@ -181,3 +181,27 @@ version itself. Before merging/activating, arrange a reviewed maintenance window
 and pause the old timer using the host's normal operator procedure. Review the
 running image pair and schema, then install/activate the reviewed controller
 and verify timer state. Do not assume opening this PR changes production.
+
+### Reviewed GitHub organization cutover
+
+The launcher validates public GitHub metadata for immutable repository ID
+`1159879100`. It accepts only `de-ansh/Quantara` or
+`Signal-work-labs/Quantara`, requires the HTTPS origin to match GitHub's
+canonical answer, and never trusts an old-name redirect for the CI lookup.
+Historical PR metadata is eligible only for this same repository ID and
+approved name. Missing or incomplete checks still block the release, and the
+timer does not rerun workflows. No PAT, GitHub App, or deploy key is required
+for this public repository.
+
+Before merge, transfer or activation, arrange a separate operator-approved
+maintenance window: hold the old timer, verify no deploy is in progress, and
+record the live checkout, healthy app image IDs, and schema revision. Preserve
+the running services, volumes, and backups. After transfer, verify GitHub's
+canonical identity, rules, PRs, Actions and Pages, then update the VPS HTTPS
+origin under separate approval. Do not rely on the old launcher reading the
+new owner automatically. Use a clean, verified copy of the reviewed launcher
+and its validator together, with `ROOT` pointing at the actual deployment
+checkout, or install them as part of an approved release; do not advance the
+live checkout just to install the launcher. Resume only after verifying the
+exact candidate checks and compatible schema. Follow the existing backup
+and rollback gate; a migration or unhealthy baseline still requires review.

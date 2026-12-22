@@ -9,21 +9,35 @@ REQUIRED = frozenset({"backend", "frontend", "backend-dependencies", "frontend-d
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
+REPOSITORY_ID = 1159879100
+REPOSITORY_NAMES = frozenset({"de-ansh/quantara", "signal-work-labs/quantara"})
+
+
+def repository_identity(payload: object) -> str:
+    """Return GitHub's canonical name only for Quantara's fixed repository ID and approved owners."""
+    if not isinstance(payload, dict) or payload.get("id") != REPOSITORY_ID:
+        return ""
+    full_name = payload.get("full_name")
+    return full_name if isinstance(full_name, str) and full_name.lower() in REPOSITORY_NAMES else ""
+
+
 def merged_pr_head(payload: object, commit: str, repository: str, branch: str) -> str:
     """Use only a PR merged into this repo/branch as precisely this commit."""
-    if not isinstance(payload, list):
+    if repository.lower() not in REPOSITORY_NAMES or not SHA.fullmatch(commit) or not isinstance(payload, list):
         return ""
     heads = set()
     for pr in payload:
         if not isinstance(pr, dict):
             continue
-        base = pr.get("base") or {}
-        head = (pr.get("head") or {}).get("sha")
+        base, head_info = pr.get("base"), pr.get("head")
+        if not isinstance(base, dict) or not isinstance(head_info, dict):
+            continue
+        head = head_info.get("sha")
         if (
             pr.get("merged_at")
             and pr.get("merge_commit_sha") == commit
             and base.get("ref") == branch
-            and ((base.get("repo") or {}).get("full_name") or "").lower() == repository.lower()
+            and repository_identity(base.get("repo"))
             and isinstance(head, str)
             and SHA.fullmatch(head)
         ):
@@ -62,7 +76,14 @@ def check_status(payload: object, commit: str) -> str:
 
 
 if __name__ == "__main__":
-    mode, commit, *args = sys.argv[1:]
+    mode, *params = sys.argv[1:]
+    if mode == "repository" and not params:
+        repository = repository_identity(json.load(sys.stdin))
+        if not repository:
+            raise SystemExit("GitHub repository identity could not be verified")
+        print(repository)
+        raise SystemExit(0)
+    commit, *args = params
     if mode == "pr-head" and len(args) == 2:
         print(merged_pr_head(json.load(sys.stdin), commit, *args))
     elif mode == "checks" and not args:
