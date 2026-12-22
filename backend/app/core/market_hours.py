@@ -36,14 +36,29 @@ def quote_cutoffs(now: datetime) -> tuple[datetime, datetime]:
     if nse_open(now):
         india = max(ist - timedelta(minutes=30), datetime.combine(ist.date(), time(9, 15), IST))
     else:
-        session = ist.date()
-        if ist.time() < time(9, 15) or not trading_day(session):
-            session -= timedelta(days=1)
-        while not trading_day(session):
-            session -= timedelta(days=1)
-        india = datetime.combine(session, time(15, 0), IST)
+        india = _session_close(now)
     # Until an exchange calendar is wired for other markets, prefer unranked over stale.
     return india.astimezone(UTC).replace(tzinfo=None), now.replace(tzinfo=None) - timedelta(hours=24)
+
+
+def _session_close(now: datetime) -> datetime:
+    """15:00 IST of the latest NSE session that has finished (or is still open, outside market hours)."""
+    ist = now.astimezone(IST)
+    session = ist.date()
+    if nse_open(now) or ist.time() < time(9, 15) or not trading_day(session):
+        session -= timedelta(days=1)
+    while not trading_day(session):
+        session -= timedelta(days=1)
+    return datetime.combine(session, time(15, 0), IST)
+
+
+def last_close_cutoff(now: datetime) -> datetime:
+    """Oldest Indian quote a screen still ranks, in naive UTC: the last finished session's close.
+
+    Mid-session, only stocks someone watches get live quotes, so a screen holding out for those would shrink to them.
+    """
+    now = now.replace(tzinfo=UTC) if now.tzinfo is None else now.astimezone(UTC)
+    return _session_close(now).astimezone(UTC).replace(tzinfo=None)
 
 
 def quote_fresh(ticker: str, observed: datetime | None, now: datetime) -> bool:
