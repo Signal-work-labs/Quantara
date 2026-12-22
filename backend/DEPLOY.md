@@ -37,7 +37,7 @@ be empty from this server.
 ```bash
 curl -fsSL https://get.docker.com | sh
 sudo usermod -aG docker "$USER" && newgrp docker
-git clone https://github.com/de-ansh/Quantara.git && cd Quantara/backend
+git clone https://github.com/Signal-work-labs/Quantara.git && cd Quantara/backend
 ```
 
 Copy your `.env` up from your machine (`scp backend/.env <vm>:Quantara/backend/.env`), then add
