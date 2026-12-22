@@ -174,9 +174,10 @@ async def maturities(db: AsyncSession, user_id: int, today: date) -> list[str]:
 
 
 async def verdict_changes(db: AsyncSession, tickers: set[str], risk_level: str, today: date, back: timedelta) -> str | None:
-    """"Verdicts changed since Mon 07 Dec: Example Labs Hold → Buy", comparing the latest record with the last one
-    at least `back` older; None when nothing changed or there is no record that far back."""
+    """"Verdicts changed since Mon 07 Dec: Example Labs Hold → Buy (mostly the research outlook 60 → 72)", comparing
+    the latest record with the last one at least `back` older; None when nothing changed or there is no record that far back."""
     from app.models.verdict_snapshot import VerdictSnapshot
+    from app.services.holding_updates import moved_most
 
     if not tickers:
         return None
@@ -189,16 +190,20 @@ async def verdict_changes(db: AsyncSession, tickers: set[str], risk_level: str, 
     earlier = next((d for d in days if d <= latest - back), None)
     if earlier is None:
         return None
-    rows = (await db.execute(select(VerdictSnapshot.day, VerdictSnapshot.ticker, VerdictSnapshot.verdict).where(
+    rows = (await db.execute(select(VerdictSnapshot).where(
         VerdictSnapshot.day.in_((latest, earlier)), VerdictSnapshot.ticker.in_(tickers), VerdictSnapshot.risk_level == risk_level,
-    ))).all()
-    now = {t: v for d, t, v in rows if d == latest}
-    before = {t: v for d, t, v in rows if d == earlier}
-    changed = sorted(t for t in now if t in before and now[t] != before[t])
+    ))).scalars().all()
+    now = {r.ticker: r for r in rows if r.day == latest}
+    before = {r.ticker: r for r in rows if r.day == earlier}
+    changed = sorted(t for t in now if t in before and now[t].verdict != before[t].verdict)
     if not changed:
         return None
     names = dict(zip(changed, await _names(db, changed), strict=True))
-    return f"Verdicts changed since {earlier:%a %d %b}: " + "; ".join(f"{names[t]} {before[t]} → {now[t]}" for t in changed)
+
+    def change(t: str) -> str:
+        why = moved_most(before[t], now[t]).removeprefix(", ")
+        return f"{names[t]} {before[t].verdict} → {now[t].verdict}" + (f" ({why})" if why else "")
+    return f"Verdicts changed since {earlier:%a %d %b}: " + "; ".join(change(t) for t in changed)
 
 
 async def _names(db: AsyncSession, tickers: list[str]) -> list[str]:

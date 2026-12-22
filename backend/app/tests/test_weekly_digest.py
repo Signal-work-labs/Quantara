@@ -130,3 +130,14 @@ async def test_weekly_dm_lists_verdicts_that_changed_over_the_week(db_session):
     assert await verdict_changes(db_session, {"STEADY.NS"}, "Moderate", monday, timedelta(days=7)) is None
     assert await verdict_changes(db_session, {"EXLABS.NS"}, "Moderate", monday, timedelta(days=30)) is None  # no record that old
     assert line in weekly_text([("Example Labs", 110.0, 100.0)], 1.0, [], 0, [], monday, line)
+
+    # With the score's parts stored, the line says what moved it
+    db_session.add_all([
+        VerdictSnapshot(day=date(2026, 12, 15), ticker="EXLABS.NS", risk_level="Moderate", verdict="Buy", final_score=62, price=10,
+                        research_score=60, signal_score=50, risk_alignment_score=70, macro_fit_score=50),
+        VerdictSnapshot(day=date(2026, 12, 16), ticker="EXLABS.NS", risk_level="Moderate", verdict="Hold", final_score=55, price=10,
+                        research_score=44, signal_score=51, risk_alignment_score=70, macro_fit_score=50),
+    ])
+    await db_session.commit()
+    why = await verdict_changes(db_session, {"EXLABS.NS"}, "Moderate", date(2026, 12, 16), timedelta(days=1))
+    assert why == "Verdicts changed since Tue 15 Dec: Example Labs Buy → Hold (mostly the research outlook 60 → 44)"
