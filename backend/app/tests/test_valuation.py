@@ -38,3 +38,21 @@ def test_a_missing_quarter_is_bridged_by_the_year_before_and_a_long_hole_is_not(
     bridge = bridged(steps)
     assert not stood_in(date(2025, 2, 1), bridge)  # the Mar 2025 quarter hadn't ended: Dec 2024's year is right
     assert stood_in(date(2025, 4, 15), bridge) and not stood_in(date(2026, 4, 15), bridge)
+
+
+async def test_preload_reads_held_nse_stocks_on_their_filing_basis_and_skips_the_rest(db_session, monkeypatch):
+    from app.models.quarterly_result import QuarterlyResult
+    from app.services import valuation
+
+    db_session.add(QuarterlyResult(ticker="STD.NS", quarter_end=date(2026, 9, 30), consolidated=False))
+    await db_session.commit()
+    calls = []
+
+    async def store(db, ticker, consolidated):
+        if ticker == "DOWN.NS":
+            raise RuntimeError("NSE refused")
+        calls.append((ticker, consolidated))
+
+    monkeypatch.setattr(valuation, "store_past_eps", store)
+    assert await valuation.preload_past_eps(db_session, ["STD.NS", "NEW.NS", "DOWN.NS", "AAPL", "X.BO"]) == 2
+    assert calls == [("STD.NS", False), ("NEW.NS", True)]

@@ -64,6 +64,11 @@ async def run_periodic_held_research(interval_seconds: int = HELD_RESEARCH_INTER
     async def _job() -> None:
         async with AsyncSessionLocal() as db:
             logger.info(f"Nightly research refreshed {await refresh_held_research(db)} watched/held stocks")
+            from app.services.live_prices import watched_tickers
+            from app.services.valuation import preload_past_eps
+
+            # The first P/E chart otherwise waits on ~20 NSE filing downloads; Yahoo prices stay on demand
+            logger.info(f"Past EPS preloaded for {await preload_past_eps(db, await watched_tickers(db))} stocks")
 
     while True:
         try:
