@@ -50,7 +50,9 @@ done
 
 # Archive exact tracked files; no secrets, local edits, or untracked files in candidate build contexts.
 mkdir "$scratch/tree"
-git -C "$root" archive "$new" | tar -xf - -C "$scratch/tree"  # from the root: in backend/ it would archive only backend/
+# From the root (in backend/ it packs only backend/), with umask 022: under 077 the files land 0600 in the image,
+# unreadable to its non-root user
+(umask 022; git -C "$root" archive "$new" | tar -xf - -C "$scratch/tree")
 cat > "$scratch/build.yml" <<BUILD
 services:
   backend:
