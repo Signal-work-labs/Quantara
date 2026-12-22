@@ -58,6 +58,24 @@ async def store_past_eps(db: AsyncSession, ticker: str, consolidated: bool, now:
     await db.commit()
 
 
+async def preload_past_eps(db: AsyncSession, tickers: list[str]) -> int:
+    """Store past EPS for these NSE stocks ahead of their first P/E chart; returns how many were read."""
+    from app.models.quarterly_result import QuarterlyResult
+
+    done = 0
+    for ticker in [t for t in tickers if t.endswith(".NS")]:
+        # Same basis the chart uses: the latest filing's (consolidated when nothing is filed yet)
+        latest = (await db.execute(select(QuarterlyResult.consolidated).where(QuarterlyResult.ticker == ticker)
+                                   .order_by(QuarterlyResult.quarter_end.desc()).limit(1))).scalar()
+        try:
+            await store_past_eps(db, ticker, True if latest is None else latest)
+            done += 1
+        except Exception as e:  # NSE down for one stock: the chart reads it on first open instead
+            logger.warning(f"Past EPS preload failed for {ticker}: {e}")
+            await db.rollback()
+    return done
+
+
 def eps_steps(quarters: list[Quarter]) -> list[tuple[date, float]]:
     """(quarter end, trailing-year EPS) oldest first, for each run of four quarters in a row that all have EPS."""
     newest_first = sorted(quarters, reverse=True)
