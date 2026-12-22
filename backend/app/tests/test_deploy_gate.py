@@ -1,6 +1,12 @@
 """Check the release gate against synthetic GitHub API responses."""
 
-from deploy.check_ci import REQUIRED, check_status, merged_pr_head
+from deploy.check_ci import (
+    REPOSITORY_ID,
+    REQUIRED,
+    check_status,
+    merged_pr_head,
+    repository_identity,
+)
 
 COMMIT = "a" * 40
 OTHER_COMMIT = "b" * 40
@@ -49,7 +55,7 @@ def test_pr_head_selected_only_for_exact_merge_and_destination():
     pr = {
         "merged_at": "2026-12-17T08:04:08Z",
         "merge_commit_sha": COMMIT,
-        "base": {"ref": "main", "repo": {"full_name": REPO}},
+        "base": {"ref": "main", "repo": {"full_name": REPO, "id": REPOSITORY_ID}},
         "head": {"sha": OTHER_COMMIT},
     }
     assert merged_pr_head([pr], COMMIT, REPO, "main") == OTHER_COMMIT
@@ -57,3 +63,22 @@ def test_pr_head_selected_only_for_exact_merge_and_destination():
     assert merged_pr_head([pr], OTHER_COMMIT, REPO, "main") == ""
     assert merged_pr_head([pr], COMMIT, "example/other", "main") == ""
     assert merged_pr_head([pr], COMMIT, REPO, "test") == ""
+
+def test_canonical_name_requires_fixed_repository_id_and_approved_owner():
+    destination = "Signal-work-labs/Quantara"
+    assert repository_identity({"id": REPOSITORY_ID, "full_name": REPO}) == REPO
+    assert repository_identity({"id": REPOSITORY_ID, "full_name": destination}) == destination
+    assert repository_identity({"id": REPOSITORY_ID + 1, "full_name": destination}) == ""
+    assert repository_identity({"id": REPOSITORY_ID, "full_name": "other/Quantara"}) == ""
+    assert repository_identity({"id": str(REPOSITORY_ID), "full_name": destination}) == ""
+    assert repository_identity({}) == ""
+
+
+def test_pretransfer_merge_metadata_works_only_for_the_same_repository():
+    destination = "Signal-work-labs/Quantara"
+    details = {"merged_at": "2026-12-17T08:04:08Z", "merge_commit_sha": COMMIT, "head": {"sha": OTHER_COMMIT}}
+    for slug in (REPO, destination):
+        base = {"ref": "main", "repo": {"id": REPOSITORY_ID, "full_name": slug}}
+        assert merged_pr_head([{**details, "base": base}], COMMIT, destination, "main") == OTHER_COMMIT
+        base["repo"]["id"] = REPOSITORY_ID + 1
+        assert merged_pr_head([{**details, "base": base}], COMMIT, destination, "main") == ""
