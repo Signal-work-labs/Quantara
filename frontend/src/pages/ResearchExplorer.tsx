@@ -33,6 +33,8 @@ const PAGE_SIZE = 25
 const traded = (value: number, ticker: string) =>
     isIndianAsset(ticker) ? `₹${(value / 1e7).toLocaleString("en-IN", { maximumFractionDigits: 0 })} Cr` : `$${(value / 1e6).toFixed(0)}M`
 
+interface StockGroups { sectors: { name: string; count: number }[]; industries: { name: string; count: number }[] }
+
 interface SavedScreen { id: number; name: string; filters: Record<string, string>; sort: string }
 
 /** Fundamental screens: API parameter -> label; all percents except debt/equity (a ratio). */
@@ -56,6 +58,8 @@ const FUNDAMENTALS = [
     { key: "from_high_min", label: "Within % of 52-wk high (e.g. -5)" },
     { key: "from_low_max", label: "Max % above 52-wk low" },
     { key: "turnover_min_cr", label: "Min avg traded value (₹ Cr/day, Indian stocks)" },
+    { key: "market_cap_min_cr", label: "Min market cap (₹ Cr, Indian stocks)" },
+    { key: "market_cap_max_cr", label: "Max market cap (₹ Cr, Indian stocks)" },
 ] as const
 type FundamentalKey = (typeof FUNDAMENTALS)[number]["key"]
 type Fundamentals = Partial<Record<FundamentalKey, string>>
@@ -114,6 +118,17 @@ export default function ResearchExplorer() {
     const [selectedSignals, setSelectedSignals] = useState<string[]>([])
     const [fundamentals, setFundamentals] = useState<Fundamentals>({})
     const [sort, setSort] = useState("-market_cap") // largest companies first
+    const [group, setGroup] = useState("") // "industry:<name>" or "sector:<name>"
+    const { data: groups } = useQuery({
+        queryKey: ["stockGroups"],
+        queryFn: async () => (await apiClient.get<StockGroups>("/stocks/groups")).data,
+        staleTime: 60 * 60 * 1000,
+    })
+    const groupOptions = [
+        { value: "any", label: "Any industry or sector" },
+        ...(groups?.industries ?? []).map(g => ({ value: `industry:${g.name}`, label: g.name, description: `NSE industry · ${g.count} stocks` })),
+        ...(groups?.sectors ?? []).map(g => ({ value: `sector:${g.name}`, label: g.name, description: `Sector · ${g.count} stocks` })),
+    ]
     const [screenName, setScreenName] = useState("")
     const queryClient = useQueryClient()
     const { data: savedScreens = [] } = useQuery({
@@ -127,7 +142,7 @@ export default function ResearchExplorer() {
             sort,
             filters: {
                 ...Object.fromEntries(Object.entries(fundamentals).filter(([, v]) => v)),
-                _market: selectedMarket, _pe: String(peLimit), _beta: String(betaLimit), _signals: selectedSignals.join(","),
+                _market: selectedMarket, _pe: String(peLimit), _beta: String(betaLimit), _signals: selectedSignals.join(","), _group: group,
             },
         }),
         onSuccess: () => { setScreenName(""); void refreshScreens() },
@@ -137,17 +152,18 @@ export default function ResearchExplorer() {
         onSuccess: () => { void refreshScreens() },
     })
     const loadScreen = (s: SavedScreen) => {
-        const { _market, _pe, _beta, _signals, ...rest } = s.filters
+        const { _market, _pe, _beta, _signals, _group, ...rest } = s.filters
         setFundamentals(rest as Fundamentals)
         setSort(s.sort)
         if (_market) setSelectedMarket(_market as "all" | "us" | "india")
         if (_pe) setPeLimit(Number(_pe))
         if (_beta) setBetaLimit(Number(_beta))
         setSelectedSignals(_signals ? _signals.split(",") : [])
+        setGroup(_group ?? "")
     }
     const activeFundamentals = Object.entries(fundamentals).filter(([, v]) => v !== undefined && v.trim() !== "" && !Number.isNaN(Number(v)))
     // Page resets whenever the filters change (derived during render, no effect needed)
-    const filterKey = JSON.stringify([query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort])
+    const filterKey = JSON.stringify([query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, group])
     const [pageState, setPageState] = useState({ key: filterKey, page: 0 })
     const page = pageState.key === filterKey ? pageState.page : 0
     const setPage = (p: number) => setPageState({ key: filterKey, page: p })
@@ -155,7 +171,7 @@ export default function ResearchExplorer() {
 
     // Query backend Stock Search API
     const { data, isLoading } = useQuery({
-        queryKey: ["stocksSearch", query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, page],
+        queryKey: ["stocksSearch", query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, group, page],
         queryFn: async () => {
             const params: Record<string, string | number> = { limit: PAGE_SIZE, offset: page * PAGE_SIZE }
             if (query) params.query = query
@@ -164,6 +180,7 @@ export default function ResearchExplorer() {
             if (betaLimit < 2.0) params.beta_max = betaLimit
             if (selectedSignals.length > 0) params.signals = selectedSignals.join(",")
             for (const [k, v] of activeFundamentals) params[k] = Number(v)
+            if (group) params[group.startsWith("industry:") ? "industry" : "sector"] = group.slice(group.indexOf(":") + 1)
             if (sort) params.sort = sort
 
             const res = await apiClient.get<{ stocks: StockSearchItem[]; total_count: number }>("/stocks/search", { params })
@@ -172,7 +189,7 @@ export default function ResearchExplorer() {
     })
 
     // Mirrors the backend: these filters need fundamentals, which only tracked stocks have
-    const dataFiltersOn = peLimit < 50 || betaLimit < 2.0 || selectedSignals.length > 0 || activeFundamentals.length > 0
+    const dataFiltersOn = peLimit < 50 || betaLimit < 2.0 || selectedSignals.length > 0 || activeFundamentals.length > 0 || group !== ""
     const results = data?.stocks || []
     const latestPriceAt = results.map(r => r.price_updated_at).filter((t): t is string => !!t).sort().at(-1)
     const totalCount = data?.total_count || 0
@@ -199,6 +216,7 @@ export default function ResearchExplorer() {
         setBetaLimit(2.0)
         setSelectedSignals([])
         setFundamentals({})
+        setGroup("")
         setSort("-market_cap")
         setSelectedTickers([])
     }
@@ -264,7 +282,7 @@ export default function ResearchExplorer() {
         )
     }
 
-    const filterCount = activeFundamentals.length + (peLimit < 50 ? 1 : 0) + (betaLimit < 2.0 ? 1 : 0) + selectedSignals.length
+    const filterCount = (group ? 1 : 0) + activeFundamentals.length + (peLimit < 50 ? 1 : 0) + (betaLimit < 2.0 ? 1 : 0) + selectedSignals.length
     const stockLink = (ticker: string) => (
         <Link to={`/research/${ticker}`} onClick={e => e.stopPropagation()} className="font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
             {cleanTickerDisplay(ticker)}
@@ -292,6 +310,11 @@ export default function ResearchExplorer() {
                             <DialogTitle className="text-base">Filters</DialogTitle>
                         </div>
                         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+                            <section className="space-y-2" aria-labelledby="f-group">
+                                <h3 id="f-group" className="text-sm font-semibold text-foreground">Industry or sector</h3>
+                                <Select aria-labelledby="f-group" value={group || "any"} onValueChange={v => setGroup(v === "any" ? "" : v)} options={groupOptions} />
+                                <p className="text-xs text-muted-foreground">Industries are NSE's groups, the ones a stock's peers come from; sectors cover US stocks too.</p>
+                            </section>
                             <section className="space-y-3" aria-labelledby="f-fund">
                                 <h3 id="f-fund" className="text-sm font-semibold text-foreground">Fundamentals and technicals</h3>
                                 <div className="grid grid-cols-2 gap-3">

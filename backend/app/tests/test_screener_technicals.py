@@ -86,3 +86,31 @@ def test_most_traded_ranks_by_last_session():
     top = most_traded(stocks)
     assert [m.ticker for m in top][:2] == ["S12.NS", "S11.NS"] and len(top) == 10
     assert top[0].turnover == 12e8 and top[0].change_pct == 1.01
+
+
+@pytest.mark.asyncio
+async def test_screener_filters_by_industry_sector_and_rupee_market_cap(client, db_session):
+    now = utcnow()
+    db_session.add_all([
+        Stock(ticker="IT1.NS", name="IT big", price=1, sector="Technology", industry="Information Technology", market_cap=9e12, price_updated_at=now),
+        Stock(ticker="IT2.NS", name="IT small", price=1, sector="Technology", industry="Information Technology", market_cap=4e10, price_updated_at=now),
+        Stock(ticker="TEL.NS", name="Telecom", price=1, sector="Technology", industry="Telecommunication", market_cap=5e12, price_updated_at=now),
+        Stock(ticker="USTECH", name="US tech", price=1, sector="Technology", market_cap=3e12, price_updated_at=now),  # dollars
+    ])
+    await db_session.commit()
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    async def tickers(**params):
+        resp = await client.get("/api/v1/stocks/search", params={"sort": "-market_cap", **params}, headers=headers)
+        assert resp.status_code == 200, resp.text
+        return [s["ticker"] for s in resp.json()["stocks"]]
+
+    assert await tickers(industry="Information Technology") == ["IT1.NS", "IT2.NS"]
+    assert await tickers(sector="Technology") == ["IT1.NS", "TEL.NS", "USTECH", "IT2.NS"]
+    # ₹ crore: 1,000 Cr = 1e10; dollar market caps are never compared with it
+    assert await tickers(sector="Technology", market_cap_min_cr=1000, market_cap_max_cr=600_000) == ["TEL.NS", "IT2.NS"]
+
+    groups = (await client.get("/api/v1/stocks/groups", headers=headers)).json()
+    assert {"name": "Information Technology", "count": 2} in groups["industries"]
+    assert {"name": "Technology", "count": 4} in groups["sectors"]
