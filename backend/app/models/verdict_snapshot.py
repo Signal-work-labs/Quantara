@@ -20,4 +20,9 @@ class VerdictSnapshot(Base):
     verdict: Mapped[str] = mapped_column(String(10), nullable=False)
     final_score: Mapped[float] = mapped_column(Float, nullable=False)
     price: Mapped[float] = mapped_column(Float, nullable=False)
+    # The score's parts (RecommendationScore); None on snapshots taken before they were stored
+    research_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    signal_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    risk_alignment_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    macro_fit_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
