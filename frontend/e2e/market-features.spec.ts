@@ -179,13 +179,24 @@ test('a chat link needs signing in', async ({ page }) => {
 test('saved screens restore their filters', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/screens/', route => route.fulfill({ json: [
-    { id: 1, name: 'My value', filters: { roe_min: '18', _market: 'india', _pe: '30', _beta: '1.5', _signals: '' }, sort: '-roe' },
+    { id: 1, name: 'My value', filters: { roe_min: '18', market_cap_min_cr: '5000', _market: 'india', _pe: '30', _beta: '1.5', _signals: '', _group: 'industry:Information Technology' }, sort: '-roe' },
   ] }));
+  await page.route('**/api/v1/stocks/groups', route => route.fulfill({ json: {
+    sectors: [{ name: 'Technology', count: 138 }], industries: [{ name: 'Information Technology', count: 39 }],
+  } }));
+  const searches: URL[] = [];
+  await page.route('**/api/v1/stocks/search**', route => {
+    searches.push(new URL(route.request().url()));
+    return route.fulfill({ json: { stocks: [], total_count: 0 } });
+  });
   await page.goto('/explorer');
   await page.getByRole('button', { name: 'My value', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Filters/ })).toContainText('3');  // ROE, P/E and beta
+  await expect(page.getByRole('button', { name: /^Filters/ })).toContainText('5');  // industry, ROE, market cap, P/E, beta
+  await expect.poll(() => searches.at(-1)?.searchParams.get('industry')).toBe('Information Technology');
+  expect(searches.at(-1)?.searchParams.get('market_cap_min_cr')).toBe('5000');
   await page.getByRole('button', { name: /^Filters/ }).click();
   const filters = page.getByRole('dialog', { name: 'Filters' });
+  await expect(filters.getByRole('combobox', { name: 'Industry or sector' })).toContainText('Information Technology');
   await expect(filters.getByLabel('Min ROE %')).toHaveValue('18');
   await expect(filters.getByRole('slider', { name: 'Max P/E' })).toHaveAttribute('aria-valuenow', '30');
   await page.keyboard.press('Escape');

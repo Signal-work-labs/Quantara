@@ -219,6 +219,10 @@ async def search_stocks(
     from_high_min: float | None = None,
     from_low_max: float | None = None,
     turnover_min_cr: float | None = None,
+    market_cap_min_cr: float | None = None,
+    market_cap_max_cr: float | None = None,
+    sector: str | None = None,
+    industry: str | None = None,
     sort: Annotated[str | None, Query(pattern=r"^-?(ticker|market_cap|pe|roe|roce|revenue_growth|revenue_cagr_3y|profit_cagr_3y|profit_margin|dividend_yield|return_1y|promoter|promoter_change|risk|rsi|turnover|from_high)$")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -323,6 +327,8 @@ async def search_stocks(
         (Stock.from_low_52w_pct, from_low_max, False),
         # 20-session average traded value; the filter is in crore (₹1 Cr = 1e7)
         (Stock.turnover_20d, turnover_min_cr * 1e7 if turnover_min_cr is not None else None, True),
+        (Stock.market_cap, market_cap_min_cr * 1e7 if market_cap_min_cr is not None else None, True),
+        (Stock.market_cap, market_cap_max_cr * 1e7 if market_cap_max_cr is not None else None, False),
     ):
         if bound is not None:
             stmt = stmt.where(column >= bound if is_min else column <= bound)
@@ -335,14 +341,19 @@ async def search_stocks(
         "promoter": Stock.promoter_pct, "promoter_change": metric("promoter_change_pp"),
         "rsi": Stock.rsi_14, "turnover": Stock.turnover_1d, "from_high": Stock.from_high_52w_pct,
     }
-    # Traded value is in the listing currency, so rupee filters and rankings cover Indian listings only
-    if turnover_min_cr is not None or (sort or "").lstrip("-") == "turnover":
+    if sector:
+        stmt = stmt.where(Stock.sector == sector)
+    if industry:  # NSE's industry groups, the ones peers use
+        stmt = stmt.where(Stock.industry == industry)
+    # Traded value and market cap are in the listing currency, so rupee filters and rankings cover Indian listings only
+    if turnover_min_cr is not None or market_cap_min_cr is not None or market_cap_max_cr is not None \
+            or (sort or "").lstrip("-") == "turnover":
         stmt = stmt.where(or_(Stock.ticker.ilike("%.NS"), Stock.ticker.ilike("%.BO")))
     data_filters = (pe_min, pe_max, beta_min, beta_max, risk_min, risk_max, signals, roe_min, debt_to_equity_max,
                     revenue_growth_min, profit_margin_min, dividend_yield_min, return_1y_min, roce_min,
                     revenue_cagr_3y_min, profit_cagr_3y_min, promoter_min, promoter_change_min, rsi_min, rsi_max,
                     sma50_gap_min, sma50_gap_max, sma200_gap_min, sma200_gap_max, from_high_min, from_low_max,
-                    turnover_min_cr)
+                    turnover_min_cr, market_cap_min_cr, market_cap_max_cr, sector, industry)
     ranked = any(f is not None for f in data_filters) or (sort or "ticker").lstrip("-") != "ticker"
     if ranked:
         now = utcnow()
@@ -407,6 +418,31 @@ async def search_stocks(
             total = len(response_items)
 
     return StockSearchListResponse(stocks=response_items, total_count=int(total))
+
+
+class StockGroup(BaseModel):
+    name: str
+    count: int
+
+
+class StockGroups(BaseModel):
+    sectors: list[StockGroup]
+    industries: list[StockGroup] = Field(description="NSE's industry groups, Indian stocks only")
+
+
+@router.get("/stocks/groups", response_model=StockGroups)
+async def list_stock_groups(current_user: CurrentUser, db: DBSession) -> StockGroups:
+    """Sectors and NSE industries of tracked stocks, with how many each holds, for the screener's picker."""
+    from sqlalchemy import func, select
+
+    from app.models.stock import Stock
+
+    async def groups(column: Any) -> list[StockGroup]:
+        rows = await db.execute(select(column, func.count()).where(column.is_not(None), column != "")
+                                .group_by(column).order_by(column))
+        return [StockGroup(name=n, count=c) for n, c in rows.tuples()]
+
+    return StockGroups(sectors=await groups(Stock.sector), industries=await groups(Stock.industry))
 
 
 class ResolvedTicker(BaseModel):
