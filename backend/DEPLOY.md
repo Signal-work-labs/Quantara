@@ -153,3 +153,31 @@ expected. Its addresses are in the `UPTIME_CHECKS` repository secret, one `url=s
 
 Dumps stay on the VM's disk for 14 days. Copy them off now and then, for example
 `scp '<vm>:Quantara/backend/backups/*.dump' ~/quantara-backups/`.
+
+### Guarded releases and exact rollback
+
+The timer still uses the same deployment lock and GitHub CI gate. Its guarded
+release path builds only the exact tracked Git tree, verifies both images, and
+switches backend and frontend together without recreating dependencies or
+touching volumes. The health gate checks the backend container, the public
+frontend shell, and a signed-out API response through Caddy. It saves the exact
+healthy image IDs under `quantara-rollback-{backend,frontend}:<old-sha>` and
+checks that the pre-deploy dump is readable. It never rebuilds an old commit to
+roll back.
+
+Only releases whose Alembic head exactly matches the running database roll out
+automatically. On failure the exact old pair is reapplied only if the database
+still has that verified head; it must then pass the same smoke checks. A changed
+or unreadable schema, missing healthy baseline, infrastructure configuration
+change, or bad backup requires an operator. There is no automatic database
+restore or downgrade. Review schema changes separately: rehearse the migration
+and restore using an isolated database, retain verified backups, and schedule a
+maintenance/recovery window before applying an approved migration. Check the
+service journal before clearing a held release. Keep rollback images and review
+disk use rather than pruning images blindly.
+
+**First activation:** the old timer code cannot guard the upgrade to this
+version itself. Before merging/activating, arrange a reviewed maintenance window
+and pause the old timer using the host's normal operator procedure. Review the
+running image pair and schema, then install/activate the reviewed controller
+and verify timer state. Do not assume opening this PR changes production.

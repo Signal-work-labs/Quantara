@@ -10,7 +10,8 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Install system dependencies
-RUN apt-get update && apt-get install -y \
+RUN sed -i "s|http://deb.debian.org|https://deb.debian.org|g" /etc/apt/sources.list.d/debian.sources \
+    && apt-get update && apt-get install -y \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
@@ -29,6 +30,9 @@ ENV UV_NO_SYNC=1
 COPY app/ ./app/
 COPY alembic/ ./alembic/
 COPY alembic.ini ./
+
+RUN useradd --system --uid 10001 --create-home quantara
+USER 10001:10001
 
 # Expose port
 EXPOSE 8000

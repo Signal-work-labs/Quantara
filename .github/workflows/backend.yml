@@ -58,4 +58,6 @@ jobs:
           uv run alembic upgrade head
           uv run alembic check
       - run: createdb -h localhost -U quantara quantara_test
+      - name: Verify guarded release and rollback
+        run: python3 deploy/test_release.py
       - run: uv run pytest -q
