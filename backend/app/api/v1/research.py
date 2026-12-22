@@ -12,7 +12,7 @@ from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
 from app.core.logging import get_logger
-from app.core.market_hours import quote_cutoffs, quote_fresh
+from app.core.market_hours import last_close_cutoff, quote_cutoffs, quote_fresh
 from app.services.research_engine import ResearchEngine
 
 logger = get_logger(__name__)
@@ -357,7 +357,8 @@ async def search_stocks(
     ranked = any(f is not None for f in data_filters) or (sort or "ticker").lstrip("-") != "ticker"
     if ranked:
         now = utcnow()
-        india_cutoff, other_cutoff = quote_cutoffs(now)
+        other_cutoff = quote_cutoffs(now)[1]
+        india_cutoff = last_close_cutoff(now)  # rows older than a live quote still carry price_stale
         indian = or_(Stock.ticker.like("%.NS"), Stock.ticker.like("%.BO"))
         cutoff = case((indian, india_cutoff), else_=other_cutoff)
         stmt = stmt.where(Stock.price > 0, Stock.price_updated_at.between(cutoff, now))
