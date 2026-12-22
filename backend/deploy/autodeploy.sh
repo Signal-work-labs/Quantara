@@ -55,31 +55,17 @@ if [ "$ci" = "failed" ]; then
 fi
 [ "$ci" = "ok" ] || { log "Unexpected check status, not deploying"; exit 0; }
 
-subject=$(git log -1 --format=%s "$new")
-log "deploying ${old:0:7} -> ${new:0:7}: $subject"
-"${DC[@]}" exec -T postgres pg_dump -Fc -U quantara quantara \
-  > "backend/backups/quantara-$(date -u +%Y%m%d-%H%M%S)-predeploy.dump" || { log "backup failed, not deploying"; exit 1; }
-
-healthy() {  # backend container healthy and the site answering through Caddy
-  local domain; domain=$(env_get DOMAIN)
-  for _ in $(seq 40); do
-    [ "$(docker inspect -f '{{.State.Health.Status}}' quantara-backend 2>/dev/null)" = healthy ] &&
-      curl -fsS -m 10 -o /dev/null "https://$domain/" && return 0
-    sleep 6
-  done
-  return 1
-}
-
-if git checkout -q -B main "$new" && "${DC[@]}" up -d --build --remove-orphans && sleep 15 && healthy; then
-  log "deployed ${new:0:7}"; notify "Quantara deployed ${new:0:7}: $subject"
-  docker image prune -f >/dev/null
-  exit 0
+# The target's release script is read from an exact CI-approved Git tree, not the live worktree.
+release=$(mktemp) || exit 1
+trap 'rm -f "$release"' EXIT
+git show "$new:backend/deploy/release.sh" > "$release" || exit 1
+bash "$release" "$ROOT" "$old" "$new"
+result=$?
+if [ "$result" -eq 0 ]; then
+  log "deployed ${new:0:7}"
+  notify "Quantara deployed ${new:0:7}"
+elif [ "$result" -eq 3 ]; then
+  printf '%s\n' "$new" > "$skip"
+  notify "Quantara: release ${new:0:7} held; inspect deployment logs before retrying"
 fi
-
-# shortcut: rollback restores the code only; a migration the new commit applied stays applied
-# (the predeploy dump above is there if the schema needs restoring by hand)
-log "${new:0:7} failed health check, rolling back to ${old:0:7}"
-git checkout -q -B main "$old" && "${DC[@]}" up -d --build --remove-orphans
-echo "$new" > "$skip"
-notify "Quantara: deploy of ${new:0:7} failed its health check, rolled back to ${old:0:7}"
-exit 1
+exit "$result"
