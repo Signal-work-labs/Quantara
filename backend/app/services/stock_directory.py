@@ -269,11 +269,18 @@ async def run_periodic_directory_refresh(interval_seconds: int = DIRECTORY_REFRE
     """Background loop; one worker refreshes at a time via an advisory lock."""
     from app.core.database import AsyncSessionLocal, run_exclusive
 
+    wait = float(interval_seconds)
+
     async def _job() -> None:
+        nonlocal wait
         async with AsyncSessionLocal() as db:
             newest = (await db.execute(select(func.max(ListedSecurity.updated_at)))).scalar()
-            if newest and utcnow() - newest < timedelta(seconds=interval_seconds):
-                return  # a restart within the day reuses the lists already loaded
+            age = (utcnow() - newest).total_seconds() if newest else None
+            if age is not None and age < interval_seconds:
+                # a restart within the day reuses the lists already loaded, and refreshes when they turn a day old
+                wait = max(interval_seconds - age, 60.0)
+                return
+            wait = float(interval_seconds)
             logger.info(f"Stock directory refreshed: {await refresh_directory(db)}")
             from app.services.shareholding import refresh_shareholding
 
@@ -288,4 +295,4 @@ async def run_periodic_directory_refresh(interval_seconds: int = DIRECTORY_REFRE
         except Exception as e:
             logger.error(f"Error in stock directory refresh: {e}", exc_info=True)
             sentry_sdk.capture_exception(e)  # no-op when Sentry is not configured
-        await sleep_wall(interval_seconds)
+        await sleep_wall(wait)

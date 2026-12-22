@@ -385,3 +385,43 @@ async def test_verdict_says_what_it_means_given_what_you_already_own(client, db_
     ideas = (await client.get("/api/v1/recommendations/", headers=headers)).json()["recommendations"]
     assert "WEAK.NS" not in {r["ticker"] for r in ideas}  # the stock page would call it Avoid: not an idea
     assert [r["rank"] for r in ideas] == list(range(1, len(ideas) + 1))
+
+
+@pytest.mark.asyncio
+async def test_a_restart_refreshes_when_the_lists_turn_a_day_old_not_a_day_later(monkeypatch):
+    import asyncio
+    from datetime import timedelta
+
+    from app.core import database
+    from app.core.clock import utcnow
+
+    class Result:
+        def scalar(self):
+            return utcnow() - timedelta(hours=23)
+
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def execute(self, *a, **k):
+            return Result()
+
+    async def exclusive(lock_id, job):
+        await job()
+        return True
+
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(database, "AsyncSessionLocal", Session)
+    monkeypatch.setattr(database, "run_exclusive", exclusive)
+    monkeypatch.setattr(stock_directory, "sleep_wall", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await stock_directory.run_periodic_directory_refresh()
+    assert 3500 < waits[0] <= 3600  # the hour left of the day, not 24 more hours
