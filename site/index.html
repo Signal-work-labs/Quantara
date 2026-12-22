@@ -86,7 +86,7 @@ footer p { margin: 0 0 8px; }
       <a href="#features">Features</a>
       <a class="hide-sm" href="#screens">Screens</a>
       <a href="#run">Run it</a>
-      <a href="https://github.com/de-ansh/Quantara">GitHub</a>
+      <a href="https://github.com/Signal-work-labs/Quantara">GitHub</a>
     </nav>
   </div>
 </header>
@@ -102,7 +102,7 @@ footer p { margin: 0 0 8px; }
       </p>
       <div class="buttons">
         <a class="btn primary" href="#run">Run it yourself</a>
-        <a class="btn ghost" href="https://github.com/de-ansh/Quantara">View the code</a>
+        <a class="btn ghost" href="https://github.com/Signal-work-labs/Quantara">View the code</a>
       </div>
       <figure class="hero-shot">
         <img src="img/markets.png" width="1440" height="900" alt="Quantara's Markets page: NIFTY, SENSEX and sector indices, market breadth, FII and DII cash flows, and the day's top gainers and losers.">
@@ -148,7 +148,7 @@ footer p { margin: 0 0 8px; }
       <div class="honest">
         <p>The numbers-based verdict was replayed on past dates (30 June 2023 to 2026, the Nifty 500, using only data public on each date) and scored on what the stocks did next.</p>
         <p>Its Buy did better than the typical stock in each year tested, by a modest margin. Its Avoid did not: those stocks did about as well as any other. So Quantara now labels them "Weak numbers", which describes the stock rather than calling it a sell.</p>
-        <p class="small">The replay is in <a href="https://github.com/de-ansh/Quantara/blob/main/backend/app/services/backtest.py">backend/app/services/backtest.py</a>. It uses today's index members, so it flatters stocks that survived.</p>
+        <p class="small">The replay is in <a href="https://github.com/Signal-work-labs/Quantara/blob/main/backend/app/services/backtest.py">backend/app/services/backtest.py</a>. It uses today's index members, so it flatters stocks that survived.</p>
       </div>
     </div>
   </section>
@@ -157,11 +157,11 @@ footer p { margin: 0 0 8px; }
     <div class="wrap">
       <h2>Run it yourself</h2>
       <p class="lead">You need Docker Desktop and an OpenAI API key for the AI features. Everything else, from listings to prices to filings, comes from public exchange and Yahoo Finance data.</p>
-      <pre><code>git clone https://github.com/de-ansh/Quantara.git
+      <pre><code>git clone https://github.com/Signal-work-labs/Quantara.git
 cd Quantara/backend
 cp .env.example .env      # set SECRET_KEY and OPENAI_API_KEY
 docker compose up -d --build</code></pre>
-      <p class="small">Then open <code>http://localhost:3000</code> and register. The first day fills in the stock directory, fundamentals and technicals in the background. Optional: set <code>SLACK_WEBHOOK_URL</code> for the daily digest. The <a href="https://github.com/de-ansh/Quantara#readme">README</a> covers running without Docker.</p>
+      <p class="small">Then open <code>http://localhost:3000</code> and register. The first day fills in the stock directory, fundamentals and technicals in the background. Optional: set <code>SLACK_WEBHOOK_URL</code> for the daily digest. The <a href="https://github.com/Signal-work-labs/Quantara#readme">README</a> covers running without Docker.</p>
       <h3>Built with</h3>
       <ul class="stack">
         <li>React 19</li><li>TypeScript</li><li>Vite</li><li>TanStack Query</li><li>Tailwind CSS</li><li>Recharts</li>
@@ -175,7 +175,7 @@ docker compose up -d --build</code></pre>
   <div class="wrap">
     <p class="small"><strong>Not investment advice.</strong> Quantara is a personal research tool. Its author isn't a SEBI-registered research analyst or adviser, and nothing it shows is a recommendation to buy or sell. Market data comes from NSE, BSE and Yahoo Finance, whose terms allow personal use.</p>
     <p class="small">Main site: <a href="https://signalworklabs.dev/products/quantara/">signalworklabs.dev/products/quantara</a>, from Signalwork Labs.</p>
-    <p class="small">Apache-2.0 licensed. <a href="https://github.com/de-ansh/Quantara">github.com/de-ansh/Quantara</a></p>
+    <p class="small">Apache-2.0 licensed. <a href="https://github.com/Signal-work-labs/Quantara">github.com/Signal-work-labs/Quantara</a></p>
   </div>
 </footer>
 </body>
