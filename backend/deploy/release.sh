@@ -50,7 +50,7 @@ done
 
 # Archive exact tracked files; no secrets, local edits, or untracked files in candidate build contexts.
 mkdir "$scratch/tree"
-git archive "$new" | tar -xf - -C "$scratch/tree"
+git -C "$root" archive "$new" | tar -xf - -C "$scratch/tree"  # from the root: in backend/ it would archive only backend/
 cat > "$scratch/build.yml" <<BUILD
 services:
   backend:
@@ -63,7 +63,8 @@ services:
       args:
         VITE_API_BASE_URL: /api/v1
 BUILD
-docker compose -f "$scratch/build.yml" build backend frontend || hold "candidate build failed"
+# Build from inside the scratch dir: Compose's bake builder refuses contexts outside the working directory
+(cd "$scratch" && docker compose -f build.yml build backend frontend) || hold "candidate build failed"
 backend="quantara-release-backend:$new"
 frontend="quantara-release-frontend:$new"
 docker run --rm --network none --entrypoint sh "$backend" -ec \
