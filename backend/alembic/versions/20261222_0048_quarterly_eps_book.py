@@ -18,8 +18,10 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column("quarterly_eps", sa.Column("book", sa.Float(), nullable=True))
-    op.add_column("quarterly_eps", sa.Column("shares", sa.Float(), nullable=True))
+    op.add_column("quarterly_eps", sa.Column("book", sa.Float(), nullable=True,
+                  comment="Shareholders' equity, rupees: half-year and year ends"))
+    op.add_column("quarterly_eps", sa.Column("shares", sa.Float(), nullable=True,
+                  comment="Paid-up capital over face value"))
     op.add_column("quarterly_eps", sa.Column("book_read", sa.Boolean(), server_default=sa.false(), nullable=False))
     # Only March and September filings carry a balance sheet, so only those are read again
     op.execute("update quarterly_eps set book_read = true where extract(month from quarter_end) not in (3, 9)")
