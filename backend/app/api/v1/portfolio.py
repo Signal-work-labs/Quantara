@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 import pandas as pd
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
 from pydantic import BaseModel, Field, model_validator
-from sqlalchemy import delete, desc, select
+from sqlalchemy import delete, desc, func, select
 
 from app.api.v1.tax import TradeIn
 from app.core.clock import utcnow
@@ -131,6 +131,16 @@ def _funds_out(portfolio: Portfolio) -> list[FundPositionResponse]:
         FundPositionResponse(scheme_code=f.scheme_code, units=f.units, cost_basis=f.cost_basis, name=f.fund.name)
         for f in portfolio.funds
     ]
+
+
+async def _verify_name_free(db: DBSession, user_id: int, name: str, except_id: int | None = None) -> None:
+    """Reject a second portfolio with the same name (ignoring case and spaces): imports default to "My holdings"."""
+    stmt = select(Portfolio.id).where(Portfolio.user_id == user_id, func.lower(func.trim(Portfolio.name)) == name.strip().lower())
+    if except_id is not None:
+        stmt = stmt.where(Portfolio.id != except_id)
+    if (await db.execute(stmt.limit(1))).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail=f"You already have a portfolio named \"{name.strip()}\". Pick another name, or edit that one.")
 
 
 async def _verify_funds(db: DBSession, funds: list[FundPositionBase]) -> None:
@@ -265,6 +275,7 @@ async def create_portfolio(
 ) -> PortfolioResponse:
     """Create a new portfolio with initial positions."""
     user_id = int(current_user["id"])
+    await _verify_name_free(db, user_id, request.name)
     await _verify_positions(db, request.positions)
     await _verify_funds(db, request.funds)
     now = utcnow()
@@ -1435,6 +1446,7 @@ async def update_portfolio(
         )
 
     if request.name is not None:
+        await _verify_name_free(db, user_id, request.name, except_id=portfolio.id)
         portfolio.name = request.name
     if request.description is not None:
         portfolio.description = request.description
