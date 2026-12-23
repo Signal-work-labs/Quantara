@@ -18,10 +18,9 @@ dependencies = [
     "langchain-openai>=0.0.5",
     "openai>=1.10.0",
     "alembic>=1.13.1",
-    "bcrypt==4.0.1",
+    "bcrypt>=5.1.0",
     "PyJWT[crypto]>=2.13.0,<3",
     "python-multipart>=0.0.6",
-    "passlib[bcrypt]>=1.7.4",
     "python-dotenv>=1.0.0",
     "httpx>=0.26.0",
     "structlog>=24.1.0",
@@ -106,7 +105,3 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = "-v --cov=app --cov-report=term-missing"
-filterwarnings = [
-    # passlib (third-party) imports the stdlib crypt module
-    "ignore:'crypt' is deprecated:DeprecationWarning:passlib",
-]

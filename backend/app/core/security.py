@@ -3,26 +3,32 @@ import hashlib
 from datetime import timedelta
 from typing import Any
 
+import bcrypt
 import jwt
 from cryptography.fernet import Fernet, MultiFernet
 from jwt import InvalidTokenError
-from passlib.context import CryptContext
 
 from app.core.clock import utcnow
 from app.core.config import settings
 
-# Password hashing context
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def _bcrypt_input(password: str) -> bytes:
+    # bcrypt reads only 72 bytes; passlib and bcrypt 4 cut silently, bcrypt 5 raises.
+    # Cutting the same way keeps existing hashes of longer passwords valid.
+    return password.encode()[:72]
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """Verify a password against a hash."""
-    return bool(pwd_context.verify(plain_password, hashed_password))
+    try:
+        return bcrypt.checkpw(_bcrypt_input(plain_password), hashed_password.encode())
+    except ValueError:  # not a bcrypt hash
+        return False
 
 
 def get_password_hash(password: str) -> str:
     """Hash a password using bcrypt."""
-    return str(pwd_context.hash(password))
+    return bcrypt.hashpw(_bcrypt_input(password), bcrypt.gensalt()).decode()
 
 
 def create_access_token(
@@ -59,7 +65,10 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
     """Decode and validate a JWT access token."""
     try:
         payload = jwt.decode(
-            token, settings.secret_key, algorithms=[settings.algorithm], options={"require": ["exp"]}
+            token,
+            settings.secret_key,
+            algorithms=[settings.algorithm],
+            options={"require": ["exp"]},
         )
         return dict(payload)
     except InvalidTokenError:
@@ -127,4 +136,3 @@ def mask_credential(value: str | None) -> str | None:
     if len(v) <= 8:
         return "********"
     return f"{v[:3]}...{v[-4:]}"
-
