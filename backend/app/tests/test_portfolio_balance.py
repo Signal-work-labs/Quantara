@@ -348,3 +348,17 @@ def test_a_verdict_reads_differently_for_a_stock_you_own_and_one_you_dont():
     assert stance("Avoid", False, fit("NEW.NS", "Energy"))[0] == "Leave it out"
     assert stance("Unrated", False, fit("NEW.NS", "Energy")) is None
     assert stock_fit([], {}, MODERATE, "NEW.NS", "Energy", "INR").sector_pct is None  # owns nothing: no %
+
+
+def test_a_stock_sell_says_how_many_whole_shares_and_a_fund_sell_does_not():
+    from app.services.portfolio_balance import shares_to_sell
+
+    stock = SimpleNamespace(**vars(h("A.NS", 1000)), price=100.0, shares=10.0)
+    assert shares_to_sell(stock, 1000) == 10  # the whole holding
+    assert shares_to_sell(stock, 340) == 3
+    assert shares_to_sell(stock, 20) == 1  # never zero: a sell of nothing isn't an order
+    assert shares_to_sell(SimpleNamespace(**vars(h("123", 1000, kind="fund")), price=10.0, shares=100.0), 500) is None
+    assert shares_to_sell(SimpleNamespace(**vars(h("B.NS", 1000)), price=None, shares=10.0), 500) is None
+
+    plan = rebalance_plan([stock, h("D", 0.0)], Target(0, 100, 0, 0, max_stock=100), {})
+    assert [(t.ticker, t.shares) for t in plan if t.action == "sell"] == [("A.NS", 10)]

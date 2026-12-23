@@ -189,6 +189,7 @@ export interface Trade {
     short_term_gain?: number | null; // from tradebook buy dates; null without one
     long_term_gain?: number | null;
     wait_until?: string | null; // part of it turns long-term by then: waiting cuts the tax
+    shares?: number | null; // a stock or ETF sell: whole shares to sell; null for funds
 }
 
 export interface PortfolioBalance {

@@ -96,6 +96,17 @@ class Trade:
     short_term_gain: float | None = None
     long_term_gain: float | None = None
     wait_until: date | None = None  # part of it turns long-term by then: waiting cuts the tax
+    shares: int | None = None  # a sell of a listed stock or ETF: whole shares to sell, for the broker order
+
+
+def shares_to_sell(h: Holding, amount: float) -> int | None:
+    """Whole shares worth about `amount`: all of them when the whole holding goes; None for funds or unpriced."""
+    price, held = getattr(h, "price", None), getattr(h, "shares", None)
+    if h.kind != "stock" or not price or not held:
+        return None
+    if amount >= (h.market_value or 0) - 1:
+        return int(held)
+    return min(int(held), max(1, round(float(amount / price))))
 
 
 def asset_class(h: Holding) -> AssetClass:
@@ -414,7 +425,7 @@ def rebalance_plan(
             trades.append(Trade(
                 "sell", c, round(amount), currency, h.ticker, h.name, reason, round(gain) if gain is not None else None,
                 round(sale.short_term) if sale else None, round(sale.long_term) if sale else None,
-                sale.wait_until if sale else None))
+                sale.wait_until if sale else None, shares_to_sell(h, amount)))
 
     available = new_money + sum(t.amount for t in trades)
     for c, amount in fill(under, target, available).items():
