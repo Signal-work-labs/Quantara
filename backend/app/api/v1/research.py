@@ -588,6 +588,15 @@ class PricePoint(BaseModel):
 
     date: str
     close: float
+    open: float | None = None  # with high/low/volume: for the candlestick view; null when Yahoo leaves a gap
+    high: float | None = None
+    low: float | None = None
+    volume: float | None = None
+
+
+def _num(v: object) -> float | None:
+    f = float(v)  # type: ignore[arg-type]
+    return None if f != f else round(f, 4)  # NaN -> None
 
 
 class PriceHistoryResponse(BaseModel):
@@ -617,9 +626,14 @@ def _download_history(ticker: str, range_: str) -> list[PricePoint]:
     frame = yf.Ticker(ticker).history(period=period, interval=interval)
     if "Close" not in frame:
         return []
+    frame = frame.dropna(subset=["Close"])
+    col = {k: frame[k] if k in frame else None for k in ("Open", "High", "Low", "Volume")}
     return [
-        PricePoint(date=ts.strftime("%Y-%m-%d"), close=round(float(v), 4))
-        for ts, v in frame["Close"].dropna().items()
+        PricePoint(
+            date=ts.strftime("%Y-%m-%d"), close=round(float(close), 4),
+            **{k.lower(): _num(c[ts]) if c is not None else None for k, c in col.items()},
+        )
+        for ts, close in frame["Close"].items()
     ]
 
 

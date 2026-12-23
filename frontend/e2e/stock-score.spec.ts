@@ -46,3 +46,28 @@ test("dashboard match explains all four weighted inputs", async ({ page }) => {
     await expect(page.getByText("Research 80.0/100 · 40% weight")).toBeVisible()
     await expect(page.getByText("Sector fit 50.0/100 · 10% weight")).toBeVisible()
 })
+
+test("the price chart switches to candles with averages and volume", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("quantara_user", JSON.stringify({ id: "1", email: "test@example.com" })))
+    await page.route("**/api/v1/**", route => route.fulfill({ json: {} }))
+    await page.route("**/api/v1/auth/refresh", route => route.fulfill({ json: { access_token: "local-test" } }))
+    const points = Array.from({ length: 60 }, (_, i) => {
+        const close = 100 + 10 * Math.sin(i / 6) + i / 3
+        const open = close + (i % 2 ? 1.5 : -1.5)
+        const day = new Date(Date.UTC(2026, 8, 1 + i)).toISOString().slice(0, 10)
+        return { date: day, open, close, high: Math.max(open, close) + 1, low: Math.min(open, close) - 1, volume: 1000 + 50 * i }
+    })
+    await page.route("**/api/v1/stocks/DEMO.NS/history**", route => route.fulfill({ json: {
+        ticker: "DEMO.NS", range: "1Y", change_pct: 12.3, points,
+    } }))
+    await page.goto("/research/DEMO.NS")
+    await page.getByRole("button", { name: "Candles" }).click()
+    await expect(page.getByText("50-day average")).toBeVisible()
+    await expect(page.locator(".recharts-bar-rectangle rect").first()).toBeAttached()
+    await page.getByText("50-day average").scrollIntoViewIfNeeded()
+    await page.setViewportSize({ width: 390, height: 850 })
+    await page.reload()
+    await page.getByRole("button", { name: "Candles" }).click()
+    await page.getByText("50-day average").scrollIntoViewIfNeeded()
+    await expect(page.getByRole("group", { name: "Chart range" }).getByRole("button", { name: "5Y" })).toBeInViewport()
+})
