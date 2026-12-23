@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pandas as pd
 import pytest
@@ -106,7 +106,6 @@ async def test_weekly_goes_once_on_monday_morning_and_retries_a_failed_send(monk
 
 @pytest.mark.asyncio
 async def test_weekly_dm_lists_verdicts_that_changed_over_the_week(db_session):
-    from datetime import timedelta
 
     from app.models.verdict_snapshot import VerdictSnapshot
     from app.services.event_alerts import verdict_changes
@@ -141,3 +140,26 @@ async def test_weekly_dm_lists_verdicts_that_changed_over_the_week(db_session):
     await db_session.commit()
     why = await verdict_changes(db_session, {"EXLABS.NS"}, "Moderate", date(2026, 12, 16), timedelta(days=1))
     assert why == "Verdicts changed since Tue 15 Dec: Example Labs Buy → Hold (mostly the research outlook 60 → 44)"
+
+
+@pytest.mark.asyncio
+async def test_the_daily_digest_reports_results_filed_since_the_last_one(db_session):
+    from app.models.quarterly_result import QuarterlyResult
+    from app.services.event_alerts import new_results
+
+    def result(ticker, quarter, profit, filed):
+        return QuarterlyResult(ticker=ticker, quarter_end=quarter, consolidated=True, profit=profit, filed_at=filed)
+
+    monday = date(2026, 12, 14)
+    db_session.add_all([
+        Stock(ticker="EXLABS.NS", name="Example Labs"), Stock(ticker="STEADY.NS", name="Steady Co"),
+        result("EXLABS.NS", date(2025, 9, 30), 1e8, datetime(2025, 11, 1)),
+        result("EXLABS.NS", date(2026, 9, 30), 1.2e8, datetime(2026, 12, 12, 6)),  # Saturday: after Friday's digest
+        result("STEADY.NS", date(2026, 9, 30), 5e7, datetime(2026, 12, 11, 9)),  # Friday before 16:00 IST: Friday's
+    ])
+    await db_session.commit()
+
+    lines = await new_results(db_session, {"EXLABS.NS", "STEADY.NS"}, monday)
+    assert lines == ["Example Labs: results for the quarter to 30 Sep 2026: profit ₹12 Cr, up 20% on a year ago"]
+    assert await new_results(db_session, {"EXLABS.NS"}, monday + timedelta(days=1)) == []  # sent once
+    assert await new_results(db_session, set(), monday) == []

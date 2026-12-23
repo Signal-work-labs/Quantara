@@ -6,7 +6,7 @@ as they fire (price_service).
 """
 
 import asyncio
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from redis.asyncio import Redis
@@ -147,16 +147,47 @@ async def portfolio_section(db: AsyncSession, user_id: int, today: date) -> str 
         if avoid:
             lines.append(f"Rated Avoid for you ({len(avoid)}): " + ", ".join(await _names(db, avoid)))
 
-    if user.risk_level:
-        held = {p.ticker for pf in portfolios for p in pf.positions if p.shares > 0}
-        held |= set((await db.execute(select(WatchlistItem.ticker).where(WatchlistItem.user_id == user_id))).scalars())
-        if line := await verdict_changes(db, held, user.risk_level, today, timedelta(days=1)):
-            lines.append(line)
+    held = {p.ticker for pf in portfolios for p in pf.positions if p.shares > 0}
+    held |= set((await db.execute(select(WatchlistItem.ticker).where(WatchlistItem.user_id == user_id))).scalars())
+    lines += await new_results(db, held, today)
+    if user.risk_level and (line := await verdict_changes(db, held, user.risk_level, today, timedelta(days=1))):
+        lines.append(line)
     lines += await maturities(db, user_id, today)
     if not lines:
         return None
     url = f"{settings.frontend_url.rstrip('/')}/portfolios"
     return f"*<{url}|Your portfolios>*\n" + "\n".join(f"• {line}" for line in lines)
+
+
+def _digest_time(day: date) -> datetime:
+    """`day`'s digest hour as naive UTC, the way filing times are stored."""
+    return datetime.combine(day, time(DIGEST_HOUR_IST), IST).astimezone(UTC).replace(tzinfo=None)
+
+
+async def new_results(db: AsyncSession, tickers: set[str], today: date) -> list[str]:
+    """"Example Labs: results for the quarter to 30 Sep 2026: profit ₹12 Cr, up 9% on a year ago" for each held or
+    watched stock that filed since the last weekday's digest.
+    shortcut: by filing time, so a result the results job stores after the digest that covered its filing is never
+    sent; keep a sent-marker per result if that shows up."""
+    from app.models.quarterly_result import QuarterlyResult
+    from app.services.holding_updates import results_text
+
+    if not tickers:
+        return []
+    last = today - timedelta(days=1)
+    while last.weekday() >= 5:
+        last -= timedelta(days=1)
+    rows = (await db.execute(select(QuarterlyResult).where(
+        QuarterlyResult.ticker.in_(tickers),
+        QuarterlyResult.filed_at >= _digest_time(last), QuarterlyResult.filed_at < _digest_time(today),
+    ).order_by(QuarterlyResult.ticker))).scalars().all()
+    names = await _names(db, [r.ticker for r in rows])
+    out = []
+    for r, name in zip(rows, names, strict=True):
+        year_ago = await db.get(QuarterlyResult, (r.ticker, r.quarter_end.replace(year=r.quarter_end.year - 1)))
+        text, _ = results_text(r, year_ago)
+        out.append(f"{name}: {text[0].lower()}{text[1:]}")
+    return out
 
 
 MATURITY_NOTICE_DAYS = 7
