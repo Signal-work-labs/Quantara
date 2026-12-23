@@ -114,3 +114,27 @@ async def test_screener_filters_by_industry_sector_and_rupee_market_cap(client, 
     groups = (await client.get("/api/v1/stocks/groups", headers=headers)).json()
     assert {"name": "Information Technology", "count": 2} in groups["industries"]
     assert {"name": "Technology", "count": 4} in groups["sectors"]
+
+
+@pytest.mark.asyncio
+async def test_screener_formula_filters_and_explains_mistakes(client, db_session):
+    now = utcnow()
+    db_session.add_all([
+        Stock(ticker="QUAL.NS", name="Quality", price=100, roe_pct=22, roce_pct=28, pe_ratio=18, market_cap=5e11, price_updated_at=now),
+        Stock(ticker="PRICY.NS", name="Pricey", price=100, roe_pct=25, roce_pct=20, pe_ratio=80, market_cap=5e11, price_updated_at=now),
+        Stock(ticker="WEAK.NS", name="Weak", price=100, roe_pct=5, roce_pct=6, pe_ratio=10, market_cap=5e10, price_updated_at=now),
+    ])
+    await db_session.commit()
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    async def search(formula):
+        return await client.get("/api/v1/stocks/search", params={"formula": formula, "sort": "ticker"}, headers=headers)
+
+    assert [s["ticker"] for s in (await search("roe > 15 and pe < 30")).json()["stocks"]] == ["QUAL.NS"]
+    assert [s["ticker"] for s in (await search("roce > roe and market_cap_cr >= 50000")).json()["stocks"]] == ["QUAL.NS"]
+    assert [s["ticker"] for s in (await search("roe / pe > 0.4")).json()["stocks"]] == ["QUAL.NS", "WEAK.NS"]
+    bad = await search("price > 5")
+    assert bad.status_code == 422 and "Unknown field" in bad.json()["detail"]
+    fields = (await client.get("/api/v1/stocks/formula-fields", headers=headers)).json()
+    assert fields["roe"] == "return on equity %"
