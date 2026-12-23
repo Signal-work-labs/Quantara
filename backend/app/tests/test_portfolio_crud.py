@@ -9,6 +9,7 @@ from app.api.v1.portfolio import (
     PortfolioCreate,
     PortfolioUpdate,
     PositionBase,
+    _verify_name_free,
     create_portfolio,
     delete_portfolio,
     get_portfolio,
@@ -29,6 +30,17 @@ def _tickers_resolve_to_themselves(monkeypatch):
         return text.strip().upper()
 
     monkeypatch.setattr(stock_lookup, "resolve_ticker", passthrough)
+
+
+@pytest.fixture(autouse=True)
+def _names_are_free(monkeypatch):
+    """The name check is one more scripted db.execute; it has its own test against a real database."""
+    from app.api.v1 import portfolio
+
+    async def free(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(portfolio, "_verify_name_free", free)
 
 @pytest.fixture
 def mock_current_user():
@@ -286,3 +298,20 @@ async def test_delete_portfolio_not_found(mock_current_user, mock_db):
         )
 
     assert exc_info.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_second_portfolio_cannot_take_a_name_in_use(db_session):
+    from app.models.user import User
+
+    db_session.add_all([User(id=901, email="a901@example.com", hashed_password="x"), User(id=902, email="b902@example.com", hashed_password="x")])
+    await db_session.flush()
+    db_session.add(Portfolio(id=905, user_id=901, name="My holdings", created_at=utcnow(), updated_at=utcnow()))
+    await db_session.commit()
+
+    with pytest.raises(HTTPException) as e:
+        await _verify_name_free(db_session, 901, "  my HOLDINGS ")
+    assert e.value.status_code == 409
+    await _verify_name_free(db_session, 901, "My holdings", except_id=905)  # keeping its own name on edit
+    await _verify_name_free(db_session, 901, "Zerodha")
+    await _verify_name_free(db_session, 902, "My holdings")  # another user's names don't count
