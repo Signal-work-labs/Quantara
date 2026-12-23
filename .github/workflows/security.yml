@@ -9,8 +9,10 @@ permissions:
   contents: read
 
 jobs:
+  # Keep these existing job IDs: the VPS deploy gate requires both of them.
   backend-dependencies:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
@@ -24,10 +26,14 @@ jobs:
       - name: Scan pinned runtime and development dependencies
         run: |
           uv export --locked --extra dev --no-emit-project --no-hashes --format requirements-txt -o "$RUNNER_TEMP/quantara-dependencies.txt"
-          uvx pip-audit==2.10.0 --disable-pip --no-deps -r "$RUNNER_TEMP/quantara-dependencies.txt"
+          uvx pip-audit==2.10.0 --strict --disable-pip --no-deps -r "$RUNNER_TEMP/quantara-dependencies.txt"
+
+      - name: Build and scan backend ARM64 image
+        run: bash ../.github/security/scan-image.sh backend
 
   frontend-dependencies:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: frontend
@@ -42,6 +48,8 @@ jobs:
         with:
           node-version: 22
       - run: pnpm audit --audit-level low
+      - name: Build and scan frontend ARM64 image
+        run: bash ../.github/security/scan-image.sh frontend
 
   secrets:
     runs-on: ubuntu-latest
