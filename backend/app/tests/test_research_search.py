@@ -1,5 +1,6 @@
 """Tests for Stock Search and Research API endpoints."""
 
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -159,3 +160,21 @@ async def test_price_history_endpoint(client, monkeypatch):
     assert (await client.get("/api/v1/stocks/AAPL/history?range=2D", headers=headers)).status_code == 422
     monkeypatch.setattr(research, "_download_history", lambda t, r: [])
     assert (await client.get("/api/v1/stocks/NOPE/history", headers=headers)).status_code == 404
+
+
+def test_price_history_keeps_open_high_low_volume_for_candles(monkeypatch):
+    import pandas as pd
+    import yfinance
+
+    idx = pd.to_datetime(["2026-01-01", "2026-01-02", "2026-01-05"])
+    frame = pd.DataFrame({"Open": [1, float("nan"), 3], "High": [2, 3, 4], "Low": [0.5, 1, 2],
+                          "Close": [1.5, 2, float("nan")], "Volume": [100, 200, 300]}, index=idx)
+    monkeypatch.setattr(yfinance, "Ticker", lambda _t: SimpleNamespace(history=lambda **_: frame))
+
+    from app.api.v1 import research
+
+    points = research._download_history("X.NS", "1M")
+    assert [p.model_dump() for p in points] == [
+        {"date": "2026-01-01", "close": 1.5, "open": 1.0, "high": 2.0, "low": 0.5, "volume": 100.0},
+        {"date": "2026-01-02", "close": 2.0, "open": None, "high": 3.0, "low": 1.0, "volume": 200.0},
+    ]
