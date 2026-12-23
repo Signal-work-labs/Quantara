@@ -587,6 +587,7 @@ class TradeOut(BaseModel):
     short_term_gain: float | None = Field(None, description="from tradebook buy dates; null without one")
     long_term_gain: float | None = None
     wait_until: date | None = Field(None, description="part of it turns long-term by then: waiting cuts the tax")
+    shares: int | None = Field(None, description="a stock or ETF sell: whole shares to sell; null for funds")
     held_in: list[str] = Field(default_factory=list, description="all-portfolios view: the portfolios holding it")
 
 

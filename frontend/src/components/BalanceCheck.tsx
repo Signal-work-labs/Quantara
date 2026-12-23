@@ -201,7 +201,8 @@ function Plan({ data, newMoney }: { data: PortfolioBalance; newMoney: number }) 
                                     <span className="text-muted-foreground"> · {t.reason}{t.held_in && t.held_in.length > 0 && ` · in ${t.held_in.join(", ")}`}</span>
                                 </span>
                                 <span className="tabular-nums whitespace-nowrap">
-                                    {money(t.amount, t.currency)}
+                                    {t.shares != null && <span className="font-medium text-foreground">{t.shares} {t.shares === 1 ? "share" : "shares"} · </span>}
+                                    {t.shares != null && "about "}{money(t.amount, t.currency)}
                                     {t.gain !== null && <span className="text-xs text-muted-foreground"> ({t.gain < 0 ? "loss" : "gain"} {money(Math.abs(t.gain), t.currency)})</span>}
                                 </span>
                                 {(t.short_term_gain != null || t.wait_until) && (
