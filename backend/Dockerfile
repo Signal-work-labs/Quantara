@@ -16,13 +16,16 @@ RUN sed -i "s|http://deb.debian.org|https://deb.debian.org|g" /etc/apt/sources.l
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv
-COPY --from=ghcr.io/astral-sh/uv:0.11.21@sha256:ff07b86af50d4d9391d9daf4ff89ce427bc544f9aae87057e69a1cc0aa369946 /uv /uvx /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.12.24@sha256:3af4716e991d6956a41e573eab705d0ee08500cd829ed30293eb8472f372c65a /uv /uvx /usr/local/bin/
 
 # Copy dependency files
 COPY pyproject.toml uv.lock ./
 
 # Install locked runtime dependencies (no project install yet: app code is copied below)
-RUN uv sync --locked --no-dev --no-install-project
+# The base has a global setuptools unrelated to the locked runtime venv;
+# its vendored jaraco.context and wheel are vulnerable and unused at runtime.
+RUN uv sync --locked --no-dev --no-install-project \
+    && python -m pip uninstall -y setuptools
 # The app runs from source; stop `uv run` from trying to build/install the project
 ENV UV_NO_SYNC=1
 
