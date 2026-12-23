@@ -703,3 +703,28 @@ test('goals beyond retirement: add one, see the monthly amount it needs, and ret
   await page.getByRole('button', { name: 'Retirement' }).click();
   await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('leaving out ₹6,00,000 set aside for your other goals');
 });
+
+test('a screener formula is sent on Apply and a mistake is explained', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/stocks/formula-fields', route => route.fulfill({ json: { roe: 'return on equity %', pe: 'price / earnings' } }));
+  const searches: URL[] = [];
+  await page.route('**/api/v1/stocks/search**', route => {
+    const url = new URL(route.request().url());
+    searches.push(url);
+    return url.searchParams.get('formula') === 'price > 5'
+      ? route.fulfill({ status: 422, json: { detail: 'Unknown field "price". Try: pe, roe' } })
+      : route.fulfill({ json: { stocks: [], total_count: 0 } });
+  });
+  await page.goto('/explorer');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const filters = page.getByRole('dialog', { name: 'Filters' });
+  await filters.getByText('Fields you can use').click();
+  await filters.getByRole('button', { name: 'roe', exact: true }).click();
+  const box = filters.getByRole('textbox', { name: 'Formula' });
+  await page.keyboard.type(' > 15');  // the caret is left at the end of the box
+  await filters.getByRole('button', { name: 'Apply' }).click();
+  await expect.poll(() => searches.at(-1)?.searchParams.get('formula')).toBe('roe > 15');
+  await box.fill('price > 5');
+  await filters.getByRole('button', { name: 'Apply' }).click();
+  await expect(filters.getByText('Unknown field "price". Try: pe, roe')).toBeVisible();
+});

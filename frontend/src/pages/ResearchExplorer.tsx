@@ -1,4 +1,5 @@
-import { useState } from "react"
+import axios from "axios"
+import { useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import apiClient from "@/lib/api"
 import { Link, useNavigate } from "react-router-dom"
@@ -119,6 +120,19 @@ export default function ResearchExplorer() {
     const [fundamentals, setFundamentals] = useState<Fundamentals>({})
     const [sort, setSort] = useState("-market_cap") // largest companies first
     const [group, setGroup] = useState("") // "industry:<name>" or "sector:<name>"
+    const [formulaDraft, setFormulaDraft] = useState("")
+    const [formula, setFormula] = useState("") // applied on submit, not per keystroke
+    const formulaBox = useRef<HTMLInputElement>(null)
+    const insertField = (name: string) => {
+        const next = `${formulaDraft}${formulaDraft && !formulaDraft.endsWith(" ") ? " " : ""}${name}`
+        setFormulaDraft(next)
+        requestAnimationFrame(() => { formulaBox.current?.focus(); formulaBox.current?.setSelectionRange(next.length, next.length) })
+    }
+    const { data: formulaFields } = useQuery({
+        queryKey: ["formulaFields"],
+        queryFn: async () => (await apiClient.get<Record<string, string>>("/stocks/formula-fields")).data,
+        staleTime: 60 * 60 * 1000,
+    })
     const { data: groups } = useQuery({
         queryKey: ["stockGroups"],
         queryFn: async () => (await apiClient.get<StockGroups>("/stocks/groups")).data,
@@ -142,7 +156,7 @@ export default function ResearchExplorer() {
             sort,
             filters: {
                 ...Object.fromEntries(Object.entries(fundamentals).filter(([, v]) => v)),
-                _market: selectedMarket, _pe: String(peLimit), _beta: String(betaLimit), _signals: selectedSignals.join(","), _group: group,
+                _market: selectedMarket, _pe: String(peLimit), _beta: String(betaLimit), _signals: selectedSignals.join(","), _group: group, _formula: formula,
             },
         }),
         onSuccess: () => { setScreenName(""); void refreshScreens() },
@@ -152,7 +166,7 @@ export default function ResearchExplorer() {
         onSuccess: () => { void refreshScreens() },
     })
     const loadScreen = (s: SavedScreen) => {
-        const { _market, _pe, _beta, _signals, _group, ...rest } = s.filters
+        const { _market, _pe, _beta, _signals, _group, _formula, ...rest } = s.filters
         setFundamentals(rest as Fundamentals)
         setSort(s.sort)
         if (_market) setSelectedMarket(_market as "all" | "us" | "india")
@@ -160,18 +174,21 @@ export default function ResearchExplorer() {
         if (_beta) setBetaLimit(Number(_beta))
         setSelectedSignals(_signals ? _signals.split(",") : [])
         setGroup(_group ?? "")
+        setFormula(_formula ?? "")
+        setFormulaDraft(_formula ?? "")
     }
     const activeFundamentals = Object.entries(fundamentals).filter(([, v]) => v !== undefined && v.trim() !== "" && !Number.isNaN(Number(v)))
     // Page resets whenever the filters change (derived during render, no effect needed)
-    const filterKey = JSON.stringify([query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, group])
+    const filterKey = JSON.stringify([query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, group, formula])
     const [pageState, setPageState] = useState({ key: filterKey, page: 0 })
     const page = pageState.key === filterKey ? pageState.page : 0
     const setPage = (p: number) => setPageState({ key: filterKey, page: p })
     const [selectedTickers, setSelectedTickers] = useState<string[]>([])
 
     // Query backend Stock Search API
-    const { data, isLoading } = useQuery({
-        queryKey: ["stocksSearch", query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, group, page],
+    const { data, isLoading, error: searchError } = useQuery({
+        queryKey: ["stocksSearch", query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, group, formula, page],
+        retry: (count, err) => !(axios.isAxiosError(err) && err.response?.status === 422) && count < 3,
         queryFn: async () => {
             const params: Record<string, string | number> = { limit: PAGE_SIZE, offset: page * PAGE_SIZE }
             if (query) params.query = query
@@ -182,6 +199,7 @@ export default function ResearchExplorer() {
             for (const [k, v] of activeFundamentals) params[k] = Number(v)
             if (group) params[group.startsWith("industry:") ? "industry" : "sector"] = group.slice(group.indexOf(":") + 1)
             if (sort) params.sort = sort
+            if (formula) params.formula = formula
 
             const res = await apiClient.get<{ stocks: StockSearchItem[]; total_count: number }>("/stocks/search", { params })
             return res.data
@@ -189,7 +207,9 @@ export default function ResearchExplorer() {
     })
 
     // Mirrors the backend: these filters need fundamentals, which only tracked stocks have
-    const dataFiltersOn = peLimit < 50 || betaLimit < 2.0 || selectedSignals.length > 0 || activeFundamentals.length > 0 || group !== ""
+    const dataFiltersOn = peLimit < 50 || betaLimit < 2.0 || selectedSignals.length > 0 || activeFundamentals.length > 0 || group !== "" || formula !== ""
+    const formulaError = axios.isAxiosError(searchError) && searchError.response?.status === 422
+        ? String(searchError.response.data?.detail ?? "Couldn't read the formula") : null
     const results = data?.stocks || []
     const latestPriceAt = results.map(r => r.price_updated_at).filter((t): t is string => !!t).sort().at(-1)
     const totalCount = data?.total_count || 0
@@ -217,6 +237,8 @@ export default function ResearchExplorer() {
         setSelectedSignals([])
         setFundamentals({})
         setGroup("")
+        setFormula("")
+        setFormulaDraft("")
         setSort("-market_cap")
         setSelectedTickers([])
     }
@@ -282,7 +304,7 @@ export default function ResearchExplorer() {
         )
     }
 
-    const filterCount = (group ? 1 : 0) + activeFundamentals.length + (peLimit < 50 ? 1 : 0) + (betaLimit < 2.0 ? 1 : 0) + selectedSignals.length
+    const filterCount = (group ? 1 : 0) + (formula ? 1 : 0) + activeFundamentals.length + (peLimit < 50 ? 1 : 0) + (betaLimit < 2.0 ? 1 : 0) + selectedSignals.length
     const stockLink = (ticker: string) => (
         <Link to={`/research/${ticker}`} onClick={e => e.stopPropagation()} className="font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
             {cleanTickerDisplay(ticker)}
@@ -310,6 +332,31 @@ export default function ResearchExplorer() {
                             <DialogTitle className="text-base">Filters</DialogTitle>
                         </div>
                         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+                            <section className="space-y-2" aria-labelledby="f-formula">
+                                <h3 id="f-formula" className="text-sm font-semibold text-foreground">Formula</h3>
+                                <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setFormula(formulaDraft.trim()) }}>
+                                    <Input ref={formulaBox} aria-labelledby="f-formula" aria-describedby="f-formula-help" value={formulaDraft} maxLength={300} spellCheck={false}
+                                        onChange={e => setFormulaDraft(e.target.value)} placeholder="roe > 15 and pe < 25 and roce > roe" className="h-8 font-mono text-xs" />
+                                    <Button type="submit" size="sm" variant="outline">Apply</Button>
+                                </form>
+                                {formulaError && <Notice tone="error">{formulaError}</Notice>}
+                                <p id="f-formula-help" className="text-xs text-muted-foreground">
+                                    Combine fields with + − × ÷ (as + - * /), compare with &gt; &lt; =, join with and, or, not, and group with brackets. Works alongside the filters below.
+                                </p>
+                                {formulaFields && (
+                                    <details className="text-xs text-muted-foreground">
+                                        <summary className="cursor-pointer text-foreground">Fields you can use</summary>
+                                        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                                            {Object.entries(formulaFields).map(([k, v]) => (
+                                                <div key={k} className="contents">
+                                                    <dt><button type="button" className="font-mono text-foreground hover:underline" onClick={() => insertField(k)}>{k}</button></dt>
+                                                    <dd>{v}</dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    </details>
+                                )}
+                            </section>
                             <section className="space-y-2" aria-labelledby="f-group">
                                 <h3 id="f-group" className="text-sm font-semibold text-foreground">Industry or sector</h3>
                                 <Select aria-labelledby="f-group" value={group || "any"} onValueChange={v => setGroup(v === "any" ? "" : v)} options={groupOptions} />
@@ -407,7 +454,8 @@ export default function ResearchExplorer() {
 
             <Panel id="screener-results" title={isLoading ? "Stocks" : `${totalCount.toLocaleString("en-IN")} stocks`}
                 description={health?.stock_export_enabled ? "Indian fundamental filters use dated data from the configured stock feed. Missing or stale values are left out." : stillLoading > 25 ? `Data still loading for ${stillLoading.toLocaleString("en-IN")} newly tracked stocks; their calls arrive over the next few hours.` : undefined}>
-                {isLoading && results.length === 0 ? <SkeletonRows rows={8} />
+                {formulaError ? <Notice tone="error">The formula didn't run: {formulaError}</Notice>
+                    : isLoading && results.length === 0 ? <SkeletonRows rows={8} />
                     : results.length === 0 ? (
                         <EmptyState icon={Search} title="No stocks match" action={<Button variant="outline" size="sm" onClick={handleResetAll}>Reset filters</Button>}>
                             Loosen a filter or clear the search.

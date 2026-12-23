@@ -14,6 +14,7 @@ from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_r
 from app.core.logging import get_logger
 from app.core.market_hours import last_close_cutoff, quote_cutoffs, quote_fresh
 from app.services.research_engine import ResearchEngine
+from app.services.screen_formula import parse as parse_formula
 
 logger = get_logger(__name__)
 
@@ -223,6 +224,7 @@ async def search_stocks(
     market_cap_max_cr: float | None = None,
     sector: str | None = None,
     industry: str | None = None,
+    formula: Annotated[str | None, Query(max_length=300, description="e.g. roe > 15 and pe < 20; see /stocks/formula-fields")] = None,
     sort: Annotated[str | None, Query(pattern=r"^-?(ticker|market_cap|pe|roe|roce|revenue_growth|revenue_cagr_3y|profit_cagr_3y|profit_margin|dividend_yield|return_1y|promoter|promoter_change|risk|rsi|turnover|from_high)$")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -341,6 +343,11 @@ async def search_stocks(
         "promoter": Stock.promoter_pct, "promoter_change": metric("promoter_change_pp"),
         "rsi": Stock.rsi_14, "turnover": Stock.turnover_1d, "from_high": Stock.from_high_52w_pct,
     }
+    if formula:
+        try:
+            stmt = stmt.where(parse_formula(formula, formula_fields(metric)))
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
     if sector:
         stmt = stmt.where(Stock.sector == sector)
     if industry:  # NSE's industry groups, the ones peers use
@@ -353,7 +360,7 @@ async def search_stocks(
                     revenue_growth_min, profit_margin_min, dividend_yield_min, return_1y_min, roce_min,
                     revenue_cagr_3y_min, profit_cagr_3y_min, promoter_min, promoter_change_min, rsi_min, rsi_max,
                     sma50_gap_min, sma50_gap_max, sma200_gap_min, sma200_gap_max, from_high_min, from_low_max,
-                    turnover_min_cr, market_cap_min_cr, market_cap_max_cr, sector, industry)
+                    turnover_min_cr, market_cap_min_cr, market_cap_max_cr, sector, industry, formula)
     ranked = any(f is not None for f in data_filters) or (sort or "ticker").lstrip("-") != "ticker"
     if ranked:
         now = utcnow()
@@ -679,6 +686,43 @@ async def get_live_quote(ticker: str, current_user: CurrentUser, db: DBSession, 
     if "error" in quote:
         raise HTTPException(status.HTTP_404_NOT_FOUND, quote["error"])
     return LiveQuote(**quote)
+
+
+# Names a screener formula can use, with what each means; rupee amounts are in crore
+FORMULA_FIELDS: dict[str, str] = {
+    "pe": "price / earnings", "roe": "return on equity %", "roce": "return on capital employed %",
+    "debt_to_equity": "debt / equity", "revenue_growth": "revenue growth % (latest year)",
+    "revenue_cagr_3y": "revenue growth % a year over 3 years", "profit_cagr_3y": "profit growth % a year over 3 years",
+    "profit_margin": "net profit margin %", "dividend_yield": "dividend yield %", "return_1y": "1-year price return %",
+    "promoter": "promoter holding %", "promoter_change": "promoter holding change, points", "beta": "beta",
+    "risk": "Quantara risk score, 0-100", "rsi": "14-day RSI", "sma50_gap": "% above the 50-day average",
+    "sma200_gap": "% above the 200-day average", "from_high": "% from the 52-week high (0 or less)",
+    "from_low": "% above the 52-week low", "market_cap_cr": "market cap, ₹ crore (Indian listings)",
+    "turnover_cr": "average daily traded value over 20 sessions, ₹ crore",
+}
+
+
+def formula_fields(metric: Any) -> dict[str, Any]:
+    from app.models.stock import Stock
+
+    columns = {
+        "pe": metric("pe_ratio"), "roe": metric("roe_pct"), "roce": metric("roce_pct"),
+        "debt_to_equity": metric("debt_to_equity"), "revenue_growth": metric("revenue_growth_pct"),
+        "revenue_cagr_3y": metric("revenue_cagr_3y_pct"), "profit_cagr_3y": metric("profit_cagr_3y_pct"),
+        "profit_margin": metric("profit_margin_pct"), "dividend_yield": metric("dividend_yield_pct"),
+        "return_1y": metric("return_1y_pct"), "promoter": Stock.promoter_pct, "promoter_change": metric("promoter_change_pp"),
+        "beta": Stock.beta, "risk": Stock.risk_score, "rsi": Stock.rsi_14, "sma50_gap": Stock.sma50_gap_pct,
+        "sma200_gap": Stock.sma200_gap_pct, "from_high": Stock.from_high_52w_pct, "from_low": Stock.from_low_52w_pct,
+        "market_cap_cr": Stock.market_cap / 1e7, "turnover_cr": Stock.turnover_20d / 1e7,
+    }
+    assert columns.keys() == FORMULA_FIELDS.keys()
+    return columns
+
+
+@router.get("/stocks/formula-fields")
+async def get_formula_fields(current_user: CurrentUser) -> dict[str, str]:
+    """The names a screener formula can use, each with what it means."""
+    return FORMULA_FIELDS
 
 
 @router.get("/stocks/{ticker}/history", response_model=PriceHistoryResponse)
