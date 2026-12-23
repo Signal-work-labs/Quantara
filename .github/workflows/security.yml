@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.11.21"
+          version: "0.12.24"
       - name: Scan pinned runtime and development dependencies
         run: |
           uv export --locked --extra dev --no-emit-project --no-hashes --format requirements-txt -o "$RUNNER_TEMP/quantara-dependencies.txt"
