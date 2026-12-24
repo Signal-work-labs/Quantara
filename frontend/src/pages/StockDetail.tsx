@@ -13,6 +13,7 @@ import ValuationChart from "@/components/ValuationChart"
 import ResultsChart from "@/components/ResultsChart"
 import StockCommentary from "@/components/StockCommentary"
 import PeerTable from "@/components/PeerTable"
+import SegmentHistory from "@/components/SegmentHistory"
 import PriceAlertForm from "@/components/PriceAlertForm"
 import TechnicalsCard from "@/components/TechnicalsCard"
 import ShareholdingCard from "@/components/ShareholdingCard"
@@ -120,6 +121,7 @@ export default function StockDetail() {
                         <PriceChart ticker={ticker} />
                         {ticker.endsWith(".NS") && <ValuationChart ticker={ticker} />}
                         {ticker.endsWith(".NS") && <ResultsChart ticker={ticker} />}
+                        <SegmentHistory ticker={ticker} />
                     </div>
                     <div id="s-peers" className="scroll-mt-14 space-y-6">
                         <StockCommentary ticker={ticker} />

@@ -67,7 +67,8 @@ TOOLS: list[ChatCompletionToolParam] = [
     {"type": "function", "function": {
         "name": "stock_snapshot",
         "description": "Everything Quantara shows for one stock: price and fundamentals, 1-month/1-year "
-                       "price moves, risk breakdown and stress scenarios, verdict, research report, signals.",
+                       "price moves, risk breakdown and stress scenarios, verdict, research report, signals, and segment and "
+                       "KPI figures from recent earnings calls.",
         "parameters": {"type": "object", "properties": {"ticker": {"type": "string"}}, "required": ["ticker"]},
     }},
     {"type": "function", "function": {
@@ -191,6 +192,9 @@ async def stock_snapshot(ticker: str, user: dict, db: Any) -> dict:
     signals = (await db.execute(
         select(Signal).where(Signal.ticker == ticker).order_by(Signal.timestamp.desc()).limit(5)
     )).scalars().all()
+    from app.services.concalls import segment_history
+
+    snap["segments_by_quarter"] = [{k: v for k, v in q.items() if k != "pdf_url"} for q in await segment_history(db, ticker)]
     snap["signals"] = [
         {"type": s.signal_type, "strength": round(s.strength, 1), "date": s.timestamp.date().isoformat()} for s in signals
     ]
