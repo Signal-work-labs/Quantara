@@ -1,5 +1,6 @@
 import axios from "axios"
 import { useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import apiClient from "@/lib/api"
 import { Link, useNavigate } from "react-router-dom"
@@ -125,8 +126,9 @@ export default function ResearchExplorer() {
     const formulaBox = useRef<HTMLInputElement>(null)
     const insertField = (name: string) => {
         const next = `${formulaDraft}${formulaDraft && !formulaDraft.endsWith(" ") ? " " : ""}${name}`
-        setFormulaDraft(next)
-        requestAnimationFrame(() => { formulaBox.current?.focus(); formulaBox.current?.setSelectionRange(next.length, next.length) })
+        flushSync(() => setFormulaDraft(next))  // the box holds the text before focus moves, so a key pressed straight after lands after it
+        formulaBox.current?.focus()
+        formulaBox.current?.setSelectionRange(next.length, next.length)
     }
     const { data: formulaFields } = useQuery({
         queryKey: ["formulaFields"],
@@ -144,6 +146,7 @@ export default function ResearchExplorer() {
         ...(groups?.sectors ?? []).map(g => ({ value: `sector:${g.name}`, label: g.name, description: `Sector · ${g.count} stocks` })),
     ]
     const [screenName, setScreenName] = useState("")
+    const [filtersOpen, setFiltersOpen] = useState(false)
     const queryClient = useQueryClient()
     const { data: savedScreens = [] } = useQuery({
         queryKey: ["screens"],
@@ -305,8 +308,21 @@ export default function ResearchExplorer() {
     }
 
     const filterCount = (group ? 1 : 0) + (formula ? 1 : 0) + activeFundamentals.length + (peLimit < 50 ? 1 : 0) + (betaLimit < 2.0 ? 1 : 0) + selectedSignals.length
+    const PE_ANY = 50, BETA_ANY = 2.0
+    const activeFilters: { label: string; clear: () => void }[] = [
+        ...(group ? [{ label: group.replace(/^(industry|sector):/, ""), clear: () => setGroup("") }] : []),
+        ...(formula ? [{ label: `Formula: ${formula}`, clear: () => { setFormula(""); setFormulaDraft("") } }] : []),
+        ...activeFundamentals.map(([k, v]) => ({
+            label: `${FUNDAMENTALS.find(f => f.key === k)?.label ?? k}: ${v}`,
+            clear: () => setFundamentals(prev => ({ ...prev, [k]: "" })),
+        })),
+        ...(peLimit < PE_ANY ? [{ label: `Max P/E: ${peLimit}x`, clear: () => setPeLimit(PE_ANY) }] : []),
+        ...(betaLimit < BETA_ANY ? [{ label: `Max beta: ${betaLimit.toFixed(2)}`, clear: () => setBetaLimit(BETA_ANY) }] : []),
+        ...selectedSignals.map(k => ({ label: SIGNALS.find(x => x.key === k)?.label ?? k, clear: () => handleSignalToggle(k) })),
+    ]
+
     const stockLink = (ticker: string) => (
-        <Link to={`/research/${ticker}`} onClick={e => e.stopPropagation()} className="font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
+        <Link to={`/research/${ticker}`} onClick={e => e.stopPropagation()} className="font-display font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
             {cleanTickerDisplay(ticker)}
         </Link>
     )
@@ -323,7 +339,7 @@ export default function ResearchExplorer() {
                 <Segmented label="Market" value={selectedMarket} onValueChange={setSelectedMarket} items={[...MARKETS]} />
                 <Select aria-label="Sort by" value={sort || "ticker"} onValueChange={v => setSort(v === "ticker" ? "" : v)} className="w-48"
                     options={SORTS.map(o => ({ value: o.value || "ticker", label: o.label }))} />
-                <Dialog>
+                <Dialog open={filtersOpen} onOpenChange={setFiltersOpen}>
                     <DialogTrigger asChild>
                         <Button variant="outline" size="sm"><SlidersHorizontal aria-hidden="true" />Filters{filterCount > 0 && <Badge variant="info" className="ml-0.5 px-1.5">{filterCount}</Badge>}</Button>
                     </DialogTrigger>
@@ -428,6 +444,28 @@ export default function ResearchExplorer() {
                 )}
             </div>
 
+            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+            <aside aria-labelledby="active-filters" className="hidden rounded-xl border border-border bg-card p-4 lg:block">
+                <div className="flex items-center justify-between border-b border-border pb-2">
+                    <h2 id="active-filters" className="text-base font-semibold text-foreground">Active filters</h2>
+                    {activeFilters.length > 0 && <Button variant="link" size="xs" className="font-bold" onClick={handleResetAll}>Reset</Button>}
+                </div>
+                {activeFilters.length === 0 ? (
+                    <p className="py-3 text-sm text-muted-foreground">None yet. Pick a quick screen above, or add your own.</p>
+                ) : (
+                    <ul className="space-y-1.5 py-3">
+                        {activeFilters.map(f => (
+                            <li key={f.label} className="flex items-center justify-between gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-sm">
+                                <span className="min-w-0 break-words font-mono text-xs text-foreground">{f.label}</span>
+                                <Button variant="ghost" size="icon-sm" className="size-6 shrink-0" aria-label={`Remove ${f.label}`} onClick={f.clear}><X aria-hidden="true" /></Button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <Button variant="outline" size="sm" className="w-full" onClick={() => setFiltersOpen(true)}><SlidersHorizontal aria-hidden="true" />Edit filters</Button>
+                <p className="mt-3 text-xs text-muted-foreground">Sorted by {SORTS.find(o => o.value === sort)?.label ?? "ticker"}. Stocks with no data for a filter are left out of it.</p>
+            </aside>
+            <div className="min-w-0 space-y-4">
             {dataFiltersOn && (
                 <Notice tone="info">
                     These filters cover tracked stocks: every NSE share plus any other stock you've opened. Clear them to browse
@@ -520,10 +558,9 @@ export default function ResearchExplorer() {
                                                 <div className="min-w-0">
                                                     <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
                                                         {stockLink(row.ticker)}
-                                                        <Badge className="px-1.5 text-[10px]">{row.exchange ?? getMarketLabel(row.ticker)}</Badge>
                                                         <WatchlistButton ticker={row.ticker} />
                                                     </div>
-                                                    <div className="max-w-[220px] truncate text-xs text-muted-foreground">{row.name}</div>
+                                                    <div className="max-w-[220px] truncate font-mono text-xs text-muted-foreground">{row.exchange ?? getMarketLabel(row.ticker)} · {row.name}</div>
                                                 </div>
                                             </div>
                                         </Td>
@@ -555,6 +592,8 @@ export default function ResearchExplorer() {
                     </nav>
                 )}
             </Panel>
+            </div>
+            </div>
 
             <p className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1.5"><Clock className="size-3" aria-hidden="true" />Prices updated {latestPriceAt ? timeAgo(latestPriceAt) : "—"}</span>
