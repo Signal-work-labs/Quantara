@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 /** Small labels. Tones carry meaning everywhere: positive (Buy, gains, covered), negative (Avoid, losses, gaps),
  *  warning (Hold, needs a look), info (new, live), neutral (categories, exchanges). */
 const badgeVariants = cva(
-    "inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium",
+    "inline-flex items-center gap-1 whitespace-nowrap rounded border px-2 py-0.5 text-xs font-medium",
     {
         variants: {
             variant: {

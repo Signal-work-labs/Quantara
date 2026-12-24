@@ -64,7 +64,7 @@ function NotFound() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="dark" storageKey="quantara-ui-theme">
+      <ThemeProvider defaultTheme="light" storageKey="quantara-ui-theme">
         <AuthProvider>
           <Router>
             <MainLayout>

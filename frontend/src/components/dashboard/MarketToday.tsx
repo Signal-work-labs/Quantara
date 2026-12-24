@@ -1,21 +1,26 @@
-import Panel from "@/components/Panel"
+import { Link } from "react-router-dom"
+import { ArrowRight } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Change } from "@/components/ui/data"
 import { Notice } from "@/components/ui/feedback"
 import { useMarketStatus } from "@/hooks/useMarketStatus"
 import { changePct, indexLevel } from "@/lib/format"
+import { cn } from "@/lib/utils"
 
-function Row({ label, value, change, note }: { label: string; value: number | null | undefined; change?: number | null; note?: string }) {
+function IndexCard({ label, source, value, change, note }: {
+    label: string; source: string; value: number | null | undefined; change?: number | null; note?: string
+}) {
     return (
-        <li className="flex items-baseline justify-between gap-3 px-4 py-2">
-            <span className="min-w-0">
-                <span className="block text-sm text-foreground">{label}</span>
-                {note && <span className="block text-xs text-muted-foreground">{note}</span>}
-            </span>
-            <span className="flex shrink-0 items-baseline gap-3">
-                <span className="text-sm font-semibold tabular-nums text-foreground">{indexLevel(value)}</span>
-                <span className="w-16 text-right text-xs">{change != null && <Change value={change} />}</span>
-            </span>
+        <li className="rounded-xl border border-border bg-card p-4">
+            <div className="flex items-start justify-between gap-2">
+                <span className="min-w-0">
+                    <span className="block truncate font-display text-sm font-semibold uppercase text-foreground">{label}</span>
+                    <span className="block font-mono text-xs text-muted-foreground">{source}</span>
+                </span>
+                {change != null && <Change value={change} className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-xs", change > 0 ? "bg-q-risk-low/10" : change < 0 ? "bg-q-risk-high/10" : "bg-muted")} />}
+            </div>
+            <p className="mt-3 font-display text-2xl font-semibold tabular-nums text-foreground">{indexLevel(value)}</p>
+            {note && <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>}
         </li>
     )
 }
@@ -23,23 +28,32 @@ function Row({ label, value, change, note }: { label: string; value: number | nu
 const vixNote = (v: number | null | undefined) =>
     v === null || v === undefined ? undefined : v < 15 ? "Calm: small swings expected" : v < 22 ? "Normal swings expected" : "Nervous: big swings expected"
 
-/** The benchmarks and volatility gauges. */
+/** What changed: the benchmarks and volatility gauges, one card each. */
 export default function MarketToday() {
     const { data, isError } = useMarketStatus()
     const india = data?.india_market
     const us = data?.us_market
+    const open = india?.status === "OPEN"
     return (
-        <Panel id="market-today" title="Market today" className="h-full"
-            action={india && <Badge variant={india.status === "OPEN" ? "positive" : "neutral"} dot>NSE {india.status === "OPEN" ? "open" : "closed"}</Badge>}>
-            {isError ? <div className="p-4"><Notice tone="warning">Market prices are unavailable right now.</Notice></div> : (
-                <ul className="divide-y divide-border/70 pb-2">
-                    <Row label={india?.index_name ?? "NIFTY 50"} value={india?.index_value} change={changePct(india?.index_change)} />
-                    <Row label={india?.secondary_index_name ?? "SENSEX"} value={india?.secondary_index_value} change={changePct(india?.secondary_index_change)} />
-                    <Row label="India VIX" value={india?.vix} note={vixNote(india?.vix)} />
-                    <Row label={us?.index_name ?? "S&P 500"} value={us?.index_value} change={changePct(us?.index_change)} />
-                    <Row label="US VIX" value={data?.vix?.value} change={data?.vix?.change_percent} note={vixNote(data?.vix?.value)} />
+        <section aria-labelledby="market-today" className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                    <h2 id="market-today" className="text-xl font-semibold text-foreground">What changed</h2>
+                    {india && <Badge variant={open ? "positive" : "neutral"} dot>NSE {open ? "open" : "closed"}</Badge>}
+                </div>
+                <Link to="/markets" className="inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline">
+                    Markets overview<ArrowRight className="size-4" aria-hidden="true" />
+                </Link>
+            </div>
+            {isError ? <Notice tone="warning">Market prices are unavailable right now.</Notice> : (
+                <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+                    <IndexCard label={india?.index_name ?? "NIFTY 50"} source={open ? "NSE · live" : "NSE close"} value={india?.index_value} change={changePct(india?.index_change)} />
+                    <IndexCard label={india?.secondary_index_name ?? "SENSEX"} source={open ? "BSE · live" : "BSE close"} value={india?.secondary_index_value} change={changePct(india?.secondary_index_change)} />
+                    <IndexCard label="India VIX" source="NSE volatility" value={india?.vix} note={vixNote(india?.vix)} />
+                    <IndexCard label={us?.index_name ?? "S&P 500"} source={us?.status === "OPEN" ? "US · live" : "US close"} value={us?.index_value} change={changePct(us?.index_change)} />
+                    <IndexCard label="US VIX" source="CBOE volatility" value={data?.vix?.value} change={data?.vix?.change_percent} note={vixNote(data?.vix?.value)} />
                 </ul>
             )}
-        </Panel>
+        </section>
     )
 }

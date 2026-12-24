@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
+import { ChevronRight, FileText, Filter, Receipt } from "lucide-react"
 import PageHeader from "@/components/PageHeader"
 import MarketToday from "@/components/dashboard/MarketToday"
 import NetWorth from "@/components/dashboard/NetWorth"
@@ -17,8 +18,14 @@ import TrackRecordCard from "@/components/TrackRecordCard"
 const today = () => new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
 const HINT_KEY = "quantara-hide-risk-hint"
 
-/** Answers, in order: how is my money and what do I do this month, what's new on what I hold, how is the market and
- *  what I follow, what could I look at. */
+const INVESTIGATE = [
+    { to: "/explorer", icon: Filter, title: "Find stocks", text: "Screen NSE stocks by your own rules" },
+    { to: "/filings", icon: FileText, title: "Filings & earnings calls", text: "Company filings and call transcripts as they land" },
+    { to: "/tax", icon: Receipt, title: "Tax harvesting", text: "Book gains within the ₹1.25 lakh yearly LTCG exemption" },
+]
+
+/** Answers, in order: what changed in the market, what I follow, what needs my attention, how is my money, and where
+ *  to look next. */
 export default function Dashboard() {
     const { data: profile } = useUserProfile()
     const riskLevel = profile?.risk_level ?? "Moderate"
@@ -36,18 +43,37 @@ export default function Dashboard() {
             )}
 
             <GetStarted />
-            <SinceLastVisit />
-
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                <div className="lg:col-span-2"><NetWorth /></div>
-                <ThisMonth />
-            </div>
-            <PortfolioUpdatesCard />
+            <MarketToday />
 
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-                <MarketToday />
                 <div className="lg:col-span-2"><WatchlistPanel /></div>
+                <section aria-labelledby="attention" className="space-y-4">
+                    <h2 id="attention" className="text-xl font-semibold text-foreground">What needs attention</h2>
+                    <SinceLastVisit />
+                    <ThisMonth />
+                </section>
             </div>
+
+            <NetWorth />
+            <PortfolioUpdatesCard />
+
+            <section aria-labelledby="investigate" className="space-y-3">
+                <h2 id="investigate" className="text-xl font-semibold text-foreground">Where to investigate</h2>
+                <ul className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    {INVESTIGATE.map(({ to, icon: Icon, title, text }) => (
+                        <li key={to}>
+                            <Link to={to} className="group flex h-full items-center gap-3 rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/50">
+                                <Icon className="size-5 shrink-0 text-foreground" aria-hidden="true" />
+                                <span className="min-w-0 flex-1">
+                                    <span className="block font-display text-base font-semibold text-foreground">{title}</span>
+                                    <span className="block text-xs text-muted-foreground">{text}</span>
+                                </span>
+                                <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-foreground" aria-hidden="true" />
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            </section>
 
             <IdeasPanel riskLevel={riskLevel} />
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
