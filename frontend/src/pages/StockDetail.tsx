@@ -1,7 +1,8 @@
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import apiClient from "@/lib/api"
-import { timeAgo } from "@/lib/utils"
+import { cn, timeAgo } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
 import { cleanTickerDisplay, getMarketLabel, isIndianAsset } from "@/lib/currency"
 import type { RiskAnalysis, StockSearchItem } from "@/types/api"
 import DayChange from "@/components/DayChange"
@@ -60,42 +61,53 @@ export default function StockDetail() {
     const riskIsGuess = risk?.assumed_inputs?.includes("price_history")
     const riskScore = (riskIsGuess ? undefined : risk?.overall_risk_score) ?? stock?.risk ?? null
 
+    const priceAsOf = quote?.as_of ? `${getMarketLabel(ticker)} · price as of ${quoteTime(quote.as_of)}${quote.live ? "" : " (no fresh quote right now)"}`
+        : stock?.price_updated_at ? `Price from ${timeAgo(stock.price_updated_at)}` : null
+
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <header className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-sm">
+                    <Link to="/explorer" className="font-bold text-muted-foreground hover:text-foreground">Find stocks</Link>
+                    <span className="text-muted-foreground" aria-hidden="true">/</span>
+                    <span className="truncate font-mono text-xs text-muted-foreground" aria-current="page">
+                        {isIndianAsset(ticker) ? getMarketLabel(ticker) : "US"}: {cleanTickerDisplay(ticker)}
+                    </span>
+                </nav>
+                <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline" size="sm"><Link to={`/compare?tickers=${encodeURIComponent(ticker)}`}>Compare</Link></Button>
+                    <Button asChild variant="outline" size="sm"><Link to={`/risk/${ticker}`}>Risk breakdown</Link></Button>
+                </div>
+            </div>
+
+            <header className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-card p-4 md:p-5">
                 <div className="min-w-0 space-y-1">
-                    <p className="text-xs text-muted-foreground">
-                        {cleanTickerDisplay(ticker)} · {isIndianAsset(ticker) ? getMarketLabel(ticker) : "US"}{stock?.sector ? ` · ${stock.sector}` : ""}
-                    </p>
-                    <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-foreground">
+                    <h1 className="flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold text-foreground">
                         {isLoading ? ticker : stock?.name || ticker}
-                        <WatchlistButton ticker={ticker} className="[&_svg]:size-5" />
+                        {stock?.sector && <span className="font-sans text-sm font-normal text-muted-foreground">{stock.sector}</span>}
+                        <WatchlistButton ticker={ticker} className="self-center [&_svg]:size-5" />
                     </h1>
                     <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-1">
-                        <span className="text-4xl font-semibold tracking-tight tabular-nums text-foreground">
+                        <span className="font-display text-4xl font-semibold tabular-nums text-foreground">
                             {quote?.price != null ? quotePrice(quote.price, ticker) : stock?.price ?? "—"}</span>
-                        <DayChange pct={quote?.price != null ? quote.change_pct : stock?.change_pct} className="text-base" />
+                        <DayChange pct={quote?.price != null ? quote.change_pct : stock?.change_pct} className="font-mono text-sm" />
                         {quote?.live && open && (
                             <span className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label="Live price">
                                 <span className="size-1.5 rounded-full bg-q-risk-low animate-pulse" aria-hidden="true" />Live
                             </span>
                         )}
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                        Market cap {stock?.cap && stock.cap !== "N/A" ? stock.cap : "—"}
-                        {quote?.as_of ? ` · price as of ${quoteTime(quote.as_of)}${quote.live ? "" : " (no fresh quote right now)"}`
-                            : stock?.price_updated_at && ` · price from ${timeAgo(stock.price_updated_at)}`}
-                    </p>
+                    <p className="text-xs text-muted-foreground">Market cap {stock?.cap && stock.cap !== "N/A" ? stock.cap : "—"}</p>
                 </div>
-                <div className="flex flex-wrap gap-2 text-sm">
-                    <Link to={`/compare?tickers=${encodeURIComponent(ticker)}`} className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">Compare</Link>
-                    <Link to={`/risk/${ticker}`} className="rounded-md border border-border px-3 py-1.5 hover:bg-muted">Risk breakdown</Link>
-                </div>
+                {priceAsOf && (
+                    <p className={cn("rounded border px-2 py-1 font-mono text-xs", quote?.as_of && !quote.live
+                        ? "border-q-warning/30 bg-q-warning/10 text-q-warning" : "border-q-risk-low/30 bg-q-risk-low/10 text-q-risk-low")}>{priceAsOf}</p>
+                )}
             </header>
 
-            <nav aria-label="Sections of this page" className="sticky top-0 z-10 -mx-4 md:-mx-6 px-4 md:px-6 py-2 bg-background border-b border-border/60 flex gap-4 overflow-x-auto text-sm">
+            <nav aria-label="Sections of this page" className="sticky top-0 z-10 -mx-4 flex gap-6 overflow-x-auto border-b border-border bg-background px-4 md:-mx-6 md:px-6">
                 {SECTIONS.map(([id, label]) => (
-                    <a key={id} href={`#${id}`} className="shrink-0 text-muted-foreground hover:text-foreground">{label}</a>
+                    <a key={id} href={`#${id}`} className="shrink-0 border-b-2 border-transparent py-2.5 font-display text-sm font-semibold text-muted-foreground hover:border-foreground hover:text-foreground">{label}</a>
                 ))}
             </nav>
 
