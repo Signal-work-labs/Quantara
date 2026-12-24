@@ -31,8 +31,9 @@ export function GuestRoute({ children }: ProtectedRouteProps) {
 
     if (isLoading) return <SigningIn />
     if (token && user) {
-        const from = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
-        return <Navigate to={from && from !== location.pathname ? from : "/"} replace />
+        const from = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
+        // the query string too: the OAuth consent page needs its ?request=
+        return <Navigate to={from?.pathname && from.pathname !== location.pathname ? from.pathname + (from.search ?? "") : "/"} replace />
     }
     return <>{children}</>
 }

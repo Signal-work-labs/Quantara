@@ -253,6 +253,7 @@ from app.api.v1 import (
     funds,
     market,
     mcp,
+    oauth,
     passkeys,
     portfolio,
     price_alerts,
@@ -288,6 +289,8 @@ app.include_router(assets.router, prefix="/api/v1/assets", tags=["assets"])
 app.include_router(tax.router, prefix="/api/v1/tax", tags=["tax"])
 app.include_router(protection.router, prefix="/api/v1/protection", tags=["protection"])
 app.include_router(mcp.router, prefix="/api/v1/mcp", tags=["mcp"])
+app.include_router(oauth.router, prefix="/api/v1/oauth", tags=["oauth"])
+app.include_router(oauth.well_known)
 
 
 @app.exception_handler(Exception)

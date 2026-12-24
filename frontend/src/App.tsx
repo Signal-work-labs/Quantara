@@ -47,6 +47,7 @@ const DesignSystem = import.meta.env.DEV ? lazy(() => import("@/pages/DesignSyst
 const TaxHarvest = lazy(() => import("@/pages/TaxHarvest"))
 const SharedChat = lazy(() => import("@/pages/SharedChat"))
 const Settings = lazy(() => import("@/pages/Settings"))
+const OAuthConsent = lazy(() => import("@/pages/OAuthConsent"))
 const Account = lazy(() => import("@/pages/Account"))
 
 // An address that matches no page (typed, or an old link) said nothing at all: a blank screen
@@ -96,6 +97,7 @@ function App() {
                   <Route path="/tax" element={<ProtectedRoute><TaxHarvest /></ProtectedRoute>} />
                   <Route path="/shared/:token" element={<ProtectedRoute><SharedChat /></ProtectedRoute>} />
                   <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
+                  <Route path="/oauth/consent" element={<ProtectedRoute><OAuthConsent /></ProtectedRoute>} />
                   <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
                   <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
                   <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />

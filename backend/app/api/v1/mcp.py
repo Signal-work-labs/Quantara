@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 
 from app.api.v1.audit import create_audit_log
+from app.api.v1.oauth import resource_metadata_url
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit, user_dict
@@ -90,6 +91,7 @@ class TokenOut(BaseModel):
     prefix: str
     created_at: datetime
     last_used_at: datetime | None
+    app: bool = False  # an app that signed in by OAuth (claude.ai, ChatGPT), not a token made here
 
 
 class TokenCreated(TokenOut):
@@ -101,7 +103,8 @@ def _hash(token: str) -> str:
 
 
 def _out(t: ApiToken) -> dict:
-    return {"id": t.id, "name": t.name, "prefix": t.prefix, "created_at": t.created_at, "last_used_at": t.last_used_at}
+    return {"id": t.id, "name": t.name, "prefix": t.prefix, "created_at": t.created_at, "last_used_at": t.last_used_at,
+            "app": t.client_id is not None}
 
 
 @router.get("/tokens", response_model=list[TokenOut])
@@ -122,7 +125,8 @@ async def create_token(body: TokenCreate, current_user: CurrentUser, db: DBSessi
         await create_audit_log(db, user_id=user_id, action="create_api_token", entity="api_token",
                                status="failure", error_message="Wrong password or code")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Wrong password or code")
-    count = await db.scalar(select(func.count()).select_from(ApiToken).where(ApiToken.user_id == user_id))
+    count = await db.scalar(select(func.count()).select_from(ApiToken).where(
+        ApiToken.user_id == user_id, ApiToken.client_id.is_(None)))
     if (count or 0) >= MAX_TOKENS:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"You can have {MAX_TOKENS} tokens; delete one first")
     token = "qt_" + secrets.token_urlsafe(32)
@@ -147,8 +151,9 @@ async def delete_token(token_id: int, current_user: CurrentUser, db: DBSession) 
 # --- The MCP endpoint ---
 
 def _unauthorized() -> HTTPException:
+    # resource_metadata tells an OAuth-capable client (claude.ai, ChatGPT) where to sign in (RFC 9728)
     return HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="A Quantara access token is required",
-                         headers={"WWW-Authenticate": "Bearer"})
+                         headers={"WWW-Authenticate": f'Bearer resource_metadata="{resource_metadata_url()}"'})
 
 
 async def _token_user(request: Request, db: DBSession) -> tuple[ApiToken, User]:
@@ -158,7 +163,7 @@ async def _token_user(request: Request, db: DBSession) -> tuple[ApiToken, User]:
     found = (await db.execute(
         select(ApiToken, User).join(User, User.id == ApiToken.user_id).where(ApiToken.token_hash == _hash(token.strip()))
     )).first()
-    if not found or not found[1].is_active:
+    if not found or not found[1].is_active or (found[0].expires_at and found[0].expires_at <= utcnow()):
         raise _unauthorized()
     return found[0], found[1]
 

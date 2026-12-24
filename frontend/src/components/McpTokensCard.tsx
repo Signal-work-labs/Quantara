@@ -12,6 +12,7 @@ interface ApiToken {
     prefix: string
     created_at: string
     last_used_at: string | null
+    app?: boolean
 }
 
 const day = (iso: string) => new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
@@ -19,10 +20,11 @@ const day = (iso: string) => new Date(iso + (iso.endsWith("Z") ? "" : "Z")).toLo
 /** Personal access tokens for Quantara's MCP server, so an AI assistant can read this account's data. */
 export default function McpTokensCard() {
     const queryClient = useQueryClient()
-    const { data: tokens } = useQuery({
+    const { data } = useQuery({
         queryKey: ["mcp-tokens"],
         queryFn: async () => (await api.get<ApiToken[]>("/mcp/tokens")).data,
     })
+    const tokens = Array.isArray(data) ? data : undefined  // partial payloads must not crash Settings
     const [adding, setAdding] = useState(false)
     const [name, setName] = useState("Claude")
     const [password, setPassword] = useState("")
@@ -72,12 +74,14 @@ export default function McpTokensCard() {
                         {tokens.map(t => (
                             <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                                 <div>
-                                    {t.name} <span className="font-mono text-xs text-muted-foreground">{t.prefix}…</span>
+                                    {t.name} {t.app
+                                        ? <span className="text-xs text-muted-foreground">connected app</span>
+                                        : <span className="font-mono text-xs text-muted-foreground">{t.prefix}…</span>}
                                     <span className="block text-xs text-muted-foreground">
-                                        Created {day(t.created_at)} · {t.last_used_at ? `last used ${day(t.last_used_at)}` : "never used"}
+                                        {t.app ? "Connected" : "Created"} {day(t.created_at)} · {t.last_used_at ? `last used ${day(t.last_used_at)}` : "never used"}
                                     </span>
                                 </div>
-                                <Button variant="outline" size="sm" disabled={busy} onClick={() => void remove(t)} aria-label={`Delete ${t.name}`}>Delete</Button>
+                                <Button variant="outline" size="sm" disabled={busy} onClick={() => void remove(t)} aria-label={`${t.app ? "Disconnect" : "Delete"} ${t.name}`}>{t.app ? "Disconnect" : "Delete"}</Button>
                             </li>
                         ))}
                     </ul>
@@ -93,7 +97,7 @@ export default function McpTokensCard() {
                         <Button size="xs" className="mt-2" onClick={() => void navigator.clipboard?.writeText(created)}>Copy token</Button>
                     </Notice>
                 )}
-                {!adding && (tokens?.length ?? 0) < 5 && (
+                {!adding && (tokens?.filter(t => !t.app).length ?? 0) < 5 && (
                     <Button size="sm" onClick={() => { setAdding(true); setCreated(null) }}>Create a token</Button>
                 )}
                 {adding && (
@@ -116,9 +120,9 @@ export default function McpTokensCard() {
                     </form>
                 )}
                 <p className="text-xs text-muted-foreground">
-                    Server address: <span className="font-mono">{endpoint}</span>. Clients that send a bearer token work
-                    (Claude Code, Claude Desktop through mcp-remote, Cursor). Connectors on claude.ai and ChatGPT need OAuth, which isn't supported yet.
-                    Changing your password deletes every token.
+                    Server address: <span className="font-mono">{endpoint}</span>. On claude.ai or ChatGPT, add it as a custom
+                    connector and sign in when asked: no token needed. Claude Code, Cursor and others can use a token instead.
+                    Changing your password disconnects everything.
                 </p>
                 {error && <Notice tone="error">{error}</Notice>}
             </div>
