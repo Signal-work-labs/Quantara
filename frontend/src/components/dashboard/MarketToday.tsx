@@ -14,7 +14,7 @@ function IndexCard({ label, source, value, change, note }: {
         <li className="rounded-xl border border-border bg-card p-4">
             <div className="flex items-start justify-between gap-2">
                 <span className="min-w-0">
-                    <span className="block truncate font-display text-sm font-semibold uppercase text-foreground">{label}</span>
+                    <span className="block font-display text-sm font-semibold uppercase leading-tight text-foreground">{label}</span>
                     <span className="block font-mono text-xs text-muted-foreground">{source}</span>
                 </span>
                 {change != null && <Change value={change} className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-xs", change > 0 ? "bg-q-risk-low/10" : change < 0 ? "bg-q-risk-high/10" : "bg-muted")} />}
