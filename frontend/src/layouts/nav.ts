@@ -12,34 +12,36 @@ export interface NavSection {
     also?: string[]
     /** Shown in the phone tab bar. */
     tab?: boolean
+    /** The sidebar heading it sits under. */
+    group: "Market" | "Research" | "Wealth"
 }
 
-// Six sections by what the user is doing; each page belongs to exactly one.
+// Six sections by what the user is doing, under three headings; each page belongs to exactly one.
 export const SECTIONS: NavSection[] = [
-    { name: "Home", href: "/", icon: LayoutDashboard, pages: [], tab: true },
+    { name: "Home", href: "/", icon: LayoutDashboard, pages: [], tab: true, group: "Market" },
     {
-        name: "Markets", href: "/markets", icon: Globe, tab: true, pages: [
+        name: "Markets", href: "/markets", icon: Globe, tab: true, group: "Market", pages: [
             { name: "Overview", href: "/markets" }, { name: "Events", href: "/events" }, { name: "Indices & ETFs", href: "/indices" },
             { name: "Filings", href: "/filings" }, { name: "Earnings calls", href: "/concalls" }, { name: "Bulk & block deals", href: "/deals" },
         ],
     },
     {
-        name: "Research", href: "/explorer", icon: Search, tab: true, also: ["/research"], pages: [
+        name: "Research", href: "/explorer", icon: Search, tab: true, group: "Research", also: ["/research"], pages: [
             { name: "Find stocks", href: "/explorer" }, { name: "Mutual funds", href: "/funds" }, { name: "Compare", href: "/compare" }, { name: "Risk breakdown", href: "/risk" },
             { name: "Signals", href: "/signals" },
         ],
     },
+    { name: "Chats", href: "/gallery", icon: MessagesSquare, pages: [], group: "Research" },
     {
-        name: "Portfolio", href: "/portfolios", icon: Briefcase, tab: true, pages: [
+        name: "Portfolio", href: "/portfolios", icon: Briefcase, tab: true, group: "Wealth", pages: [
             { name: "Portfolios", href: "/portfolios" }, { name: "Simulation", href: "/simulation" }, { name: "Tax harvesting", href: "/tax" },
         ],
     },
     {
-        name: "Plan", href: "/plan", icon: ListChecks, tab: true, pages: [
+        name: "Plan", href: "/plan", icon: ListChecks, tab: true, group: "Wealth", pages: [
             { name: "Monthly plan", href: "/plan" }, { name: "Insurance cover", href: "/insurance" }, { name: "Calculators", href: "/calculators" },
         ],
     },
-    { name: "Chats", href: "/gallery", icon: MessagesSquare, pages: [] },
 ]
 
 /** Is `path` this page or one under it (/portfolios/3 is under /portfolios)? Home matches only itself. */

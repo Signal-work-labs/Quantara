@@ -4,7 +4,7 @@ import { LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Searc
 import AlertsBell from "@/components/AlertsBell"
 import ChatAssistant from "@/components/ChatAssistant"
 import CommandPalette from "@/components/CommandPalette"
-import StaleDataBanner from "@/components/StaleDataBanner"
+import StaleDataBanner, { DataFreshness } from "@/components/StaleDataBanner"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -22,13 +22,14 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
     return (
         <nav className="flex-1 overflow-y-auto px-2 py-3 custom-scrollbar" aria-label="Main">
             <ul className="space-y-0.5">
-                {SECTIONS.map(s => {
+                {SECTIONS.map((s, i) => {
                     const active = s === current
+                    const group = labels && s.group !== SECTIONS[i - 1]?.group ? s.group : null
                     const open = labels && s.pages.length > 1 && (active || expandAll)
                     const link = (
                         <Link to={s.href} aria-current={active && !open ? "page" : undefined}
                             className={cn("flex items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors",
-                                active ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                                active ? "bg-secondary font-bold text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                                 !labels && "justify-center")}>
                             <s.icon className="size-[18px] shrink-0" aria-hidden="true" />
                             {labels ? s.name : <span className="sr-only">{s.name}</span>}
@@ -36,6 +37,7 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
                     )
                     return (
                         <li key={s.name}>
+                            {group && <p className={cn("px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground", i > 0 && "pt-4")}>{group}</p>}
                             {labels ? link : <Tip label={s.name} side="right">{link}</Tip>}
                             {open && (
                                 <ul className="mb-2 ml-[19px] mt-0.5 space-y-0.5 border-l border-border pl-3">
@@ -178,6 +180,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                         <kbd className="hidden sm:inline-flex h-5 items-center rounded border border-border bg-background px-1.5 font-mono text-[11px] text-muted-foreground">⌘K</kbd>
                     </button>
                     <div className="ml-auto flex items-center gap-1 md:gap-2 shrink-0">
+                        <DataFreshness />
                         <Button variant="outline" size="sm" onClick={() => setChatOpen(true)} aria-label="Open research assistant" className="gap-1.5">
                             <MessageSquare /><span className="hidden sm:inline">Ask</span>
                         </Button>

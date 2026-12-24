@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { AlertTriangle } from "lucide-react"
+import { AlertTriangle, ShieldCheck } from "lucide-react"
 import apiClient from "@/lib/api"
 import { timeAgo } from "@/lib/utils"
 import { useAuth } from "@/context/AuthContext"
@@ -17,15 +17,37 @@ interface DataHealth {
 
 const LAG_WARN_SECONDS = 5 * 60
 
-/** Says so when a background job has stopped, instead of letting old prices pass for live ones. */
-export default function StaleDataBanner() {
+function useDataHealth() {
     const { token } = useAuth()
-    const { data } = useQuery({
+    return useQuery({
         queryKey: ["dataHealth"],
         queryFn: async () => (await apiClient.get<DataHealth>("/market/data-health")).data,
         refetchInterval: useMarketRefetch(),
         enabled: !!token, // after the session is restored, like AlertsBell; earlier calls just 401
     })
+}
+
+const asOf = (iso: string) => new Date(iso).toLocaleString("en-IN", {
+    timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false,
+})
+
+/** The header's freshness chip: where prices come from and when they last updated, amber once they're stale. */
+export function DataFreshness() {
+    const { data } = useDataHealth()
+    if (!data?.prices_updated_at) return null
+    const stale = data.prices_stale
+    return (
+        <span className={`hidden lg:inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs ${stale
+            ? "border-q-warning/40 bg-q-warning/10 text-q-warning" : "border-border bg-muted/50 text-muted-foreground"}`}>
+            {stale ? <AlertTriangle className="size-3.5" aria-hidden="true" /> : <ShieldCheck className="size-3.5 text-q-risk-low" aria-hidden="true" />}
+            NSE · BSE · AMFI · {stale ? "stale since " : "as of "}{asOf(data.prices_updated_at)} IST
+        </span>
+    )
+}
+
+/** Says so when a background job has stopped, instead of letting old prices pass for live ones. */
+export default function StaleDataBanner() {
+    const { data } = useDataHealth()
     // In market hours, held and watched prices are checked every minute; if Yahoo's latest trades are well behind
     // the clock, say so rather than let them pass for live
     if (!data) return null

@@ -13,7 +13,7 @@ export function Table({ className, children, label, ...props }: React.TableHTMLA
 }
 
 export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-    return <thead className={cn("border-b border-border text-xs text-muted-foreground", className)} {...props} />
+    return <thead className={cn("border-b border-border text-xs font-bold text-foreground", className)} {...props} />
 }
 
 export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
@@ -39,7 +39,7 @@ export function Th({ className, align = "left", numeric, sticky, sort, onSort, c
     const Icon = sort === "asc" ? ArrowUp : sort === "desc" ? ArrowDown : ChevronsUpDown
     return (
         <th scope="col" aria-sort={sort === "asc" ? "ascending" : sort === "desc" ? "descending" : onSort ? "none" : undefined}
-            className={cn("whitespace-nowrap px-3 py-2 font-medium first:pl-4 last:pr-4", ALIGN[a], sticky && STICKY, className)} {...props}>
+            className={cn("whitespace-nowrap px-3 py-2 font-bold first:pl-4 last:pr-4", ALIGN[a], sticky && STICKY, className)} {...props}>
             {onSort ? (
                 <button type="button" onClick={onSort} className={cn("inline-flex items-center gap-1 rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", a === "right" && "flex-row-reverse", sort && "text-foreground")}>
                     {children}<Icon className={cn("size-3.5", !sort && "opacity-40")} aria-hidden="true" />
@@ -51,6 +51,6 @@ export function Th({ className, align = "left", numeric, sticky, sort, onSort, c
 
 /** A cell. `rowHeader` makes it the row's header (<th scope="row">), so screen readers announce it with each value. */
 export function Td({ className, align = "left", numeric, sticky, rowHeader, ...props }: React.TdHTMLAttributes<HTMLTableCellElement> & { align?: Align; numeric?: boolean; sticky?: boolean; rowHeader?: boolean }) {
-    const cls = cn("px-3 py-2.5 align-middle first:pl-4 last:pr-4", ALIGN[numeric ? "right" : align], numeric && "whitespace-nowrap tabular-nums", sticky && STICKY, rowHeader && "font-normal", className)
+    const cls = cn("px-3 py-2.5 align-middle first:pl-4 last:pr-4", ALIGN[numeric ? "right" : align], numeric && "whitespace-nowrap font-mono text-[13px] tabular-nums", sticky && STICKY, rowHeader && "font-normal", className)
     return rowHeader ? <th scope="row" className={cls} {...props} /> : <td className={cls} {...props} />
 }
