@@ -56,8 +56,9 @@
     --muted-foreground: 224 10% 79%;
     --accent: 220 4% 17%;
     --accent-foreground: 270 4% 89%;
-    --destructive: 356 100% 29%;
-    --destructive-foreground: 0 0% 100%;
+    /* light red with dark text: as text on the dark page the old 29%-lightness red read at 2:1 */
+    --destructive: 6 100% 84%;
+    --destructive-foreground: 357 100% 21%;
     --border: 216 7% 28%;
     --input: 218 5% 57%;
     --ring: 213 55% 80%;
@@ -66,7 +67,7 @@
     /* Stitch gives these for light only; the dark ones stay bright enough to read on the dark cards */
     --q-positive: 142 69% 58%;
     --q-warning: 43 96% 56%;
-    --q-risk: 1 92% 63%;
+    --q-risk: 1 92% 68%;
     --q-primary-accent: 213 55% 80%;
     --q-surface: 220 5% 11%;
     --q-border: 216 7% 28%;
