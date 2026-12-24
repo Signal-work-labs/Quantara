@@ -153,8 +153,8 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                 sidebarOpen ? "md:w-60" : "md:w-16",
             )}>
                 <div className={cn("h-14 flex items-center gap-2.5 border-b border-border px-4 shrink-0", !labels && "md:justify-center md:px-0")}>
-                    <ShieldCheck className="size-6 text-primary shrink-0" aria-hidden="true" />
-                    {labels && <Link to="/" className="font-semibold text-[17px] tracking-tight">Quantara</Link>}
+                    <ShieldCheck className="size-6 text-brand shrink-0" aria-hidden="true" />
+                    {labels && <Link to="/" className="font-brand font-semibold text-[17px] tracking-tight">Quantara</Link>}
                     {mobileNavOpen && (
                         <Button variant="ghost" size="icon-sm" className="ml-auto md:hidden" onClick={() => setMobileNavOpen(false)} aria-label="Close menu"><X /></Button>
                     )}

@@ -2,70 +2,74 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Geist (SIL Open Font License), self-hosted: no request to a font CDN */
+/* Stitch design system (design/stitch/DESIGN.md). Fonts are bundled from @fontsource (imported in main.tsx), so no
+   request goes to a font CDN: Poppins for headings, Lato for body and tables, Source Code Pro for tickers and figures. */
+/* Geist (SIL Open Font License), self-hosted, only for the "Quantara" wordmark so the logo stays as it was */
 @font-face { font-family: "Geist"; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
-/* Signalwork palette: neutral greys, teal for actions and focus. Gains are a distinct green so "up" never reads as a
-   button, and losses stay red. */
+/* Deep navy for actions and active states on a cool paper canvas, white cards with hairline outlines; green, red and
+   amber only for gains, losses and stale data. --brand keeps the logo its original teal. */
 @layer base {
   :root {
-    --background: 60 11% 98%;
-    --foreground: 216 8% 12%;
+    --background: 270 20% 98%;
+    --foreground: 220 5% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 216 8% 12%;
+    --card-foreground: 220 5% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 216 8% 12%;
-    --primary: 175 77% 26%;
+    --popover-foreground: 220 5% 11%;
+    --primary: 210 100% 8%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 90 7% 95%;
-    --secondary-foreground: 216 8% 12%;
-    --muted: 90 7% 95%;
-    --muted-foreground: 215 6% 40%;
-    --accent: 90 7% 95%;
-    --accent-foreground: 216 8% 12%;
-    --destructive: 0 72% 51%;
+    --secondary: 280 9% 94%;
+    --secondary-foreground: 220 5% 11%;
+    --muted: 270 9% 96%;
+    --muted-foreground: 216 7% 28%;
+    --accent: 280 9% 94%;
+    --accent-foreground: 220 5% 11%;
+    --destructive: 0 75% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 80 5% 90%;
-    --input: 80 4% 84%;
-    --ring: 175 77% 26%;
-    --radius: 0.5rem;
+    --border: 224 10% 79%;
+    --input: 222 4% 47%; /* outline, not outline-variant: form fields need 3:1 against the card */
+    --ring: 210 100% 8%;
+    --radius: 0.75rem;
+    --brand: 175 77% 26%;
 
-    --q-positive: 142 72% 29%;
+    --q-positive: 143 64% 24%;
     --q-warning: 26 90% 37%;
-    --q-risk: 0 72% 51%;
-    --q-primary-accent: 175 77% 26%;
-    --q-surface: 60 11% 98%;
-    --q-border: 80 5% 90%;
+    --q-risk: 0 74% 42%;
+    --q-primary-accent: 210 100% 8%;
+    --q-surface: 270 20% 98%;
+    --q-border: 224 10% 79%;
   }
 
   .dark {
-    --background: 210 9% 4%;
-    --foreground: 210 7% 90%;
-    --card: 210 9% 8%;
-    --card-foreground: 210 7% 90%;
-    --popover: 210 9% 8%;
-    --popover-foreground: 210 7% 90%;
-    --primary: 172 66% 50%;
-    --primary-foreground: 210 9% 4%;
-    --secondary: 210 10% 12%;
-    --secondary-foreground: 210 7% 90%;
-    --muted: 210 10% 12%;
-    --muted-foreground: 214 6% 65%;
-    --accent: 210 10% 12%;
-    --accent-foreground: 210 7% 90%;
-    --destructive: 0 63% 40%;
+    --background: 220 8% 8%;
+    --foreground: 270 4% 89%;
+    --card: 220 5% 11%;
+    --card-foreground: 270 4% 89%;
+    --popover: 220 5% 11%;
+    --popover-foreground: 270 4% 89%;
+    --primary: 213 55% 80%;
+    --primary-foreground: 210 50% 20%;
+    --secondary: 220 4% 17%;
+    --secondary-foreground: 270 4% 89%;
+    --muted: 220 5% 13%;
+    --muted-foreground: 224 10% 79%;
+    --accent: 220 4% 17%;
+    --accent-foreground: 270 4% 89%;
+    --destructive: 356 100% 29%;
     --destructive-foreground: 0 0% 100%;
-    --border: 218 10% 15%;
-    --input: 216 9% 20%;
-    --ring: 172 66% 50%;
+    --border: 216 7% 28%;
+    --input: 218 5% 57%;
+    --ring: 213 55% 80%;
+    --brand: 172 66% 50%;
 
+    /* Stitch gives these for light only; the dark ones stay bright enough to read on the dark cards */
     --q-positive: 142 69% 58%;
     --q-warning: 43 96% 56%;
     --q-risk: 1 92% 63%;
-    --q-primary-accent: 172 66% 50%;
-    --q-surface: 210 9% 8%;
-    --q-border: 218 10% 15%;
+    --q-primary-accent: 213 55% 80%;
+    --q-surface: 220 5% 11%;
+    --q-border: 216 7% 28%;
   }
 }
 
@@ -76,6 +80,10 @@
 
   body {
     @apply bg-background text-foreground font-inter antialiased;
+  }
+
+  h1, h2, h3, h4 {
+    @apply font-display;
   }
 
   /* Data tables: the row under the pointer is easy to follow across wide columns */

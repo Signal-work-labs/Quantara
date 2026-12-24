@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portfolio Details — Quantara Wealth</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col pb-20 md:pb-8">
+
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <div class="max-w-7xl mx-auto px-page-margin h-14 flex items-center justify-between gap-gutter-md">
+        <a href="#home" class="flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+            <rect width="28" height="28" rx="6" fill="#00152A"/>
+            <path d="M8 18.5L12.5 13.5L16 16L20.5 9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20.5" cy="9.5" r="2" fill="#D1E4FF"/>
+          </svg>
+          <span class="font-headline text-title-lg text-light-primary" data-design-text-token="title-lg">Quantara</span>
+        </a>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button
+            type="button"
+            aria-label="Search stocks and mutual funds"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Open Quantara Research Assistant"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">forum</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Alerts (3 unread)"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            class="relative inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications</span>
+            <span
+              data-component-id="badge-numeric"
+              data-component-type="badge"
+              data-component-variant="numeric"
+              aria-hidden="true"
+              class="absolute top-1 right-1 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary tabular-nums"
+            >
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">3</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Portfolio Summary Card -->
+      <section
+        data-component-id="card-elevated"
+        data-component-type="card"
+        data-component-variant="elevated"
+        class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md"
+      >
+        <div class="flex items-start justify-between gap-gutter-sm">
+          <div>
+            <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">Core Long-Term Portfolio</span>
+            <h1 class="font-display text-display-lg-mobile md:text-display-lg text-light-primary tabular-nums mt-0.5" data-design-text-token="display-lg-mobile">₹18,42,650.00</h1>
+          </div>
+          <button
+            type="button"
+            data-component-id="button-secondary"
+            data-component-type="button"
+            data-component-variant="secondary"
+            class="shrink-0 whitespace-nowrap px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md hover:bg-light-surface-container-low"
+          >
+            <span data-design-text-token="label-md">Import CAS</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant tabular-nums">
+          <div>
+            <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">Invested</span>
+            <span class="font-mono text-mono-md text-light-on-surface" data-design-text-token="mono-md">₹14,10,000</span>
+          </div>
+          <div>
+            <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">Unrealised</span>
+            <span class="font-mono text-mono-md text-positive" data-design-text-token="mono-md">+₹4,32,650</span>
+          </div>
+          <div class="text-right">
+            <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">Verified XIRR</span>
+            <span class="font-mono text-mono-md text-positive" data-design-text-token="mono-md">15.4%</span>
+          </div>
+        </div>
+
+        <p class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+          NSE &amp; AMFI Verified · 11 of 14 holdings fresh as of 23 Dec 2026
+        </p>
+      </section>
+
+      <!-- Stale Folio Exclusion Banner -->
+      <section class="px-gutter-md py-gutter-sm rounded bg-warning-container border border-light-outline-variant flex items-start gap-gutter-sm">
+        <span class="material-symbols-outlined text-on-warning-container text-title-sm mt-0.5" aria-hidden="true">schedule</span>
+        <p class="font-body text-body-sm text-on-warning-container" data-design-text-token="body-sm">
+          <strong>3 folios (₹1,84,200)</strong> have NAVs older than 5 days and are excluded from XIRR ranking until your CAS is refreshed.
+        </p>
+      </section>
+
+      <!-- Wealth Quick Actions -->
+      <section class="flex items-center gap-gutter-sm overflow-x-auto pb-gutter-xs" aria-label="Wealth tools">
+        <a href="#tax-harvesting" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap hover:bg-light-surface-container-low">
+          Tax Harvesting
+        </a>
+        <a href="#simulation" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap hover:bg-light-surface-container-low">
+          Simulation
+        </a>
+        <a href="#monthly-plan" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap hover:bg-light-surface-container-low">
+          Monthly Plan
+        </a>
+        <a href="#insurance" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap hover:bg-light-surface-container-low">
+          Insurance
+        </a>
+      </section>
+
+      <!-- Holdings Table (Compact Mobile-Safe) -->
+      <section
+        data-component-id="table-standard"
+        data-component-type="table"
+        data-component-variant="standard"
+        class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden"
+      >
+        <div class="px-gutter-md py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between">
+          <h2 class="font-title text-title-sm text-light-primary" data-design-text-token="title-sm">Holdings</h2>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">Sorted by value</span>
+        </div>
+
+        <table class="w-full text-left border-collapse">
+          <thead class="border-b border-light-outline-variant">
+            <tr>
+              <th scope="col" class="px-gutter-md py-gutter-xs text-light-on-surface-variant">
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">Holding &amp; Source</span>
+              </th>
+              <th scope="col" class="px-gutter-md py-gutter-xs text-right text-light-on-surface-variant">
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">Current (₹)</span>
+              </th>
+              <th scope="col" class="px-gutter-md py-gutter-xs text-right text-light-on-surface-variant">
+                <span class="font-label text-label-sm" data-design-text-token="label-sm">Return</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-light-outline-variant tabular-nums">
+            <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <td class="px-gutter-md py-gutter-sm">
+                <div class="font-body text-body-md font-bold text-light-primary">Parag Parikh Flexi Cap</div>
+                <div class="font-mono text-mono-sm text-light-on-surface-variant">AMFI · 22 Dec NAV</div>
+              </td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-light-on-surface">3,82,400</td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-positive">+24.1%</td>
+            </tr>
+            <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <td class="px-gutter-md py-gutter-sm">
+                <div class="font-body text-body-md font-bold text-light-primary">HDFC Bank Ltd</div>
+                <div class="font-mono text-mono-sm text-light-on-surface-variant">NSE · 180 qty · 23 Dec</div>
+              </td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-light-on-surface">3,03,210</td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-positive">+18.4%</td>
+            </tr>
+            <tr class="hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <td class="px-gutter-md py-gutter-sm">
+                <div class="font-body text-body-md font-bold text-light-primary">Infosys Ltd</div>
+                <div class="font-mono text-mono-sm text-light-on-surface-variant">NSE · 110 qty · 23 Dec</div>
+              </td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-light-on-surface">2,11,420</td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-positive">+12.6%</td>
+            </tr>
+            <tr class="bg-light-surface-container-low">
+              <td class="px-gutter-md py-gutter-sm">
+                <div class="font-body text-body-md font-bold text-light-primary">Axis Small Cap Direct</div>
+                <div class="font-mono text-mono-sm text-on-warning-container">Stale · 14 Dec NAV</div>
+              </td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-light-on-surface-variant">94,100</td>
+              <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-sm text-on-warning-container">Excluded</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+    </main>
+
+    <!-- Shared Mobile Bottom Navigation -->
+    <nav aria-label="Primary workspace navigation" class="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant md:static md:border-t md:mt-auto">
+      <div class="max-w-7xl mx-auto px-gutter-sm h-16 grid grid-cols-5 items-center">
+        <a href="#home" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+        </a>
+        <a href="#markets" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">monitoring</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Markets</span>
+        </a>
+        <a href="#research" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">manage_search</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Research</span>
+        </a>
+        <a href="#wealth" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">account_balance_wallet</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Wealth</span>
+        </a>
+        <a href="#account" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Account</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+</body>
+</html>

@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/field"
 export default function AuthLayout({ title, description, children }: { title: string; description: ReactNode; children: ReactNode }) {
     return (
         <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center gap-6 p-4">
-            <div className="flex items-center gap-2 text-lg font-semibold">
-                <ShieldCheck className="size-6 text-primary" aria-hidden="true" /> Quantara
+            <div className="flex items-center gap-2 font-brand text-lg font-semibold">
+                <ShieldCheck className="size-6 text-brand" aria-hidden="true" /> Quantara
             </div>
             <main className="w-full max-w-sm rounded-xl border border-border/60 bg-card">
                 <div className="p-6 pb-4 space-y-1">
