@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Find Stocks — Quantara Equity Screener (Desktop)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex">
+
+    <!-- Persistent Desktop Sidebar -->
+    <aside class="w-60 shrink-0 min-h-screen bg-light-surface-container-lowest border-r border-light-outline-variant flex flex-col justify-between p-gutter-lg">
+      <div class="flex flex-col gap-gutter-xl">
+        <a href="#home" class="flex items-center gap-gutter-sm">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+            <rect width="28" height="28" rx="6" fill="#00152A"/>
+            <path d="M8 18.5L12.5 13.5L16 16L20.5 9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20.5" cy="9.5" r="2" fill="#D1E4FF"/>
+          </svg>
+          <span class="font-headline text-title-lg text-light-primary" data-design-text-token="title-lg">Quantara</span>
+        </a>
+
+        <nav aria-label="Workspace navigation" class="flex flex-col gap-gutter-lg">
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="px-gutter-sm font-label text-label-sm text-light-on-surface-variant uppercase">Market</span>
+            <a href="#home" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">home</span>Home
+            </a>
+            <a href="#markets" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">monitoring</span>Markets Overview
+            </a>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="px-gutter-sm font-label text-label-sm text-light-on-surface-variant uppercase">Research</span>
+            <a href="#find-stocks" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low text-light-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-title-sm" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">filter_alt</span>Find Stocks
+            </a>
+            <a href="#mutual-funds" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">pie_chart</span>Mutual Funds
+            </a>
+            <a href="#compare" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">compare_arrows</span>Compare &amp; Risk
+            </a>
+          </div>
+          <div class="flex flex-col gap-gutter-xs">
+            <span class="px-gutter-sm font-label text-label-sm text-light-on-surface-variant uppercase">Wealth</span>
+            <a href="#portfolio" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">account_balance_wallet</span>Portfolios
+            </a>
+            <a href="#tax-harvesting" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary font-label text-label-md">
+              <span class="material-symbols-outlined text-title-sm" aria-hidden="true">receipt_long</span>Tax &amp; Calculators
+            </a>
+          </div>
+        </nav>
+      </div>
+
+      <div class="pt-gutter-md border-t border-light-outline-variant flex items-center justify-between">
+        <a href="#account" class="flex items-center gap-gutter-sm text-light-primary">
+          <span class="w-8 h-8 rounded-full bg-light-primary text-light-on-primary inline-flex items-center justify-center font-label text-label-sm">AK</span>
+          <span class="font-label text-label-md">Aarav Kulkarni</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Desktop Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="sticky top-0 z-20 bg-light-surface-container-lowest border-b border-light-outline-variant h-14 px-gutter-xl flex items-center justify-between gap-gutter-lg">
+        <h1 class="font-headline text-title-lg text-light-primary" data-design-text-token="title-lg">Find Stocks Screener</h1>
+        <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-light-surface-container-low border border-light-outline-variant font-mono text-mono-sm text-light-on-surface-variant tabular-nums">
+          <span class="material-symbols-outlined text-positive text-label-md" aria-hidden="true">verified_user</span>
+          NSE · BSE Verified · 23 Dec 2026
+        </span>
+      </header>
+
+      <main class="flex-1 p-gutter-xl max-w-6xl w-full mx-auto grid grid-cols-12 gap-gutter-xl items-start">
+        <!-- Left Filter Rail (3 cols) -->
+        <aside aria-label="Screener filters" class="col-span-3 bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between pb-gutter-xs border-b border-light-outline-variant">
+            <h2 class="font-title text-title-sm text-light-primary">Active Filters</h2>
+            <button type="button" class="font-label text-label-sm text-light-primary hover:underline">Reset</button>
+          </div>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Saved Preset</span>
+            <select class="rounded border border-light-outline-variant font-body text-body-sm">
+              <option>Quality Compounders</option>
+              <option>Low Debt Value</option>
+              <option>High Dividend Yield</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Min ROCE (%)</span>
+            <input type="number" value="18" class="rounded border border-light-outline-variant font-mono text-mono-sm">
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Max Debt / Equity</span>
+            <input type="number" step="0.1" value="0.3" class="rounded border border-light-outline-variant font-mono text-mono-sm">
+          </label>
+          <label class="flex items-start gap-gutter-xs">
+            <input type="checkbox" checked class="mt-0.5 rounded-sm border-light-outline text-light-primary">
+            <span class="font-body text-body-sm text-light-on-surface">Exclude stale filings (&gt;90 days) from ranking</span>
+          </label>
+        </aside>
+
+        <!-- Right Results Table (9 cols) -->
+        <section class="col-span-9 flex flex-col gap-gutter-md">
+          <div class="px-gutter-md py-gutter-sm rounded bg-warning-container border border-light-outline-variant flex items-center gap-gutter-sm">
+            <span class="material-symbols-outlined text-on-warning-container text-title-sm" aria-hidden="true">info</span>
+            <p class="font-body text-body-sm text-on-warning-container">
+              <strong>42 stocks ranked</strong> · <strong>4 excluded</strong> from ranking due to stale Q2 filings (&gt;90 days).
+            </p>
+          </div>
+
+          <div class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-container-low border-b border-light-outline-variant">
+                <tr>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant">Company</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm text-right font-label text-label-md text-light-on-surface-variant">Price (₹)</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm text-right font-label text-label-md text-light-on-surface-variant">1D %</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm text-right font-label text-label-md text-light-on-surface-variant">P/E</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm text-right font-label text-label-md text-light-on-surface-variant">ROCE</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm text-right font-label text-label-md text-light-on-surface-variant">M.Cap</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant">Source &amp; Freshness</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-variant tabular-nums">
+                <tr class="hover:bg-light-surface-container-low">
+                  <td class="px-gutter-md py-gutter-sm"><div class="font-title text-title-sm text-light-primary">ITC Ltd</div><div class="font-mono text-mono-sm text-light-on-surface-variant">NSE: ITC</div></td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md">478.25</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-positive">+0.92%</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md">28.6x</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-positive">36.8%</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md">₹5.98L Cr</td>
+                  <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-sm bg-positive-container text-on-positive-container font-label text-label-sm">BSE Q2 · 23 Dec</span></td>
+                </tr>
+                <tr class="hover:bg-light-surface-container-low">
+                  <td class="px-gutter-md py-gutter-sm"><div class="font-title text-title-sm text-light-primary">Infosys Ltd</div><div class="font-mono text-mono-sm text-light-on-surface-variant">NSE: INFY</div></td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md">1,922.00</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-negative">-0.45%</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md">29.1x</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-positive">39.4%</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md">₹7.98L Cr</td>
+                  <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-sm bg-positive-container text-on-positive-container font-label text-label-sm">NSE Q2 · 23 Dec</span></td>
+                </tr>
+                <tr class="bg-light-surface-container-low">
+                  <td class="px-gutter-md py-gutter-sm"><div class="font-title text-title-sm text-light-primary">Bharat Precision Ltd</div><div class="font-mono text-mono-sm text-light-on-surface-variant">BSE: 532891</div></td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md">614.10</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-sm text-light-on-surface-variant">21 Dec</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-on-warning-container">Stale</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-on-warning-container">Unavail.</td>
+                  <td class="px-gutter-md py-gutter-sm text-right font-mono text-mono-md text-light-on-surface-variant">Excluded</td>
+                  <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-sm bg-warning-container text-on-warning-container font-label text-label-sm">Excluded · Stale</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

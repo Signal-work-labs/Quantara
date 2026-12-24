@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Markets Overview — Indices, Breadth &amp; Filings — Quantara</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col pb-20 md:pb-8">
+
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <div class="max-w-7xl mx-auto px-page-margin h-14 flex items-center justify-between gap-gutter-md">
+        <a href="#home" class="flex items-center gap-gutter-sm">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+            <rect width="28" height="28" rx="6" fill="#00152A"/>
+            <path d="M8 18.5L12.5 13.5L16 16L20.5 9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20.5" cy="9.5" r="2" fill="#D1E4FF"/>
+          </svg>
+          <span class="font-headline text-title-lg text-light-primary" data-design-text-token="title-lg">Quantara</span>
+        </a>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button type="button" aria-label="Search stocks and mutual funds" class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span>
+          </button>
+          <button type="button" aria-label="Open Quantara Research Assistant" class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">forum</span>
+          </button>
+          <button type="button" aria-label="Alerts (3 unread)" class="relative inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications</span>
+            <span aria-hidden="true" class="absolute top-1 right-1 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary tabular-nums">
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">3</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Verified Source Strip -->
+      <section aria-label="Data freshness status" class="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant">
+        <div class="flex items-center gap-gutter-xs">
+          <span class="material-symbols-outlined text-positive text-title-sm" aria-hidden="true">verified_user</span>
+          <span class="font-label text-label-sm text-light-primary" data-design-text-token="label-sm">NSE &amp; BSE Verified Close</span>
+        </div>
+        <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums" data-design-text-token="mono-sm">23 Dec, 15:30 IST</span>
+      </section>
+
+      <!-- Market Sub-navigation -->
+      <div class="flex items-center gap-gutter-sm overflow-x-auto pb-gutter-xs">
+        <a href="#markets" class="px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md whitespace-nowrap">Overview</a>
+        <a href="#indices" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap">Indices &amp; ETFs</a>
+        <a href="#events" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap">Events</a>
+        <a href="#filings" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap">Filings</a>
+        <a href="#deals" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary font-label text-label-md whitespace-nowrap">Bulk Deals</a>
+      </div>
+
+      <!-- Benchmark Indices -->
+      <section class="flex flex-col gap-gutter-sm">
+        <h1 class="font-headline text-headline-md text-light-primary" data-design-text-token="headline-md">Benchmark Indices</h1>
+        <div class="grid grid-cols-2 gap-gutter-sm tabular-nums">
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant block">NIFTY 50</span>
+            <span class="font-headline text-title-md text-light-primary block mt-0.5">24,188.65</span>
+            <span class="font-mono text-mono-sm text-positive">+0.64% · NSE</span>
+          </article>
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant block">BSE SENSEX</span>
+            <span class="font-headline text-title-md text-light-primary block mt-0.5">79,842.10</span>
+            <span class="font-mono text-mono-sm text-positive">+0.58% · BSE</span>
+          </article>
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant block">NIFTY BANK</span>
+            <span class="font-headline text-title-md text-light-primary block mt-0.5">52,140.20</span>
+            <span class="font-mono text-mono-sm text-negative">-0.28% · NSE</span>
+          </article>
+          <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md">
+            <span class="font-label text-label-sm text-light-on-surface-variant block">MIDCAP 100</span>
+            <span class="font-headline text-title-md text-light-primary block mt-0.5">56,412.80</span>
+            <span class="font-mono text-mono-sm text-positive">+0.91% · NSE</span>
+          </article>
+        </div>
+      </section>
+
+      <!-- NSE Market Breadth -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-baseline justify-between">
+          <h2 class="font-title text-title-sm text-light-primary" data-design-text-token="title-sm">NSE Equity Breadth</h2>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">2,418 stocks traded</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-light-surface-container-low overflow-hidden flex">
+          <div class="h-full bg-positive" style="width: 59%;"></div>
+          <div class="h-full bg-light-outline-variant" style="width: 4%;"></div>
+          <div class="h-full bg-negative" style="width: 37%;"></div>
+        </div>
+        <div class="flex items-center justify-between font-mono text-mono-sm tabular-nums">
+          <span class="text-positive">Adv: 1,426</span>
+          <span class="text-light-on-surface-variant">Unch: 98</span>
+          <span class="text-negative">Dec: 894</span>
+        </div>
+      </section>
+
+      <!-- Sectoral Performance -->
+      <section class="w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-lg overflow-hidden">
+        <div class="px-gutter-md py-gutter-sm bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between">
+          <h2 class="font-title text-title-sm text-light-primary" data-design-text-token="title-sm">Sectoral Indices</h2>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant">1D Return · NSE</span>
+        </div>
+        <div class="divide-y divide-light-outline-variant tabular-nums">
+          <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-body text-body-md text-light-primary">NIFTY IT</span>
+            <span class="font-mono text-mono-md text-positive">+1.48%</span>
+          </div>
+          <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-body text-body-md text-light-primary">NIFTY Pharma</span>
+            <span class="font-mono text-mono-md text-positive">+0.92%</span>
+          </div>
+          <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-body text-body-md text-light-primary">NIFTY Auto</span>
+            <span class="font-mono text-mono-md text-positive">+0.34%</span>
+          </div>
+          <div class="px-gutter-md py-gutter-sm flex items-center justify-between">
+            <span class="font-body text-body-md text-light-primary">NIFTY PSU Bank</span>
+            <span class="font-mono text-mono-md text-negative">-0.84%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Recent Corporate Filings -->
+      <section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-baseline justify-between">
+          <h2 class="font-title text-title-sm text-light-primary" data-design-text-token="title-sm">Verified Filings &amp; Deals</h2>
+          <a href="#filings" class="font-label text-label-sm text-light-primary hover:underline">All →</a>
+        </div>
+        <div class="divide-y divide-light-outline-variant">
+          <div class="py-gutter-xs">
+            <p class="font-title text-title-sm text-light-primary">TCS · Board Meeting Notice</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Q3 FY27 results &amp; interim dividend on 09 Jan 2027</p>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">BSE · 23 Dec, 14:40 IST</p>
+          </div>
+          <div class="py-gutter-xs">
+            <p class="font-title text-title-sm text-light-primary">Bulk Deal · Amber Enterprises</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant">Mutual fund buy 2.1L shares @ ₹6,120</p>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">NSE · 23 Dec, 16:05 IST</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Shared Mobile Bottom Navigation -->
+    <nav aria-label="Primary workspace navigation" class="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant md:static md:border-t md:mt-auto">
+      <div class="max-w-7xl mx-auto px-gutter-sm h-16 grid grid-cols-5 items-center">
+        <a href="#home" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+        </a>
+        <a href="#markets" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">monitoring</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Markets</span>
+        </a>
+        <a href="#research" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">manage_search</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Research</span>
+        </a>
+        <a href="#wealth" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">account_balance_wallet</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Wealth</span>
+        </a>
+        <a href="#account" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Account</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+</body>
+</html>

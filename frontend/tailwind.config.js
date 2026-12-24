@@ -51,6 +51,7 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        brand: "hsl(var(--brand))",
         'q-primary': "hsl(var(--primary))",
         'q-risk-high': "hsl(var(--q-risk))",
         'q-risk-low': "hsl(var(--q-positive))",
@@ -59,9 +60,10 @@ module.exports = {
         'q-border': "hsl(var(--q-border))",
       },
       fontFamily: {
-        inter: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],  // key kept: font-inter is used across the app
-        display: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['Geist Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        inter: ['Lato', 'ui-sans-serif', 'system-ui', 'sans-serif'],  // key kept: font-inter is the body font across the app
+        brand: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['Poppins', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"Source Code Pro"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       borderRadius: {
         lg: "var(--radius)",

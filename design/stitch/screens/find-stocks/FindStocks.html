@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Find Stocks — Quantara Equity Screener</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" src="../../tailwind.config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col pb-20 md:pb-8">
+
+    <!-- Shared App Header -->
+    <header class="sticky top-0 z-30 bg-light-surface-container-lowest border-b border-light-outline-variant">
+      <div class="max-w-7xl mx-auto px-page-margin h-14 flex items-center justify-between gap-gutter-md">
+        <a href="#home" class="flex items-center gap-gutter-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary rounded">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none" aria-hidden="true" class="shrink-0">
+            <rect width="28" height="28" rx="6" fill="#00152A"/>
+            <path d="M8 18.5L12.5 13.5L16 16L20.5 9.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="20.5" cy="9.5" r="2" fill="#D1E4FF"/>
+          </svg>
+          <span class="font-headline text-title-lg text-light-primary" data-design-text-token="title-lg">Quantara</span>
+        </a>
+
+        <div class="flex items-center gap-gutter-xs">
+          <button
+            type="button"
+            aria-label="Search stocks and mutual funds"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Open Quantara Research Assistant"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            class="inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">forum</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Alerts (3 unread)"
+            data-component-id="button-icon"
+            data-component-type="button"
+            data-component-variant="icon"
+            class="relative inline-flex items-center justify-center w-9 h-9 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-primary transition-colors duration-state-change"
+          >
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">notifications</span>
+            <span
+              data-component-id="badge-numeric"
+              data-component-type="badge"
+              data-component-variant="numeric"
+              aria-hidden="true"
+              class="absolute top-1 right-1 inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary tabular-nums"
+            >
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">3</span>
+            </span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-lg">
+
+      <!-- Page Title & Filter Sheet Trigger -->
+      <section class="flex items-start justify-between gap-gutter-md">
+        <div>
+          <h1 class="font-headline text-headline-md text-light-primary" data-design-text-token="headline-md">Find Stocks</h1>
+          <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">NSE &amp; BSE equities · Verified fundamentals as of 23 Dec 2026</p>
+        </div>
+        <button
+          id="open-filter-sheet"
+          type="button"
+          data-component-id="button-secondary"
+          data-component-type="button"
+          data-component-variant="secondary"
+          class="shrink-0 whitespace-nowrap inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-primary hover:bg-light-surface-container-low transition-colors duration-state-change"
+        >
+          <span class="material-symbols-outlined text-title-sm" aria-hidden="true">tune</span>
+          <span class="font-label text-label-md" data-design-text-token="label-md">Filters (3)</span>
+        </button>
+      </section>
+
+      <!-- Search + Saved Filter Presets -->
+      <section class="flex flex-col gap-gutter-md">
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="w-full">
+          <span class="sr-only">Filter by company name or NSE ticker</span>
+          <div class="relative flex items-center">
+            <span class="material-symbols-outlined absolute left-gutter-md text-light-on-surface-variant text-title-sm" aria-hidden="true">search</span>
+            <input
+              type="search"
+              placeholder="Search ticker, company, or sector..."
+              class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary"
+            >
+          </div>
+        </label>
+
+        <!-- Presets Row -->
+        <div class="flex items-center gap-gutter-sm overflow-x-auto pb-gutter-xs" role="group" aria-label="Saved screener presets">
+          <button type="button" class="px-gutter-md py-gutter-xs rounded bg-light-primary text-light-on-primary font-label text-label-md whitespace-nowrap">
+            <span data-design-text-token="label-md">Quality Compounders</span>
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-primary font-label text-label-md whitespace-nowrap">
+            <span data-design-text-token="label-md">Low Debt Value</span>
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-primary font-label text-label-md whitespace-nowrap">
+            <span data-design-text-token="label-md">High Dividend Yield</span>
+          </button>
+          <button type="button" class="px-gutter-md py-gutter-xs rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface-variant hover:text-light-primary font-label text-label-md whitespace-nowrap">
+            <span data-design-text-token="label-md">Saved: PSU Banks</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Active Filter Criteria & Stale Exclusion Notice -->
+      <section class="px-gutter-md py-gutter-sm rounded bg-warning-container border border-light-outline-variant flex items-start justify-between gap-gutter-sm">
+        <div class="flex items-start gap-gutter-sm">
+          <span class="material-symbols-outlined text-on-warning-container text-title-sm mt-0.5" aria-hidden="true">info</span>
+          <p class="font-body text-body-sm text-on-warning-container" data-design-text-token="body-sm">
+            <strong>42 stocks ranked</strong> (ROCE &gt; 18%, D/E &lt; 0.3). <strong>4 stocks excluded</strong> from ranking due to stale Q2 filings (&gt;90 days).
+          </p>
+        </div>
+      </section>
+
+      <!-- Screener Results (Mobile-First Cards + Desktop Table) -->
+      <section aria-label="Screener results" class="flex flex-col gap-gutter-md">
+        <!-- Result 1 -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm"
+        >
+          <header class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <h2 class="font-title text-title-md text-light-primary" data-design-text-token="title-md">ITC Ltd</h2>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">NSE: ITC · FMCG</p>
+            </div>
+            <div class="text-right tabular-nums">
+              <p class="font-mono text-mono-md text-light-on-surface" data-design-text-token="mono-md">₹478.25</p>
+              <p class="font-mono text-mono-sm text-positive" data-design-text-token="mono-sm">+0.92%</p>
+            </div>
+          </header>
+
+          <div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant tabular-nums">
+            <div>
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">P/E</span>
+              <span class="font-mono text-mono-md text-light-on-surface" data-design-text-token="mono-md">28.6x</span>
+            </div>
+            <div>
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">ROCE</span>
+              <span class="font-mono text-mono-md text-positive" data-design-text-token="mono-md">36.8%</span>
+            </div>
+            <div class="text-right">
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">M.Cap</span>
+              <span class="font-mono text-mono-md text-light-on-surface" data-design-text-token="mono-md">₹5.98L Cr</span>
+            </div>
+          </div>
+
+          <footer class="flex items-center justify-between pt-gutter-xs">
+            <span
+              data-component-id="badge-verified"
+              data-component-type="badge"
+              data-component-variant="success"
+              class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-positive-container text-on-positive-container"
+            >
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">verified</span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">BSE Q2 · 23 Dec</span>
+            </span>
+            <a href="#stock-detail" class="font-label text-label-md text-light-primary hover:underline" data-design-text-token="label-md">Inspect →</a>
+          </footer>
+        </article>
+
+        <!-- Result 2 -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm"
+        >
+          <header class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <h2 class="font-title text-title-md text-light-primary" data-design-text-token="title-md">Infosys Ltd</h2>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">NSE: INFY · IT Services</p>
+            </div>
+            <div class="text-right tabular-nums">
+              <p class="font-mono text-mono-md text-light-on-surface" data-design-text-token="mono-md">₹1,922.00</p>
+              <p class="font-mono text-mono-sm text-negative" data-design-text-token="mono-sm">-0.45%</p>
+            </div>
+          </header>
+
+          <div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant tabular-nums">
+            <div>
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">P/E</span>
+              <span class="font-mono text-mono-md text-light-on-surface" data-design-text-token="mono-md">29.1x</span>
+            </div>
+            <div>
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">ROCE</span>
+              <span class="font-mono text-mono-md text-positive" data-design-text-token="mono-md">39.4%</span>
+            </div>
+            <div class="text-right">
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">M.Cap</span>
+              <span class="font-mono text-mono-md text-light-on-surface" data-design-text-token="mono-md">₹7.98L Cr</span>
+            </div>
+          </div>
+
+          <footer class="flex items-center justify-between pt-gutter-xs">
+            <span
+              data-component-id="badge-verified"
+              data-component-type="badge"
+              data-component-variant="success"
+              class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-positive-container text-on-positive-container"
+            >
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">verified</span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">NSE Q2 · 23 Dec</span>
+            </span>
+            <a href="#stock-detail" class="font-label text-label-md text-light-primary hover:underline" data-design-text-token="label-md">Inspect →</a>
+          </footer>
+        </article>
+
+        <!-- Result 3: Visibly Excluded Stale Metric Example -->
+        <article
+          data-component-id="card-elevated"
+          data-component-type="card"
+          data-component-variant="elevated"
+          class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm"
+        >
+          <header class="flex items-start justify-between gap-gutter-sm">
+            <div>
+              <h2 class="font-title text-title-md text-light-primary" data-design-text-token="title-md">Bharat Precision Ltd</h2>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">BSE: 532891 · Capital Goods</p>
+            </div>
+            <div class="text-right tabular-nums">
+              <p class="font-mono text-mono-md font-bold text-light-on-surface" data-design-text-token="mono-md">₹614.10</p>
+              <p class="font-mono text-mono-sm text-light-on-surface-variant" data-design-text-token="mono-sm">21 Dec Close</p>
+            </div>
+          </header>
+
+          <div class="grid grid-cols-3 gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant tabular-nums">
+            <div>
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">P/E</span>
+              <span class="font-mono text-mono-md text-on-warning-container" data-design-text-token="mono-md">Stale</span>
+            </div>
+            <div>
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">ROCE</span>
+              <span class="font-mono text-mono-md text-on-warning-container" data-design-text-token="mono-md">Unavailable</span>
+            </div>
+            <div class="text-right">
+              <span class="font-label text-label-sm text-light-on-surface-variant block" data-design-text-token="label-sm">Rank</span>
+              <span class="font-mono text-mono-md text-light-on-surface-variant" data-design-text-token="mono-md">Excluded</span>
+            </div>
+          </div>
+
+          <footer class="flex items-center justify-between pt-gutter-xs">
+            <span
+              data-component-id="badge-stale"
+              data-component-type="badge"
+              data-component-variant="warning"
+              class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-warning-container text-on-warning-container"
+            >
+              <span class="material-symbols-outlined text-label-md" aria-hidden="true">schedule</span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm">Excluded · Filing pending</span>
+            </span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">No estimate shown</span>
+          </footer>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Mobile Filter Sheet Overlay (Hidden by default) -->
+    <div id="filter-sheet" hidden class="fixed inset-0 z-40 bg-light-inverse-surface/50 flex items-end md:items-center justify-center">
+      <div class="w-full max-w-md bg-light-surface-container-lowest rounded-t-xl md:rounded-xl border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-lg">
+        <div class="flex items-center justify-between pb-gutter-sm border-b border-light-outline-variant">
+          <h2 class="font-headline text-title-lg text-light-primary" data-design-text-token="title-lg">Screener Filters</h2>
+          <button id="close-filter-sheet" type="button" aria-label="Close filter sheet" class="w-8 h-8 inline-flex items-center justify-center rounded text-light-on-surface-variant hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="flex flex-col gap-gutter-md">
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-primary" data-design-text-token="label-md">Minimum ROCE (%)</span>
+            <input type="number" value="18" class="rounded border border-light-outline-variant px-gutter-md py-gutter-xs font-mono text-mono-md">
+          </label>
+          <label class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-primary" data-design-text-token="label-md">Max Debt / Equity</span>
+            <input type="number" step="0.1" value="0.3" class="rounded border border-light-outline-variant px-gutter-md py-gutter-xs font-mono text-mono-md">
+          </label>
+          <label class="flex items-center gap-gutter-sm">
+            <input type="checkbox" checked class="rounded-sm border-light-outline text-light-primary">
+            <span class="font-body text-body-md text-light-on-surface" data-design-text-token="body-md">Exclude stale filings (&gt;90 days) from ranking</span>
+          </label>
+        </div>
+        <div class="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
+          <button id="apply-filter-sheet" type="button" class="px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg">
+            <span data-design-text-token="label-lg">Apply filters</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Shared Mobile Bottom Navigation -->
+    <nav aria-label="Primary workspace navigation" class="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-outline-variant md:static md:border-t md:mt-auto">
+      <div class="max-w-7xl mx-auto px-gutter-sm h-16 grid grid-cols-5 items-center">
+        <a href="#home" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">home</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Home</span>
+        </a>
+        <a href="#markets" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">monitoring</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Markets</span>
+        </a>
+        <a href="#research" aria-current="page" class="flex flex-col items-center justify-center gap-0.5 text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: 'FILL' 1;" aria-hidden="true">manage_search</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Research</span>
+        </a>
+        <a href="#wealth" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">account_balance_wallet</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Wealth</span>
+        </a>
+        <a href="#account" class="flex flex-col items-center justify-center gap-0.5 text-light-on-surface-variant hover:text-light-primary">
+          <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">Account</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+  <script>
+    (function () {
+      var sheet = document.getElementById('filter-sheet');
+      var openBtn = document.getElementById('open-filter-sheet');
+      var closeBtn = document.getElementById('close-filter-sheet');
+      var applyBtn = document.getElementById('apply-filter-sheet');
+      if (openBtn && sheet) openBtn.addEventListener('click', function () { sheet.hidden = false; });
+      if (closeBtn && sheet) closeBtn.addEventListener('click', function () { sheet.hidden = true; });
+      if (applyBtn && sheet) applyBtn.addEventListener('click', function () { sheet.hidden = true; });
+    })();
+  </script>
+</body>
+</html>
