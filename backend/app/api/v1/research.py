@@ -347,7 +347,7 @@ async def search_stocks(
         try:
             stmt = stmt.where(parse_formula(formula, formula_fields(metric)))
         except ValueError as e:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e)) from e
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e)) from e
     if sector:
         stmt = stmt.where(Stock.sector == sector)
     if industry:  # NSE's industry groups, the ones peers use

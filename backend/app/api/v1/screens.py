@@ -42,7 +42,7 @@ async def save_screen(body: ScreenIn, current_user: CurrentUser, db: DBSession) 
     user_id = int(current_user["id"])
     name = body.name.strip()
     if not name:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give the screen a name")
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Give the screen a name")
     screen = (
         await db.execute(select(SavedScreen).where(SavedScreen.user_id == user_id, SavedScreen.name == name))
     ).scalar_one_or_none()

@@ -1,5 +1,6 @@
 """Models package initialization."""
 
+from app.models.api_token import ApiToken
 from app.models.audit import AuditLog
 from app.models.document_chunk import DocumentChunk
 from app.models.exchange_filing import ExchangeFiling
@@ -50,6 +51,7 @@ __all__ = [
     "WatchlistItem",
     "OtherAsset",
     "PriceAlert",
+    "ApiToken",
     "ListedSecurity",
     "VerdictSnapshot",
     "SavedScreen",

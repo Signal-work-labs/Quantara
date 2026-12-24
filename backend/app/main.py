@@ -252,6 +252,7 @@ from app.api.v1 import (
     chat,
     funds,
     market,
+    mcp,
     passkeys,
     portfolio,
     price_alerts,
@@ -286,6 +287,7 @@ app.include_router(price_alerts.router, prefix="/api/v1/alerts/price", tags=["al
 app.include_router(assets.router, prefix="/api/v1/assets", tags=["assets"])
 app.include_router(tax.router, prefix="/api/v1/tax", tags=["tax"])
 app.include_router(protection.router, prefix="/api/v1/protection", tags=["protection"])
+app.include_router(mcp.router, prefix="/api/v1/mcp", tags=["mcp"])
 
 
 @app.exception_handler(Exception)

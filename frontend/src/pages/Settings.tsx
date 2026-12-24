@@ -2,6 +2,7 @@ import { useState, useEffect } from "react"
 import { useTheme } from "@/context/use-theme"
 import apiClient, { apiErrorDetail } from "@/lib/api"
 import EmailAlertsCard from "@/components/EmailAlertsCard"
+import McpTokensCard from "@/components/McpTokensCard"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import { Button } from "@/components/ui/button"
@@ -90,6 +91,8 @@ export default function Settings() {
             </Panel>
 
             <EmailAlertsCard />
+
+            <McpTokensCard />
 
             <Panel id="keys" title="Keys" description="Stored encrypted on your server, never in the browser.">
                 <div className="p-4 space-y-5">

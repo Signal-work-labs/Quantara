@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.api.v1.audit import create_audit_log
 from app.core.browser_session import (
@@ -34,6 +34,7 @@ from app.core.two_factor import (
     verify_second_factor,
     verify_totp,
 )
+from app.models.api_token import ApiToken
 from app.models.user import User
 from app.services.invites import take_invite
 from app.services.notify import email_configured, send_email
@@ -339,6 +340,7 @@ async def change_password(
 
     user.hashed_password = get_password_hash(request.new_password)
     user.token_version += 1
+    await db.execute(delete(ApiToken).where(ApiToken.user_id == user.id))  # MCP tokens go with the old password
     await db.commit()
     await create_audit_log(
         db, user_id=user.id, action="change_password", entity="user", entity_id=str(user.id)
@@ -415,6 +417,7 @@ async def reset_password(
 
     user.hashed_password = get_password_hash(request.new_password)
     user.token_version += 1
+    await db.execute(delete(ApiToken).where(ApiToken.user_id == user.id))  # MCP tokens go with the old password
     await db.commit()
     await create_audit_log(
         db, user_id=user.id, action="reset_password", entity="user", entity_id=str(user.id)
