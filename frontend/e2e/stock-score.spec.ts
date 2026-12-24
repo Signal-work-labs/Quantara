@@ -71,3 +71,35 @@ test("the price chart switches to candles with averages and volume", async ({ pa
     await page.getByText("50-day average").scrollIntoViewIfNeeded()
     await expect(page.getByRole("group", { name: "Chart range" }).getByRole("button", { name: "5Y" })).toBeInViewport()
 })
+
+test("segments by quarter line up each segment across calls, oldest first", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("quantara_user", JSON.stringify({ id: "1", email: "test@example.com" })))
+    await page.route("**/api/v1/**", route => route.fulfill({ json: {} }))
+    await page.route("**/api/v1/auth/refresh", route => route.fulfill({ json: { access_token: "local-test" } }))
+    await page.route("**/api/v1/stocks/search?**", route => route.fulfill({ json: {
+        stocks: [{ ticker: "DEMO.NS", name: "Demo Industries", price: "₹90", cap: "N/A", tracked: true }], total_count: 1,
+    } }))
+    await page.route("**/api/v1/market/segments/DEMO.NS", route => route.fulfill({ json: [
+        { quarter: "Q2 FY27", filed_at: "2026-11-10T00:00:00", pdf_url: "https://example.com/q2.pdf",
+            segments: [{ name: "Cables", revenue: "Rs 410 Cr", growth: "+18% YoY", margin: "" }, { name: "Wires", revenue: "Rs 90 Cr", growth: "", margin: "" }],
+            kpis: [{ name: "Order book", value: "Rs 1,200 Cr", change: "" }] },
+        { quarter: "Q1 FY27", filed_at: "2026-08-10T00:00:00", pdf_url: "https://example.com/q1.pdf",
+            segments: [{ name: "cables ", revenue: "Rs 380 Cr", growth: "", margin: "" }], kpis: [] },
+    ] }))
+    await page.goto("/research/DEMO.NS")
+    const segments = page.getByRole("region", { name: "DEMO segments by quarter" })
+    await expect(segments.getByRole("columnheader")).toHaveText(["Segment", "Q1 FY27", "Q2 FY27"])
+    await expect(segments.getByRole("row", { name: /Cables/ })).toContainText(/Rs 380 Cr.*Rs 410 Cr/)
+    await expect(segments.getByRole("row", { name: /Wires/ }).getByRole("cell")).toHaveText(["–", "Rs 90 Cr"])
+    await expect(page.getByRole("region", { name: "DEMO operating numbers by quarter" })).toContainText("Rs 1,200 Cr")
+})
+
+test("segments panel stays hidden with no stored calls", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("quantara_user", JSON.stringify({ id: "1", email: "test@example.com" })))
+    await page.route("**/api/v1/**", route => route.fulfill({ json: {} }))
+    await page.route("**/api/v1/auth/refresh", route => route.fulfill({ json: { access_token: "local-test" } }))
+    await page.route("**/api/v1/market/segments/DEMO.NS", route => route.fulfill({ json: [] }))
+    await page.goto("/research/DEMO.NS")
+    await expect(page.getByText("Price", { exact: false }).first()).toBeVisible()
+    await expect(page.getByText("Segments by quarter")).toHaveCount(0)
+})

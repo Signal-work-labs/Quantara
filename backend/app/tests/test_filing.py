@@ -298,6 +298,15 @@ async def test_watch_reads_transcript_pdfs_and_transcribes_recordings_for_held_s
         return SENTENCE * 80
 
     monkeypatch.setattr(filing, "_transcribe", transcribe)
+    from app.services import concalls
+
+    summarised: list[int] = []
+
+    async def summarise(text: str) -> dict:
+        summarised.append(len(text))
+        return {"quarter": "Q2 FY27", "segments": [], "kpis": []}
+
+    monkeypatch.setattr(concalls, "summarize_transcript", summarise)
     serve[filing_watch.NSE_ANNOUNCEMENTS_RSS] = httpx.Response(200, text=CALLS_FEED)
     serve["https://nsearchives.nseindia.com/corporate/INFY_11112026130442_Transcript.pdf"] = httpx.Response(
         200, content=_pdf(SENTENCE * 80)
@@ -329,6 +338,7 @@ async def test_watch_reads_transcript_pdfs_and_transcribes_recordings_for_held_s
     assert wipro.filing_url == "https://wipro.example.com/q2.mp3"
     assert other.filing_url is None
     assert transcribed == ["q2.mp3"]  # only the watched stock's recording was paid for
+    assert len(summarised) == 1  # and only its call was summarised for the segment history (INFY isn't held)
 
     # A recording for a call that already has a newer filing is skipped, so a PDF transcript is never replaced
     filing_watch._seen_xbrl.clear()

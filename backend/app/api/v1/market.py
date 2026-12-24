@@ -673,12 +673,18 @@ async def get_concalls(current_user: CurrentUser, db: DBSession, days: int = Que
 
 
 @router.get("/concalls/{symbol}/summary", response_model=ConcallSummary)
-async def get_concall_summary(symbol: str, current_user: CurrentUser, redis: RedisClient) -> ConcallSummary:
+async def get_concall_summary(symbol: str, current_user: CurrentUser, db: DBSession, redis: RedisClient) -> ConcallSummary:
     """AI summary of the company's newest transcript: tone, guidance, highlights and concerns."""
     import hashlib
     import json
 
-    from app.services.concalls import WINDOW_DAYS, latest_transcript, summarize_call
+    from app.services.concalls import (
+        WINDOW_DAYS,
+        latest_transcript,
+        store_summary,
+        stored_summary,
+        summarize_call,
+    )
 
     symbol = symbol.upper().removesuffix(".NS")
     if not re.fullmatch(r"[A-Z0-9&-]{1,20}", symbol):
@@ -692,6 +698,8 @@ async def get_concall_summary(symbol: str, current_user: CurrentUser, redis: Red
     key = "concall-summary:v2:" + hashlib.sha256(call["pdf_url"].encode()).hexdigest()[:32]  # v2 adds segments and KPIs
     if cached := await redis.get(key):
         return ConcallSummary(**json.loads(cached), cached=True)
+    if kept := await stored_summary(db, call["ticker"], call["pdf_url"]):  # the filing watch already paid for it
+        return ConcallSummary(**{**call, **kept}, cached=True)
     await enforce_rate_limit(redis, f"concall-summary:{current_user['id']}", CONCALL_SUMMARIES_PER_HOUR, 3600)
     try:
         result = await summarize_call(call)
@@ -700,7 +708,26 @@ async def get_concall_summary(symbol: str, current_user: CurrentUser, redis: Red
     except RuntimeError as e:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
     await redis.set(key, json.dumps(result), ex=CONCALL_SUMMARY_TTL)
+    await store_summary(db, call["ticker"], call["pdf_url"], result)
     return ConcallSummary(**result)
+
+
+class SegmentQuarter(BaseModel):
+    quarter: str
+    filed_at: datetime
+    pdf_url: str
+    segments: list[ConcallSegment]
+    kpis: list[ConcallKpi]
+
+
+@router.get("/segments/{ticker}", response_model=list[SegmentQuarter])
+async def get_segment_history(ticker: str, current_user: CurrentUser, db: DBSession) -> list[dict]:
+    """Segment and KPI figures from the stock's stored earnings-call summaries, newest quarter first."""
+    from app.services.concalls import segment_history
+
+    if not re.fullmatch(r"[A-Za-z0-9&.^-]{1,20}", ticker):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Not a ticker")
+    return await segment_history(db, ticker.upper())
 
 
 class Deal(BaseModel):

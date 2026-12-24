@@ -48,7 +48,8 @@ TOOLS: list[dict[str, Any]] = [
      "inputSchema": _schema({"query": {"type": "string"}}, ["query"])},
     {"name": "stock_snapshot",
      "description": "Everything Quantara shows for one stock: price and fundamentals, 1-month/1-year moves, risk "
-                    "breakdown and stress scenarios, verdict, research report, recent signals.",
+                    "breakdown and stress scenarios, verdict, research report, recent signals, and segment and KPI "
+                    "figures from recent earnings calls.",
      "inputSchema": _schema(TICKER, ["ticker"])},
     {"name": "live_price", "description": "A stock's price now, today's move and the time of the quote.",
      "inputSchema": _schema(TICKER, ["ticker"])},

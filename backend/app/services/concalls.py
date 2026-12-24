@@ -10,7 +10,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from openai import AsyncOpenAI, OpenAIError
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utcnow
 from app.core.config import settings
 from app.providers.filing import FilingError, fetch_filing_text
 from app.services import nse_market
@@ -139,3 +142,43 @@ async def summarize_call(call: dict) -> dict[str, Any]:
     if len(text) < MIN_TRANSCRIPT_CHARS:
         raise LookupError("This filing is a cover letter that links to the company's website, not the transcript")
     return {**call, **await summarize_transcript(text)}
+
+
+HISTORY_QUARTERS = 8
+
+
+async def stored_summary(db: AsyncSession, ticker: str, pdf_url: str) -> dict[str, Any] | None:
+    from app.models.concall_summary import ConcallRecord
+
+    row = (await db.execute(select(ConcallRecord).where(
+        ConcallRecord.ticker == ticker, ConcallRecord.pdf_url == pdf_url))).scalar_one_or_none()
+    return dict(row.data) if row else None
+
+
+async def store_summary(db: AsyncSession, ticker: str, pdf_url: str, summary: dict[str, Any]) -> None:
+    """Keep a summary for the stock's history; a transcript already stored is left as it is."""
+    from sqlalchemy.dialects.postgresql import insert
+
+    from app.models.concall_summary import ConcallRecord
+
+    keep = {k: summary.get(k) for k in ("quarter", "tone", "summary", "guidance", "highlights", "concerns", "segments", "kpis")}
+    await db.execute(insert(ConcallRecord).values(
+        ticker=ticker, pdf_url=pdf_url[:1000], quarter=str(keep["quarter"] or "")[:20], data=keep, created_at=utcnow(),
+    ).on_conflict_do_nothing(index_elements=["ticker", "pdf_url"]))
+    await db.commit()
+
+
+async def segment_history(db: AsyncSession, ticker: str) -> list[dict[str, Any]]:
+    """The stock's stored calls with segment or KPI figures, newest first (up to HISTORY_QUARTERS)."""
+    from app.models.concall_summary import ConcallRecord
+
+    rows = (await db.execute(select(ConcallRecord).where(ConcallRecord.ticker == ticker)
+                             .order_by(ConcallRecord.created_at.desc()).limit(HISTORY_QUARTERS * 2))).scalars().all()
+    out, quarters = [], set()
+    for r in rows:
+        segments, kpis = r.data.get("segments") or [], r.data.get("kpis") or []
+        if (segments or kpis) and r.quarter not in quarters:  # a re-filed transcript of the same quarter: newest wins
+            quarters.add(r.quarter)
+            out.append({"quarter": r.quarter or r.created_at.strftime("%b %Y"), "filed_at": r.created_at,
+                        "pdf_url": r.pdf_url, "segments": segments, "kpis": kpis})
+    return out[:HISTORY_QUARTERS]

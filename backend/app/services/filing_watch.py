@@ -178,9 +178,7 @@ async def link_new_transcripts(db: AsyncSession) -> int:
             )
             if info is not None and kind == "recording" and stocks:
                 if held is None:
-                    held = set((await db.execute(
-                        union(select(WatchlistItem.ticker), select(PortfolioPosition.ticker))
-                    )).scalars().all())
+                    held = await _held_tickers(db)
                 raw_date = info.get("call_date")
                 call_date = raw_date if isinstance(raw_date, date) else None
                 stocks = [
@@ -228,7 +226,31 @@ async def link_new_transcripts(db: AsyncSession) -> int:
             )
             await db.commit()
             linked += len(stocks)
+            if held is None:
+                held = await _held_tickers(db)
+            if mine := [s.ticker for s in stocks if s.ticker in held]:
+                await keep_summary(db, mine, url, text)
     return linked
+
+
+async def _held_tickers(db: AsyncSession) -> set[str]:
+    return set((await db.execute(union(select(WatchlistItem.ticker), select(PortfolioPosition.ticker)))).scalars().all())
+
+
+async def keep_summary(db: AsyncSession, tickers: list[str], url: str, text: str) -> None:
+    """Summarise a held or watched stock's new transcript once (a paid call) and keep it for the segment history."""
+    from app.services.concalls import store_summary, stored_summary, summarize_transcript
+
+    todo = [t for t in tickers if await stored_summary(db, t, url) is None]
+    if not todo:
+        return
+    try:
+        summary = await summarize_transcript(text)
+    except RuntimeError as e:  # the AI is down: the transcript is still linked, and opening it summarises later
+        logger.warning(f"Transcript summary for {todo[0]} failed: {e}")
+        return
+    for ticker in todo:
+        await store_summary(db, ticker, url, summary)
 
 
 async def run_periodic_filing_watch(interval_seconds: int = FILING_WATCH_INTERVAL_SECONDS) -> None:

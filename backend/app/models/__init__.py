@@ -2,6 +2,7 @@
 
 from app.models.api_token import ApiToken, OAuthClient
 from app.models.audit import AuditLog
+from app.models.concall_summary import ConcallRecord
 from app.models.document_chunk import DocumentChunk
 from app.models.exchange_filing import ExchangeFiling
 from app.models.large_deal import LargeDeal
@@ -53,6 +54,7 @@ __all__ = [
     "PriceAlert",
     "ApiToken",
     "OAuthClient",
+    "ConcallRecord",
     "ListedSecurity",
     "VerdictSnapshot",
     "SavedScreen",
