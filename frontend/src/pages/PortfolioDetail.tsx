@@ -7,7 +7,6 @@ import Panel, { PanelSkeleton } from "@/components/Panel"
 import { EmptyState, Notice } from "@/components/ui/feedback"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { cn, timeAgo } from "@/lib/utils"
-import PortfolioTotals from "@/components/PortfolioTotals"
 import BalanceCheck from "@/components/BalanceCheck"
 import TradebookPanel from "@/components/TradebookPanel"
 import ValueHistoryCard from "@/components/ValueHistoryCard"
@@ -15,25 +14,46 @@ import { staleNav } from "@/lib/format"
 import { usePortfolioPerformance, usePortfolios, type CurrencyTotals, type HoldingPerformance } from "@/hooks/usePortfolios"
 import { dayPct, money, price, pct, tone } from "@/lib/money"
 
-function Totals({ t }: { t: CurrencyTotals }) {
-    const sectors = Object.entries(t.sector_allocation ?? {}).sort((a, b) => b[1] - a[1])
+function Kpi({ label, value, sub, className }: { label: string; value: string; sub?: string; className?: string }) {
     return (
-        <Panel id={`totals-${t.currency}`} title={`${t.currency} holdings`}>
-            <div className="p-4 space-y-4">
-                <PortfolioTotals totals={[t]} size="lg" />
-                {sectors.length > 0 && (
-                    <div className="space-y-2 pt-3 border-t border-border">
-                        <p className="text-xs font-medium text-muted-foreground">By sector</p>
-                        {sectors.map(([sector, share]) => (
-                            <div key={sector} className="text-sm">
-                                <div className="flex justify-between"><span>{sector}</span><span className="tabular-nums">{share.toFixed(1)}%</span></div>
-                                <div className="h-1.5 bg-muted rounded-full overflow-hidden" aria-hidden="true">
-                                    <div className="h-full bg-primary" style={{ width: `${share}%` }} />
-                                </div>
-                            </div>
-                        ))}
+        <div className="rounded-xl border border-border bg-card p-4">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className={cn("font-display text-2xl font-semibold tabular-nums text-foreground whitespace-nowrap", className)}>{value}</dd>
+            {sub && <dd className={cn("font-mono text-xs text-muted-foreground", className)}>{sub}</dd>}
+        </div>
+    )
+}
+
+/** One currency's totals as cards: value, what was put in, gain or loss so far, and today. */
+function Totals({ t, holdings }: { t: CurrencyTotals; holdings: number }) {
+    return (
+        <section aria-labelledby={`totals-${t.currency}`} className="space-y-2">
+            <h2 id={`totals-${t.currency}`} className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{t.currency} holdings</h2>
+            <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <Kpi label="Value now" value={money(t.market_value, t.currency)} sub={`${holdings} holding${holdings === 1 ? "" : "s"}`} />
+                <Kpi label="Invested" value={money(t.cost_value, t.currency)} sub="At average cost" />
+                <Kpi label="Gain or loss so far" value={money(t.unrealized_pnl, t.currency, true)} sub={pct(t.unrealized_pnl_pct)} className={tone(t.unrealized_pnl)} />
+                <Kpi label="Today" value={money(t.day_change, t.currency, true)} sub={pct(dayPct(t.market_value, t.day_change))} className={tone(t.day_change)} />
+            </dl>
+        </section>
+    )
+}
+
+/** Where the money sits, by sector, one bar each. */
+function Sectors({ t }: { t: CurrencyTotals }) {
+    const sectors = Object.entries(t.sector_allocation ?? {}).sort((a, b) => b[1] - a[1])
+    if (sectors.length === 0) return null
+    return (
+        <Panel id={`sectors-${t.currency}`} title={`By sector${t.currency === "USD" ? " (USD)" : ""}`}>
+            <div className="space-y-2 p-4 pt-2">
+                {sectors.map(([sector, share]) => (
+                    <div key={sector} className="text-sm">
+                        <div className="flex justify-between"><span>{sector}</span><span className="font-mono text-xs tabular-nums">{share.toFixed(1)}%</span></div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                            <div className="h-full bg-primary" style={{ width: `${share}%` }} />
+                        </div>
                     </div>
-                )}
+                ))}
             </div>
         </Panel>
     )
@@ -68,6 +88,7 @@ export default function PortfolioDetail() {
     const { data: perf, isLoading, isError } = usePortfolioPerformance(id)
     // Worst first: what's losing money is what needs a look
     const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({ key: "gain", ascending: true })
+    const staleFunds = perf?.holdings.filter(h => h.kind === "fund" && staleNav(h.price_date)).length ?? 0
     const sortBy = (key: SortKey) => setSort(s => ({ key, ascending: s.key === key ? !s.ascending : key === "name" || key === "gain" || key === "today" }))
 
     return (
@@ -76,7 +97,10 @@ export default function PortfolioDetail() {
             <PageHeader
                 title={portfolio?.name ?? "Portfolio"}
                 description={perf?.prices_as_of ? `Value and gain or loss at prices from ${timeAgo(perf.prices_as_of)}.` : "Value and gain or loss of each holding."}
-                actions={<Button onClick={() => navigate(`/simulation?portfolio=${id}`)} ><Play aria-hidden="true" />Simulate</Button>}
+                actions={<>
+                    <Button asChild variant="outline"><Link to="/tax">Tax harvesting</Link></Button>
+                    <Button onClick={() => navigate(`/simulation?portfolio=${id}`)} ><Play aria-hidden="true" />Simulate</Button>
+                </>}
             />
 
             {isLoading ? <Panel id="holdings" title="Holdings"><PanelSkeleton rows={5} /></Panel>
@@ -89,14 +113,13 @@ export default function PortfolioDetail() {
                     </Panel>
                 ) : perf && (
                     <>
-                        {perf.totals.length > 0 && (
-                            <div className={cn("grid grid-cols-1 gap-6", perf.totals.length > 1 && "md:grid-cols-2")}>
-                                {perf.totals.map(t => <Totals key={t.currency} t={t} />)}
-                            </div>
+                        {perf.totals.map(t => <Totals key={t.currency} t={t} holdings={perf.holdings.filter(h => h.currency === t.currency).length} />)}
+                        {staleFunds > 0 && (
+                            <Notice tone="warning">
+                                {staleFunds} fund{staleFunds === 1 ? " is" : "s are"} valued at an earlier day's NAV; the date is under Today for each.
+                                AMFI publishes each day's NAVs in the evening.
+                            </Notice>
                         )}
-                        {perf.totals.length > 0 && <ValueHistoryCard portfolioId={Number(id)} />}
-                        {perf.totals.length > 0 && <BalanceCheck id={id} />}
-                        <TradebookPanel id={id} />
                         <Panel id="holdings" title={`${perf.holdings.length} holding${perf.holdings.length === 1 ? "" : "s"}`}
                             description={perf.weight_only_tickers.length > 0 ? `Not valued (weight only, no share count): ${perf.weight_only_tickers.join(", ")}` : undefined}>
                             <Table>
@@ -111,12 +134,12 @@ export default function PortfolioDetail() {
                                         <Tr key={`${h.kind}-${h.ticker}`}>
                                             <Td sticky rowHeader>
                                                 {h.kind === "fund" ? (
-                                                    <span className="font-medium text-foreground">{h.name}</span>
+                                                    <span className="font-display font-semibold text-foreground">{h.name}</span>
                                                 ) : (
-                                                    <Link to={`/research/${h.ticker}`} className="font-medium text-foreground hover:text-primary">{h.ticker}</Link>
+                                                    <Link to={`/research/${h.ticker}`} className="font-display font-semibold text-foreground hover:text-primary">{h.ticker}</Link>
                                                 )}
-                                                <span className="block text-xs text-muted-foreground">
-                                                    {h.kind === "fund" ? `Mutual fund${h.sector ? ` · ${h.sector}` : ""}` : `${h.name}${h.sector ? ` · ${h.sector}` : ""}`}
+                                                <span className="block font-mono text-xs text-muted-foreground">
+                                                    {h.kind === "fund" ? `AMFI · Mutual fund${h.sector ? ` · ${h.sector}` : ""}` : `${h.name}${h.sector ? ` · ${h.sector}` : ""}`}
                                                 </span>
                                             </Td>
                                             <Td numeric>{h.shares.toLocaleString()}</Td>
@@ -138,6 +161,14 @@ export default function PortfolioDetail() {
                                 </TBody>
                             </Table>
                         </Panel>
+                        {perf.totals.length > 0 && (
+                            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+                                <div className="lg:col-span-2"><ValueHistoryCard portfolioId={Number(id)} /></div>
+                                <div className="space-y-6">{perf.totals.map(t => <Sectors key={t.currency} t={t} />)}</div>
+                            </div>
+                        )}
+                        {perf.totals.length > 0 && <BalanceCheck id={id} />}
+                        <TradebookPanel id={id} />
                     </>
                 )}
         </div>
