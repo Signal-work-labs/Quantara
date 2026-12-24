@@ -1,8 +1,10 @@
-# Quantara
+# Quantara by Signalwork Labs
 
-**Risk-Intelligent Investment Research Platform**
+**Stock and fund research for Indian and US markets**
 
-**Website:** https://signal-work-labs.github.io/Quantara/ (features, screenshots and how to run it)
+**Official product page:** [Quantara by Signalwork Labs](https://signalworklabs.dev/products/quantara/) (public examples and scope)
+
+**Developer showcase:** https://signal-work-labs.github.io/Quantara/ (features, screenshots and self-hosting)
 
 A full-stack financial intelligence platform combining a React/TypeScript frontend with a production-grade Python/FastAPI backend.
 
