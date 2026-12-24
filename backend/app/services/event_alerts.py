@@ -21,7 +21,13 @@ from app.models.price_alert import PriceAlert
 from app.models.signal import Signal
 from app.models.stock import Stock
 from app.models.watchlist import WatchlistItem
-from app.services.notify import linked_users, notify_slack, slack_configured
+from app.services.notify import (
+    alert_user_ids,
+    email_configured,
+    notify_slack,
+    notify_user,
+    slack_configured,
+)
 from app.services.nse_market import event_feeds
 
 logger = get_logger(__name__)
@@ -252,20 +258,19 @@ async def send_daily_digest_if_due(now: datetime | None = None) -> bool:
     from app.core.database import AsyncSessionLocal
 
     now = now or datetime.now(IST)
-    if now.weekday() >= 5 or now.hour < DIGEST_HOUR_IST or not slack_configured():
+    if now.weekday() >= 5 or now.hour < DIGEST_HOUR_IST or not (slack_configured() or email_configured()):
         return False
     today = now.date()
-    users = sorted(set(linked_users(settings.slack_users).values())) if settings.slack_bot_token else []
-    recipients: list[int | None] = list(users) or [None]
-    keys = {uid: f"digest:sent:{today.isoformat()}" + (f":{uid}" if uid is not None else "") for uid in recipients}
     sent = 0
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     try:
-        due = [uid for uid in recipients if not await redis.exists(keys[uid])]
-        if not due:
-            return False
-        indices, events = await asyncio.gather(_market_indices(), event_feeds(today))
         async with AsyncSessionLocal() as db:
+            recipients: list[int | None] = [*sorted(await alert_user_ids(db))] or [None]
+            keys = {uid: f"digest:sent:{today.isoformat()}" + (f":{uid}" if uid is not None else "") for uid in recipients}
+            due = [uid for uid in recipients if not await redis.exists(keys[uid])]
+            if not due:
+                return False
+            indices, events = await asyncio.gather(_market_indices(), event_feeds(today))
             shared = await build_daily_digest(db, indices, events, today)
             for uid in due:
                 mine = await portfolio_section(db, uid, today) if uid is not None else None
@@ -273,14 +278,15 @@ async def send_daily_digest_if_due(now: datetime | None = None) -> bool:
                 # Claimed only once built, so a failed build retries next check; NX keeps it to one send across workers
                 if not await redis.set(keys[uid], "1", nx=True, ex=3 * 86400):
                     continue
-                if await (notify_slack(text, uid) if uid is not None else notify_slack(text)):
+                subject = f"Quantara daily digest, {today:%d %b %Y}"
+                if await (notify_user(db, uid, subject, text) if uid is not None else notify_slack(text)):
                     sent += 1
                 else:
                     await redis.delete(keys[uid])  # so the next check tries again
     finally:
         await redis.aclose()
     if sent:
-        logger.info(f"Daily Slack digest sent to {sent} recipient(s)")
+        logger.info(f"Daily digest sent to {sent} recipient(s)")
     return sent > 0
 
 

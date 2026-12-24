@@ -330,6 +330,7 @@ async def test_with_the_bot_each_linked_user_gets_their_own_digest_and_only_fail
     monkeypatch.setattr(settings, "slack_bot_token", "xoxb-test")
     monkeypatch.setattr(settings, "slack_users", "UA:8,UB:9,UC:8")
     monkeypatch.setattr(event_alerts, "notify_slack", fake_slack)
+    monkeypatch.setattr("app.services.notify.notify_slack", fake_slack)
     monkeypatch.setattr(event_alerts, "_market_indices", nothing)
     monkeypatch.setattr(event_alerts, "event_feeds", nothing)
     monkeypatch.setattr(event_alerts, "build_daily_digest", built)

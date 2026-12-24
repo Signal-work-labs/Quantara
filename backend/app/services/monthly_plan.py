@@ -12,7 +12,7 @@ from app.core.clock import sleep_wall
 from app.core.config import settings
 from app.core.logging import get_logger
 from app.services.event_alerts import IST
-from app.services.notify import linked_users, notify_slack
+from app.services.notify import alert_user_ids, notify_user
 
 if TYPE_CHECKING:
     from app.api.v1.portfolio import ActionPlan
@@ -82,19 +82,19 @@ async def send_monthly_plan_if_due(now: datetime | None = None) -> bool:
     from app.core.database import AsyncSessionLocal
 
     now = now or datetime.now(IST)
-    if now.day > SEND_BY_DAY or (now.day == 1 and now.hour < PLAN_HOUR_IST) or not settings.slack_bot_token:
+    if now.day > SEND_BY_DAY or (now.day == 1 and now.hour < PLAN_HOUR_IST):
         return False
     sent = 0
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     try:
         async with AsyncSessionLocal() as db:
-            for uid in sorted(set(linked_users(settings.slack_users).values())):
+            for uid in sorted(await alert_user_ids(db)):
                 key = f"plan:sent:{now:%Y-%m}:{uid}"
                 if await redis.exists(key) or not (text := await build_plan(db, uid, now.date())):
                     continue
                 if not await redis.set(key, "1", nx=True, ex=40 * 86400):
                     continue
-                if await notify_slack(text, uid):
+                if await notify_user(db, uid, f"Your Quantara plan for {now:%B %Y}", text):
                     sent += 1
                 else:
                     await redis.delete(key)

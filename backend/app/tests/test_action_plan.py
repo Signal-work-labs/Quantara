@@ -130,7 +130,7 @@ async def test_monthly_plan_goes_once_in_the_first_week_and_retries_a_failed_sen
         return f"plan for {uid}"
     monkeypatch.setattr(settings, "slack_bot_token", "x")
     monkeypatch.setattr(settings, "slack_users", "UEXAMPLE:8")
-    monkeypatch.setattr(monthly_plan, "notify_slack", fake_slack)
+    monkeypatch.setattr("app.services.notify.notify_slack", fake_slack)
     monkeypatch.setattr(monthly_plan, "build_plan", built)
     key = "plan:sent:2030-01:8"
     redis = Redis.from_url(settings.redis_url)

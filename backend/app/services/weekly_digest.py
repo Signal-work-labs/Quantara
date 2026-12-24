@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.core.logging import get_logger
 from app.services.event_alerts import IST, verdict_changes
 from app.services.fund_returns import fetch_history
-from app.services.notify import linked_users, notify_slack
+from app.services.notify import alert_user_ids, notify_user
 from app.services.nse_market import event_feeds
 from app.services.price_service import yf_download
 
@@ -134,26 +134,25 @@ async def send_weekly_digest_if_due(now: datetime | None = None) -> bool:
     from app.core.database import AsyncSessionLocal
 
     now = now or datetime.now(IST)
-    if now.weekday() != WEEKLY_DAY or now.hour < WEEKLY_HOUR_IST or not settings.slack_bot_token:
+    if now.weekday() != WEEKLY_DAY or now.hour < WEEKLY_HOUR_IST:
         return False
     today = now.date()
-    users = sorted(set(linked_users(settings.slack_users).values()))
     sent = 0
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     try:
         async with AsyncSessionLocal() as db:
-            for uid in users:
+            for uid in sorted(await alert_user_ids(db)):
                 key = f"weekly:sent:{today.isoformat()}:{uid}"
                 if await redis.exists(key) or not (text := await build_weekly(db, uid, today)):
                     continue
                 if not await redis.set(key, "1", nx=True, ex=8 * 86400):
                     continue
-                if await notify_slack(text, uid):
+                if await notify_user(db, uid, f"Quantara weekly digest, {today:%d %b %Y}", text):
                     sent += 1
                 else:
                     await redis.delete(key)
     finally:
         await redis.aclose()
     if sent:
-        logger.info(f"Weekly Slack digest sent to {sent} user(s)")
+        logger.info(f"Weekly digest sent to {sent} user(s)")
     return sent > 0

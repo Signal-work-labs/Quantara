@@ -190,7 +190,7 @@ async def test_new_filings_on_held_or_watched_stocks_are_summarised_and_sent_to_
         return True
 
     monkeypatch.setattr(filing_summary, "summarize_filing", fake_summary)
-    monkeypatch.setattr(exchange_feeds, "notify_slack", fake_slack)
+    monkeypatch.setattr("app.services.notify.notify_slack", fake_slack)
     monkeypatch.setattr(settings, "slack_bot_token", None)
     assert await exchange_feeds.alert_new_filings(db_session, new) == 0  # Slack not set up: summaries still made
     assert sorted(summarised) == ["https://example.com/a.pdf", "https://example.com/b.pdf"]
