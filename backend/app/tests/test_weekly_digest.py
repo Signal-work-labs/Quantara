@@ -86,7 +86,7 @@ async def test_weekly_goes_once_on_monday_morning_and_retries_a_failed_send(monk
         return f"week of {uid}"
     monkeypatch.setattr(settings, "slack_bot_token", "x")
     monkeypatch.setattr(settings, "slack_users", "UEXAMPLE:8")
-    monkeypatch.setattr(weekly_digest, "notify_slack", fake_slack)
+    monkeypatch.setattr("app.services.notify.notify_slack", fake_slack)
     monkeypatch.setattr(weekly_digest, "build_weekly", built)
     key = "weekly:sent:2030-01-07:8"
     redis = Redis.from_url(settings.redis_url)

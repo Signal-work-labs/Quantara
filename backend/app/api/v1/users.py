@@ -20,6 +20,7 @@ from app.models.price_alert import PriceAlert
 from app.models.recommendation import Recommendation
 from app.models.user import User
 from app.models.watchlist import WatchlistItem
+from app.services.notify import email_configured
 
 router = APIRouter()
 
@@ -62,6 +63,12 @@ class UserResponse(BaseModel):
     sec_user_agent: str | None = None
     two_factor_enabled: bool = False
     recovery_codes_left: int = 0
+    email_alerts: bool = False
+    email_available: bool = False  # the server can send email (SMTP set)
+
+
+class EmailAlertsUpdate(BaseModel):
+    enabled: bool
 
 
 @router.get("/me", response_model=UserResponse)
@@ -109,6 +116,8 @@ async def get_current_user_profile(
         sec_user_agent=user.sec_user_agent,
         two_factor_enabled=user.totp_enabled,
         recovery_codes_left=len(user.totp_recovery_codes or []),
+        email_alerts=user.email_alerts,
+        email_available=email_configured(),
     )
 
 
@@ -181,7 +190,22 @@ async def update_risk_profile(
         sec_user_agent=user.sec_user_agent,
         two_factor_enabled=user.totp_enabled,
         recovery_codes_left=len(user.totp_recovery_codes or []),
+        email_alerts=user.email_alerts,
+        email_available=email_configured(),
     )
+
+
+@router.put("/email-alerts")
+async def set_email_alerts(body: EmailAlertsUpdate, current_user: CurrentUser, db: DBSession) -> dict:
+    """Turn alerts and digests by email on or off for this account."""
+    if body.enabled and not email_configured():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This server can't send email yet")
+    user = await db.get(User, int(current_user["id"]))
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    user.email_alerts = body.enabled
+    await db.commit()
+    return {"email_alerts": user.email_alerts}
 
 
 @router.get("/credentials", response_model=UserCredentialsResponse)

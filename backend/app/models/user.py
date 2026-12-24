@@ -62,6 +62,8 @@ class User(Base):
     token_version: Mapped[int] = mapped_column(default=0, server_default="0", nullable=False)
     # Watchlist alerts detected after this are unread
     alerts_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Alerts and digests also go to the account's email (needs SMTP on the server)
+    email_alerts: Mapped[bool] = mapped_column(default=False, server_default="false", nullable=False)
 
     # Two-factor login (authenticator app). The secret is encrypted; it exists but is
     # unused until totp_enabled, which is set once the user proves their app has it.

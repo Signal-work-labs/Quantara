@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react"
 import { useTheme } from "@/context/use-theme"
 import apiClient, { apiErrorDetail } from "@/lib/api"
+import EmailAlertsCard from "@/components/EmailAlertsCard"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import { Button } from "@/components/ui/button"
@@ -79,7 +80,7 @@ export default function Settings() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto">
-            <PageHeader title="Settings" description="How the app looks, and the keys it uses for AI answers and US filings." />
+            <PageHeader title="Settings" description="How the app looks, where alerts go, and the keys it uses for AI answers and US filings." />
 
             <Panel id="theme" title="Theme">
                 <div className="p-4">
@@ -87,6 +88,8 @@ export default function Settings() {
                         items={([["dark", "Dark", Moon], ["light", "Light", Sun]] as const).map(([value, label, Icon]) => ({ value, label: <><Icon className="size-4" aria-hidden="true" />{label}</> }))} />
                 </div>
             </Panel>
+
+            <EmailAlertsCard />
 
             <Panel id="keys" title="Keys" description="Stored encrypted on your server, never in the browser.">
                 <div className="p-4 space-y-5">

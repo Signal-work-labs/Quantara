@@ -57,7 +57,7 @@ def latest_minute(entry: dict) -> tuple[float, float | None, datetime] | None:
 
 async def refresh_live(db: AsyncSession) -> int:
     """Update the watched stocks from Yahoo's 1-minute bars; returns how many got a price."""
-    from app.services.notify import notify_slack
+    from app.services.notify import notify_user
     from app.services.price_service import _trigger_price_alerts
     from app.services.yahoo_market import _spark
 
@@ -90,7 +90,7 @@ async def refresh_live(db: AsyncSession) -> int:
     fired = await _trigger_price_alerts(db, fresh, now)
     await db.commit()
     for user_id, text in fired:
-        await notify_slack(text, user_id)
+        await notify_user(db, user_id, "Quantara price alert", text)
     lags = [(now - at).total_seconds() for _, _, at in quotes.values()]
     last_lag.update(median_seconds=round(statistics.median(lags)), stocks=len(lags), measured_at=now.isoformat())
     return updated

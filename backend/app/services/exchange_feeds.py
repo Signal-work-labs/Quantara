@@ -28,7 +28,7 @@ from app.models.listed_security import ListedSecurity
 from app.models.portfolio import Portfolio, PortfolioPosition
 from app.models.stock import Stock
 from app.models.watchlist import WatchlistItem
-from app.services.notify import linked_users, notify_slack
+from app.services.notify import alert_user_ids, notify_user
 
 logger = get_logger(__name__)
 
@@ -213,9 +213,9 @@ async def owners_of(db: AsyncSession, tickers: set[str]) -> list[tuple[int, str,
     return [(user_id, ticker, why) for user_id, ticker, why in rows]
 
 
-def slack_recipients(owners: list[tuple[int, str, str]]) -> dict[int, dict[str, str]]:
-    """Slack-linked users -> {ticker: why}; held beats watched when a user has both."""
-    users = set(linked_users(settings.slack_users).values()) if settings.slack_bot_token else set()
+async def alert_recipients(db: AsyncSession, owners: list[tuple[int, str, str]]) -> dict[int, dict[str, str]]:
+    """Users alerts can reach (Slack or email) -> {ticker: why}; held beats watched when a user has both."""
+    users = await alert_user_ids(db)
     per_user: dict[int, dict[str, str]] = {}
     for user_id, ticker, why in owners:
         if user_id in users and per_user.setdefault(user_id, {}).get(ticker) != "In your portfolio":
@@ -243,9 +243,9 @@ async def alert_new_filings(db: AsyncSession, new: list[ExchangeFiling]) -> int:
     await summarize(db, [f for t in sorted({t for _, t, _ in owners}) for f in by_ticker[t]])
 
     sent = 0
-    for user_id, tickers in slack_recipients(owners).items():
+    for user_id, tickers in (await alert_recipients(db, owners)).items():
         items = [(f, tickers[t]) for t in sorted(tickers) for f in by_ticker[t]]
-        sent += await notify_slack(filing_alert(items), user_id=user_id)
+        sent += await notify_user(db, user_id, "New filings on your stocks", filing_alert(items))
     return sent
 
 

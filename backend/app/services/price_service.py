@@ -21,7 +21,7 @@ from app.core.logging import get_logger
 from app.core.market_hours import IST
 from app.models.stock import Stock
 from app.services.earnings import apply_nse_metrics
-from app.services.notify import notify_slack
+from app.services.notify import notify_user
 
 logger = get_logger(__name__)
 
@@ -208,7 +208,7 @@ async def refresh_prices(db: AsyncSession, tickers: list[str] | None = None) -> 
     fired = await _trigger_price_alerts(db, fresh, now)
     await db.commit()
     for user_id, text in fired:  # after the commit, so a Slack hiccup can't undo the trigger; the bell has it too
-        await notify_slack(text, user_id)
+        await notify_user(db, user_id, "Quantara price alert", text)
     logger.info(f"Refreshed dated prices for {updated}/{len(stocks)} stocks")
     return updated
 

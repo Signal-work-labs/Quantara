@@ -325,8 +325,8 @@ async def alert_new_results(db: AsyncSession, new: dict[str, tuple[date, date | 
 
     `new` maps ticker -> (latest quarter, previous quarter, year-ago quarter).
     """
-    from app.services.exchange_feeds import owners_of, slack_recipients
-    from app.services.notify import notify_slack
+    from app.services.exchange_feeds import alert_recipients, owners_of
+    from app.services.notify import notify_user
 
     rows = {}
     for ticker, quarters in new.items():
@@ -337,9 +337,9 @@ async def alert_new_results(db: AsyncSession, new: dict[str, tuple[date, date | 
         return 0
     names = dict((await db.execute(select(Stock.ticker, Stock.name).where(Stock.ticker.in_(rows)))).tuples().all())
     sent = 0
-    for user_id, tickers in slack_recipients(await owners_of(db, set(rows))).items():
+    for user_id, tickers in (await alert_recipients(db, await owners_of(db, set(rows)))).items():
         cards = [results_alert(names.get(t) or t.removesuffix(".NS"), t, why, *rows[t]) for t, why in sorted(tickers.items())]
-        sent += await notify_slack("\n\n".join(cards), user_id=user_id)
+        sent += await notify_user(db, user_id, "New results on your stocks", "\n\n".join(cards))
     return sent
 
 

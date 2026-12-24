@@ -1,11 +1,14 @@
 """Push notifications to Slack: DMs from the Quantara bot to linked users, else an incoming webhook (no-op when neither is set).
-Also plain email over SMTP, for messages meant for one account's owner."""
+Also plain email over SMTP, for messages meant for one account's owner, and `notify_user`, which uses both."""
 
 import asyncio
+import re
 import smtplib
 from email.message import EmailMessage
 
 import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.logging import get_logger
@@ -93,3 +96,39 @@ async def send_email(to: str, subject: str, body: str) -> bool:
     except (OSError, smtplib.SMTPException) as e:
         logger.warning(f"Email to an account failed: {e}")
         return False
+
+
+def slack_user_ids() -> set[int]:
+    """Quantara users the Slack bot can DM."""
+    return set(linked_users(settings.slack_users).values()) if settings.slack_bot_token else set()
+
+
+async def alert_user_ids(db: AsyncSession) -> set[int]:
+    """Everyone a per-user alert can reach: Slack-linked users, plus active users who turned on email alerts."""
+    from app.models.user import User
+
+    ids = slack_user_ids()
+    if email_configured():
+        rows = await db.execute(select(User.id).where(User.email_alerts.is_(True), User.is_active.is_(True)))
+        ids |= set(rows.scalars().all())
+    return ids
+
+
+def plain_text(text: str) -> str:
+    """Slack mrkdwn to plain email text: <url|label> -> label (url), *bold* -> bold."""
+    text = re.sub(r"<([^<>|]+)\|([^<>]+)>", r"\2 (\1)", text)
+    text = re.sub(r"<(https?://[^<>]+)>", r"\1", text)
+    return re.sub(r"(?<![\w*])\*([^*\n]+)\*(?![\w*])", r"\1", text)
+
+
+async def notify_user(db: AsyncSession, user_id: int, subject: str, text: str) -> bool:
+    """Slack DM if the user is linked, and email if they turned it on; True if either got there."""
+    from app.models.user import User
+
+    sent = await notify_slack(text, user_id) if user_id in slack_user_ids() else False
+    if email_configured():
+        user = await db.get(User, user_id)
+        if user and user.is_active and user.email_alerts:
+            body = plain_text(text) + "\n\n--\nTurn these emails off in Quantara: Settings, Email alerts."
+            sent = await send_email(user.email, subject, body) or sent
+    return sent

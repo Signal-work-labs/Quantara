@@ -70,7 +70,10 @@ async def test_refresh_triggers_once_and_feeds_the_bell(client: AsyncClient, db_
         dms.append((text, user_id))
         return True
 
-    monkeypatch.setattr(price_service, "notify_slack", fake_slack)
+    owner = (await db_session.execute(select(PriceAlert.user_id))).scalars().first()
+    monkeypatch.setattr(price_service.settings, "slack_bot_token", "x")
+    monkeypatch.setattr(price_service.settings, "slack_users", f"UEXAMPLE:{owner}")
+    monkeypatch.setattr("app.services.notify.notify_slack", fake_slack)
     monkeypatch.setattr(price_service, "fetch_quotes", lambda t: {"NVDA": (175.0, 200.0, price_service.utcnow())})
     await price_service.refresh_prices(db_session)
 
