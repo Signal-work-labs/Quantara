@@ -72,8 +72,14 @@ Use only the transcript. Reply as JSON with keys:
 "summary" (3-4 plain sentences: what happened this quarter and what management expects),
 "guidance" (one or two sentences on any revenue, margin, capex or growth guidance; "" if none was given),
 "highlights" (up to 5 short points, with numbers where the call gave them),
+"concerns" (up to 5 short points: risks, weak segments, analyst pushback, hedged answers),
+"segments" (each business or geographic segment the call gave figures for, as objects with "name", "revenue",
+"growth" and "margin"; copy each figure as stated with its unit and period, e.g. "Rs 4,210 Cr", "+12% YoY",
+"18.5% EBIT"; "" for a figure not given; [] if the call gave no segment figures),
+"kpis" (up to 8 operating numbers other than total revenue and profit, e.g. volumes, order book, same-store sales,
+utilisation, subscribers, AUM, as objects with "name", "value" and "change"; same rules as segments).
 Keep quarterly and half-year or year-to-date figures apart, and label each one (e.g. "Q2 revenue", "H1 revenue").
-"concerns" (up to 5 short points: risks, weak segments, analyst pushback, hedged answers)."""
+Never work a figure out yourself: only give numbers the transcript states."""
 
 
 async def summarize_transcript(text: str) -> dict[str, Any]:
@@ -94,6 +100,16 @@ async def summarize_transcript(text: str) -> dict[str, Any]:
         value = parsed.get(key)
         return [p.strip() for p in value if isinstance(p, str) and p.strip()][:5] if isinstance(value, list) else []
 
+    def rows(key: str, fields: tuple[str, ...], limit: int) -> list[dict[str, str]]:
+        value = parsed.get(key)
+        out = []
+        for row in value if isinstance(value, list) else []:
+            if isinstance(row, dict) and isinstance(row.get("name"), str) and row["name"].strip():
+                cleaned = {f: str(row.get(f) or "").strip()[:80] for f in ("name", *fields)}
+                if any(cleaned[f] for f in fields):  # a name with no figures says nothing
+                    out.append(cleaned)
+        return out[:limit]
+
     return {
         "quarter": str(parsed.get("quarter") or ""),
         "tone": parsed.get("tone") if parsed.get("tone") in TONES else None,
@@ -101,6 +117,8 @@ async def summarize_transcript(text: str) -> dict[str, Any]:
         "guidance": str(parsed.get("guidance") or ""),
         "highlights": points("highlights"),
         "concerns": points("concerns"),
+        "segments": rows("segments", ("revenue", "growth", "margin"), 12),
+        "kpis": rows("kpis", ("value", "change"), 8),
     }
 
 

@@ -301,6 +301,8 @@ test('concalls list transcripts and open an AI summary', async ({ page }) => {
   await page.route('**/api/v1/market/concalls/SBCL/summary', route => route.fulfill({ json: {
     ...call('SBCL.NS', 'transcript', 'Revenue grew on export demand.'), quarter: 'Q2 FY27', tone: 'Positive',
     guidance: '20% revenue growth next year.', highlights: ['Exports up 30%'], concerns: ['Copper prices'],
+    segments: [{ name: 'Cables', revenue: 'Rs 410 Cr', growth: '+18% YoY', margin: '' }],
+    kpis: [{ name: 'Order book', value: 'Rs 1,200 Cr', change: 'up from Rs 950 Cr' }],
   } }));
   await page.goto('/concalls');
   await expect(page.getByText('SBCL Ltd')).toBeVisible();
@@ -311,6 +313,12 @@ test('concalls list transcripts and open an AI summary', async ({ page }) => {
   await expect(page.getByText('Positive tone')).toBeVisible();
   await expect(page.getByText('20% revenue growth next year.')).toBeVisible();
   await expect(page.getByText('Copper prices')).toBeVisible();
+  const segment = page.getByRole('row', { name: /Cables/ });
+  await expect(segment).toContainText('Rs 410 Cr');
+  await expect(segment).toContainText('+18% YoY');
+  await expect(segment.getByRole('cell').last()).toHaveText('–');  // margin not given
+  await expect(page.getByText('Order book')).toBeVisible();
+  await expect(page.getByText(/Rs 1,200 Cr · up from Rs 950 Cr/)).toBeVisible();
 });
 
 test('deals filter by investor and side, with totals', async ({ page }) => {
