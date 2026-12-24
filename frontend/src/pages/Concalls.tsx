@@ -18,6 +18,8 @@ interface Concall { ticker: string; company: string | null; kind: Kind; summary:
 interface Summary extends Concall {
     quarter: string; tone: "Positive" | "Neutral" | "Cautious" | null; summary: string; guidance: string
     highlights: string[]; concerns: string[]
+    segments?: { name: string; revenue: string; growth: string; margin: string }[]
+    kpis?: { name: string; value: string; change: string }[]
 }
 
 const RANGES = [[1, "Today"], [7, "7 days"], [30, "30 days"]] as const
@@ -48,6 +50,36 @@ function CallSummary({ ticker }: { ticker: string }) {
             </div>
             {data.summary && <p className="text-foreground">{data.summary}</p>}
             {data.guidance && <p className="text-muted-foreground"><span className="font-semibold text-foreground">Guidance: </span>{data.guidance}</p>}
+            {!!data.segments?.length && <div>
+                <h4 className="font-semibold text-foreground">Segments</h4>
+                <div className="mt-1 overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                        <thead className="text-muted-foreground"><tr>
+                            <th scope="col" className="py-1 pr-3 font-medium">Segment</th>
+                            <th scope="col" className="py-1 pr-3 font-medium">Revenue</th>
+                            <th scope="col" className="py-1 pr-3 font-medium">Growth</th>
+                            <th scope="col" className="py-1 font-medium">Margin</th>
+                        </tr></thead>
+                        <tbody className="divide-y divide-border">{data.segments.map(r => (
+                            <tr key={r.name}>
+                                <th scope="row" className="py-1 pr-3 font-medium text-foreground">{r.name}</th>
+                                <td className="py-1 pr-3 tabular-nums">{r.revenue || "–"}</td>
+                                <td className="py-1 pr-3 tabular-nums">{r.growth || "–"}</td>
+                                <td className="py-1 tabular-nums">{r.margin || "–"}</td>
+                            </tr>
+                        ))}</tbody>
+                    </table>
+                </div>
+            </div>}
+            {!!data.kpis?.length && <div>
+                <h4 className="font-semibold text-foreground">Operating numbers</h4>
+                <dl className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">{data.kpis.map(k => (
+                    <div key={k.name} className="flex flex-wrap justify-between gap-x-2 border-b border-border py-1">
+                        <dt className="text-muted-foreground">{k.name}</dt>
+                        <dd className="tabular-nums text-foreground">{k.value}{k.change && <span className="text-muted-foreground"> · {k.change}</span>}</dd>
+                    </div>
+                ))}</dl>
+            </div>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {data.highlights.length > 0 && <div>
                     <h4 className="font-semibold text-foreground">Highlights</h4>
@@ -58,7 +90,7 @@ function CallSummary({ ticker }: { ticker: string }) {
                     <ul className="mt-1 list-disc pl-4 space-y-0.5 text-muted-foreground">{data.concerns.map(p => <li key={p}>{p}</li>)}</ul>
                 </div>}
             </div>
-            <p className="text-xs text-muted-foreground">AI summary of the transcript; check the PDF before acting on it.</p>
+            <p className="text-xs text-muted-foreground">AI summary of the transcript; figures are as the call stated them. Check the PDF before acting on it.</p>
         </div>
     )
 }

@@ -126,3 +126,30 @@ async def test_cover_letter_is_not_summarised(monkeypatch):
     monkeypatch.setattr(concalls, "fetch_filing_text", text)
     with pytest.raises(LookupError, match="cover letter"):
         await concalls.summarize_call({"pdf_url": "https://nsearchives.nseindia.com/x.pdf"})
+
+
+@pytest.mark.asyncio
+async def test_summary_keeps_stated_segment_and_kpi_figures(monkeypatch):
+    import json as _json
+    from types import SimpleNamespace
+
+    reply = {
+        "quarter": "Q3 FY27", "tone": "Neutral", "summary": "s", "guidance": "", "highlights": [], "concerns": [],
+        "segments": [
+            {"name": "Consumer goods", "revenue": "Rs 5,800 Cr", "growth": "+7% YoY", "margin": "11% EBIT"},
+            {"name": "Packaging", "revenue": "", "growth": "", "margin": ""},  # no figures: dropped
+            {"name": " ", "revenue": "Rs 1 Cr"},  # no name: dropped
+            "Retail",  # not an object: dropped
+        ],
+        "kpis": [{"name": "Product volumes", "value": "+6%", "change": "vs 2% last quarter"}, {"value": "9"}],
+    }
+
+    class Completions:
+        async def create(self, **kwargs):
+            assert "segments" in kwargs["messages"][0]["content"]
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=_json.dumps(reply)))])
+
+    monkeypatch.setattr(concalls, "AsyncOpenAI", lambda api_key: SimpleNamespace(chat=SimpleNamespace(completions=Completions())))
+    out = await concalls.summarize_transcript("transcript text")
+    assert out["segments"] == [{"name": "Consumer goods", "revenue": "Rs 5,800 Cr", "growth": "+7% YoY", "margin": "11% EBIT"}]
+    assert out["kpis"] == [{"name": "Product volumes", "value": "+6%", "change": "vs 2% last quarter"}]

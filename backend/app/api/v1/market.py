@@ -633,12 +633,27 @@ class Concall(BaseModel):
     pdf_url: str | None
 
 
+class ConcallSegment(BaseModel):
+    name: str
+    revenue: str = ""  # figures as the call stated them, with units and period
+    growth: str = ""
+    margin: str = ""
+
+
+class ConcallKpi(BaseModel):
+    name: str
+    value: str = ""
+    change: str = ""
+
+
 class ConcallSummary(Concall):
     quarter: str
     tone: Literal["Positive", "Neutral", "Cautious"] | None
     guidance: str
     highlights: list[str]
     concerns: list[str]
+    segments: list[ConcallSegment] = []
+    kpis: list[ConcallKpi] = []
     cached: bool = False
 
 
@@ -674,7 +689,7 @@ async def get_concall_summary(symbol: str, current_user: CurrentUser, redis: Red
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
     if call is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"No transcript from {symbol} in the last {WINDOW_DAYS} days")
-    key = "concall-summary:" + hashlib.sha256(call["pdf_url"].encode()).hexdigest()[:32]
+    key = "concall-summary:v2:" + hashlib.sha256(call["pdf_url"].encode()).hexdigest()[:32]  # v2 adds segments and KPIs
     if cached := await redis.get(key):
         return ConcallSummary(**json.loads(cached), cached=True)
     await enforce_rate_limit(redis, f"concall-summary:{current_user['id']}", CONCALL_SUMMARIES_PER_HOUR, 3600)
