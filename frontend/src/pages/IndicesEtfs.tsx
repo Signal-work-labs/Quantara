@@ -200,7 +200,7 @@ export default function IndicesEtfs() {
     const [tab, setTab] = useState<"indices" | "etfs">("indices")
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="An ETF trading above its NAV is at a premium, below at a discount. A large gap means you pay more or get less than the holdings are worth." title="Indices & ETFs" description="NSE indices with their levels and returns, and every NSE-listed ETF against its NAV. Updates every minute while the market is open." />
+            <PageHeader info="Updates every minute while the market is open. An ETF trading above its NAV is at a premium, below at a discount. A large gap means you pay more or get less than the holdings are worth." title="Indices & ETFs" description="NSE indices, and every NSE-listed ETF against its NAV." />
             <Tabs label="Indices and ETFs" value={tab} onValueChange={setTab} items={[{ value: "indices", label: "Indices" }, { value: "etfs", label: "ETFs" }]}>
                 <TabPanel value="indices"><Indices /></TabPanel>
                 <TabPanel value="etfs"><Etfs /></TabPanel>

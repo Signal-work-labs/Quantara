@@ -85,7 +85,7 @@ export default function Account() {
 
             {loading ? <Panel id="risk-profile" title="Risk profile"><PanelSkeleton rows={3} /></Panel> : (
                 <Panel id="risk-profile" title="Risk profile"
-                    description="Verdicts, ideas and portfolio updates are judged against this: a stock riskier than your level counts against it.">
+                    description="Verdicts, ideas and portfolio checks are judged against this.">
                     <form onSubmit={handleSave} className="p-4 space-y-5">
                         <div className="space-y-1.5">
                             <span className="block text-sm font-medium">Risk level</span>

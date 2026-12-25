@@ -38,7 +38,7 @@ export default function Calculators() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="Projections compound at the fixed yearly rate you enter. Real returns vary year to year, so treat results as a rough guide." title="Calculators" description="SIP, lump sum, retirement, your other goals and tax. Projections assume a constant rate; actual returns will vary. Tax results are estimates, not tax advice." />
+            <PageHeader info="Projections compound at the fixed yearly rate you enter. Real returns vary year to year, so treat results as a rough guide." title="Calculators" description="SIP, lump sum, retirement, goals and tax. Estimates, not tax advice." />
             <Segmented label="Calculator" value={activeId} onValueChange={setActiveId}
                 items={[...CALCULATORS.map(c => ({ value: c.id, label: c.name })), { value: "goals", label: "Goals" }]} className="flex-wrap" />
             {activeId === "goals" ? <div className="max-w-4xl"><SavingsGoals /></div> : <>

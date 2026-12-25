@@ -36,7 +36,7 @@ export function DataFreshness() {
     if (!data?.prices_updated_at) return null
     const stale = data.prices_stale
     return (
-        <span className={`hidden lg:inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs ${stale
+        <span className={`hidden lg:inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 tabular-nums text-xs ${stale
             ? "border-q-warning/40 bg-q-warning/10 text-q-warning" : "border-border bg-muted/50 text-muted-foreground"}`}>
             {stale ? <AlertTriangle className="size-3.5" aria-hidden="true" /> : <ShieldCheck className="size-3.5 text-q-risk-low" aria-hidden="true" />}
             NSE · BSE · AMFI · {stale ? "stale since " : data.market_state && data.market_state !== "open" ? "last close " : "as of "}{asOf(data.prices_updated_at)} IST

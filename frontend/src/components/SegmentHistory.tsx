@@ -60,7 +60,7 @@ export default function SegmentHistory({ ticker }: { ticker: string }) {
     const name = cleanTickerDisplay(ticker)
     return (
         <Panel id="segments" info="Read by AI from each call's transcript, so a figure can be misread. The quarter link opens the transcript to check it." title="Segments by quarter"
-            description="Figures as each earnings call stated them, read by AI; check the transcript (quarter link) before relying on one.">
+            description="As each earnings call stated them, read by AI.">
             <FigureTable label={`${name} segments by quarter`} first="Segment" calls={calls} pick={c => c.segments ?? []}
                 main={r => r.revenue} sub={r => [r.growth, r.margin].filter(Boolean).join(" · ")} />
             <FigureTable label={`${name} operating numbers by quarter`} first="Operating number" calls={calls} pick={c => c.kpis ?? []}

@@ -29,8 +29,8 @@ export default function BalanceCheck({ id }: { id: number | "all" }) {
     const { data, isLoading, isError } = usePortfolioBalance(id, newMoney)
     const ok = data?.flags && data.mix && data.target && data.plan
     return (
-        <Panel id={`balance-${id}`} info="Default limits: one company up to 20% of the portfolio, one sector up to 35%, counting stocks inside funds. Use Change target to set your own mix and limits." title={id === "all" ? "Balance across all portfolios" : "Balance check"}
-            description="Your mix against your target, single companies and sectors over your limits, Avoid ratings, and stocks you also hold elsewhere."
+        <Panel id={`balance-${id}`} info="It also flags Avoid ratings and stocks you hold in more than one portfolio. Default limits: one company up to 20% of the portfolio, one sector up to 35%, counting stocks inside funds. Use Change target to set your own mix and limits." title={id === "all" ? "Balance across all portfolios" : "Balance check"}
+            description="Your mix against your target, and what's over your limits."
             action={ok && !editing ? <Button variant="outline" size="xs" onClick={() => setEditing(true)}>Change target</Button> : undefined}>
             {isLoading ? <PanelSkeleton rows={2} />
                 : isError || !ok ? <div className="p-4"><Notice tone="error">Couldn't check this portfolio's balance.</Notice></div>

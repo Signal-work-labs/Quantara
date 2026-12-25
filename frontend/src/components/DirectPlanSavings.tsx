@@ -11,8 +11,8 @@ export default function DirectPlanSavings() {
     if (isLoading) return <Panel id="direct-plans" info="Regular plans pay a distributor commission out of the fund each year; Direct plans of the same fund don't, so they return more." title="Regular plans vs Direct"><PanelSkeleton rows={3} /></Panel>
     if (!switches.length && !unchecked.length) return null
     return (
-        <Panel id="direct-plans" info="Regular plans pay a distributor commission out of the fund each year; Direct plans of the same fund don't, so they return more." title="Regular plans vs Direct"
-            description="The same fund in its Direct plan skips the distributor's commission. The gap is its return minus yours, over 3 years (else 1).">
+        <Panel id="direct-plans" info="The gap is the Direct plan's return minus yours, over 3 years (else 1). Regular plans pay a distributor commission out of the fund each year; Direct plans of the same fund don't, so they return more." title="Regular plans vs Direct"
+            description="What the Direct plan of each fund would have earned you.">
             <div className="p-4 space-y-4">
                 {switches.length > 0 && <p className="text-sm">
                     Holding these in Regular plans costs about <strong>{money(data?.cost_per_year ?? 0, "INR")}</strong> a year at today's value.

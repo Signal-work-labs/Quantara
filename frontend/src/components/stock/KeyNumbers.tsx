@@ -26,7 +26,7 @@ export default function KeyNumbers({ ticker, stock, riskScore }: { ticker: strin
                 {rows.map(([label, value, help], i) => (
                     <div key={label} className={i === 0 ? "col-span-2 rounded-lg bg-muted/60 p-3" : "rounded-lg bg-muted/60 p-3"}>
                         <dt className="text-xs font-bold text-foreground">{label}</dt>
-                        <dd className="font-display text-base font-semibold tabular-nums text-foreground">{value}</dd>
+                        <dd className="font-display text-base font-semibold tabular-nums text-foreground">{value === "—" ? <span className="text-sm font-normal text-muted-foreground">No data yet</span> : value}</dd>
                         <dd className="text-xs leading-snug text-muted-foreground">{help}</dd>
                     </div>
                 ))}

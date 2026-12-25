@@ -400,7 +400,7 @@ export default function Portfolios() {
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
             <PageHeader info="Only holdings with a share count are valued. Import a broker file to fill them in, or type them yourself."
                 title="Portfolios"
-                description="Your holdings, imported from a broker file or typed in. Open one to see its value, or run it through the simulator."
+                description="Your holdings, from a broker file or typed in."
                 actions={!editing && newButton}
             />
 

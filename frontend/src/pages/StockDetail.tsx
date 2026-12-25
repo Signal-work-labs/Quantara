@@ -7,7 +7,7 @@ import { cleanTickerDisplay, getMarketLabel, isIndianAsset } from "@/lib/currenc
 import type { RiskAnalysis, StockSearchItem } from "@/types/api"
 import DayChange from "@/components/DayChange"
 import WatchlistButton from "@/components/WatchlistButton"
-import VerdictCard from "@/components/VerdictCard"
+import VerdictCard, { VerdictBadge } from "@/components/VerdictCard"
 import PriceChart from "@/components/PriceChart"
 import ValuationChart from "@/components/ValuationChart"
 import ResultsChart from "@/components/ResultsChart"
@@ -91,7 +91,7 @@ export default function StockDetail() {
                     <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-1">
                         <span className="font-display text-4xl font-semibold tabular-nums text-foreground">
                             {quote?.price != null ? quotePrice(quote.price, ticker) : stock?.price ?? "—"}</span>
-                        <DayChange pct={quote?.price != null ? quote.change_pct : stock?.change_pct} className="font-mono text-sm" />
+                        <DayChange pct={quote?.price != null ? quote.change_pct : stock?.change_pct} className="tabular-nums text-sm" />
                         {quote?.live && open && (
                             <span className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label="Live price">
                                 <span className="size-1.5 rounded-full bg-q-risk-low animate-pulse" aria-hidden="true" />Live
@@ -100,13 +100,16 @@ export default function StockDetail() {
                     </p>
                     <p className="text-xs text-muted-foreground">Market cap {stock?.cap && stock.cap !== "N/A" ? stock.cap : "—"}</p>
                 </div>
-                {priceAsOf && (
-                    <p className={cn("rounded border px-2 py-1 font-mono text-xs", quote?.as_of && !quote.live
-                        ? "border-q-warning/30 bg-q-warning/10 text-q-warning" : "border-q-risk-low/30 bg-q-risk-low/10 text-q-risk-low")}>{priceAsOf}</p>
-                )}
+                <div className="flex flex-col items-start gap-2 sm:items-end">
+                    <VerdictBadge ticker={ticker} version={`${report?.generated_at ?? ""}|${stock?.risk ?? ""}`} />
+                    {priceAsOf && (
+                        <p className={cn("rounded border px-2 py-1 tabular-nums text-xs", quote?.as_of && !quote.live
+                            ? "border-q-warning/30 bg-q-warning/10 text-q-warning" : "border-q-risk-low/30 bg-q-risk-low/10 text-q-risk-low")}>{priceAsOf}</p>
+                    )}
+                </div>
             </header>
 
-            <nav aria-label="Sections of this page" className="sticky top-0 z-10 -mx-4 flex gap-6 overflow-x-auto border-b border-border bg-background px-4 md:-mx-6 md:px-6">
+            <nav aria-label="Sections of this page" className="max-md:fade-x sticky top-0 z-10 -mx-4 flex gap-6 overflow-x-auto border-b border-border bg-background px-4 md:-mx-6 md:px-6">
                 {SECTIONS.map(([id, label]) => (
                     <a key={id} href={`#${id}`} className="shrink-0 border-b-2 border-transparent py-2.5 font-display text-sm font-semibold text-muted-foreground hover:border-foreground hover:text-foreground">{label}</a>
                 ))}

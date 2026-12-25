@@ -81,7 +81,7 @@ function LatestFilings() {
                         <Link to={`/research/${f.ticker}`} className="block truncate font-display text-sm font-semibold text-foreground hover:text-primary">
                             {f.company ?? cleanTickerDisplay(f.ticker)}{(f.headline || f.category) && <span className="font-sans font-normal text-muted-foreground"> · {f.headline || f.category}</span>}
                         </Link>
-                        <span className="font-mono text-xs text-muted-foreground">NSE{f.filed_at && ` · ${filedAt(f.filed_at)} IST`}</span>
+                        <span className="tabular-nums text-xs text-muted-foreground">NSE{f.filed_at && ` · ${filedAt(f.filed_at)} IST`}</span>
                     </li>
                 ))}
             </ul>
@@ -116,7 +116,7 @@ export default function Markets() {
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-6 p-4 md:p-6">
-            <PageHeader info="Index levels, breadth, flows and sector indices come from NSE. Movers, sectors and themes come from the prices Quantara tracks." title="Markets overview" description="The Indian market today: indices, breadth, institutional flows, movers, sectors and themes. From NSE and tracked stock prices."
+            <PageHeader info="Index levels, breadth, flows and sector indices come from NSE. Movers, sectors and themes come from the prices Quantara tracks." title="Markets overview" description="The Indian market today."
                 actions={<nav aria-label="More on markets" className="flex gap-4 text-sm font-bold">
                     <Link to="/events" className="text-primary hover:underline">Events & IPOs</Link>
                     <Link to="/filings" className="text-primary hover:underline">Filings</Link>
@@ -141,10 +141,10 @@ export default function Markets() {
                                 <li key={i.name} className="rounded-xl border border-border bg-card p-4">
                                     <div className="flex items-start justify-between gap-2">
                                         <span className="min-w-0 font-display text-sm font-semibold uppercase leading-tight text-foreground">{i.name}</span>
-                                        {i.change_pct != null && <Change value={i.change_pct} className={cn("shrink-0 rounded px-1.5 py-0.5 font-mono text-xs", chipTone(i.change_pct))} />}
+                                        {i.change_pct != null && <Change value={i.change_pct} className={cn("shrink-0 rounded px-1.5 py-0.5 tabular-nums text-xs", chipTone(i.change_pct))} />}
                                     </div>
                                     <p className="mt-2 font-display text-2xl font-semibold tabular-nums text-foreground">{indexLevel(i.last)}</p>
-                                    {i.change != null && <p className="font-mono text-xs text-muted-foreground">{i.change > 0 ? "+" : ""}{number(i.change)} · NSE</p>}
+                                    {i.change != null && <p className="tabular-nums text-xs text-muted-foreground">{i.change > 0 ? "+" : ""}{number(i.change)} · NSE</p>}
                                 </li>
                             ))}
                         </ul>
@@ -182,7 +182,7 @@ export default function Markets() {
                                             { label: "Flat", pct: breadth.unchanged / breadthTotal * 100, className: "bg-muted-foreground/40" },
                                             { label: "Down", pct: breadth.declines / breadthTotal * 100, className: "bg-q-risk-high" },
                                         ]} />
-                                        <p className="mt-3 flex justify-between font-mono text-xs tabular-nums">
+                                        <p className="mt-3 flex justify-between text-xs tabular-nums">
                                             <span className="text-q-risk-low">{breadth.advances} up</span>
                                             <span className="text-muted-foreground">{breadth.unchanged} flat</span>
                                             <span className="text-q-risk-high">{breadth.declines} down</span>
@@ -199,7 +199,7 @@ export default function Markets() {
                                                 <dd className={cn("font-display text-lg font-semibold tabular-nums", (f.net ?? 0) >= 0 ? "text-q-risk-low" : "text-q-risk-high")}>
                                                     {(f.net ?? 0) > 0 ? "+" : (f.net ?? 0) < 0 ? "−" : ""}₹{number(f.net === null ? null : Math.abs(f.net))} Cr
                                                 </dd>
-                                                <dd className="font-mono text-xs text-muted-foreground">Bought {number(f.buy)} · Sold {number(f.sell)}</dd>
+                                                <dd className="tabular-nums text-xs text-muted-foreground">Bought {number(f.buy)} · Sold {number(f.sell)}</dd>
                                             </div>
                                         ))}
                                     </dl>
@@ -230,7 +230,7 @@ export default function Markets() {
                         </Panel>
                     </div>
 
-                    <Panel id="themes" info="Each theme's change is the average of its member stocks' change today." title="Themes" description="Baskets from NSE's own thematic and sector index members, best today first. Open one to see its stocks.">
+                    <Panel id="themes" info="Each theme's change is the average of its member stocks' change today." title="Themes" description="NSE's thematic baskets, best first. Open one to see its stocks.">
                         {themes && orderedThemes.length === 0 ? <PanelMessage>Themes unavailable from NSE right now.</PanelMessage> : !themes ? <PanelSkeleton rows={4} /> : (
                             <div className="divide-y divide-border">
                                 {orderedThemes.map(t => (

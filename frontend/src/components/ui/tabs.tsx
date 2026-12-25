@@ -11,7 +11,7 @@ export function Tabs<V extends string>({ value, onValueChange, items, label, chi
 }) {
     return (
         <RTabs.Root value={value} onValueChange={v => onValueChange(v as V)} className={cn("space-y-6", className)}>
-            <RTabs.List aria-label={label} className="flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]">
+            <RTabs.List aria-label={label} className="fade-x flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]">
                 {items.map(t => (
                     <RTabs.Trigger key={t.value} value={t.value}
                         // only the strip scrolls, so a tab set lower on a page never pulls the page down to it

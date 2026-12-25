@@ -45,8 +45,8 @@ export default function Deals() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="Bulk deals: one party trades at least 0.5% of a company's shares in a day. Block deals: a single trade of ₹10 Cr or more. Both are reported by NSE." title="Bulk & block deals"
-                description="Large trades reported to NSE: bulk deals (at least 0.5% of a company) and block deals (₹10 Cr or more in one trade). Search by investor name to follow a fund. History starts 12 Nov 2026." />
+            <PageHeader info="History starts 12 Nov 2026. Bulk deals: one party trades at least 0.5% of a company's shares in a day. Block deals: a single trade of ₹10 Cr or more. Both are reported by NSE." title="Bulk & block deals"
+                description="Large trades reported to NSE. Search an investor's name to follow them." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <Segmented label="Period" value={String(days)} onValueChange={v => setDays(Number(v))} items={RANGES.map(([d, label]) => ({ value: String(d), label }))} />
                 <Chips label="Deal type" value={kind} onValueChange={setKind} items={[{ value: "bulk", label: "Bulk" }, { value: "block", label: "Block" }]} />

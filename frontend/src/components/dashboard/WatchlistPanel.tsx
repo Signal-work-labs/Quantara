@@ -30,9 +30,9 @@ export default function WatchlistPanel() {
                             <Tr key={w.ticker}>
                                 <Td>
                                     <Link to={`/research/${w.ticker}`} className="font-display font-semibold text-foreground hover:text-primary">{w.name || cleanTickerDisplay(w.ticker)}</Link>
-                                    <span className="block font-mono text-xs text-muted-foreground">{exchange(w.ticker)} · {cleanTickerDisplay(w.ticker)}</span>
+                                    <span className="block tabular-nums text-xs text-muted-foreground">{exchange(w.ticker)} · {cleanTickerDisplay(w.ticker)}</span>
                                 </Td>
-                                <Td className="hidden whitespace-nowrap font-mono text-xs text-muted-foreground sm:table-cell">
+                                <Td className="hidden whitespace-nowrap tabular-nums text-xs text-muted-foreground sm:table-cell">
                                     {exchange(w.ticker)} · {w.price_stale ? <span className="text-q-warning">Last verified</span> : open ? "Latest price" : "Last close"}
                                 </Td>
                                 <Td numeric>{w.price}</Td>

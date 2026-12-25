@@ -57,7 +57,7 @@ export default function ChatGallery() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="Each chat is saved as you go. Sharing makes a read-only copy visible only to other signed-in Quantara users, never the public." title="Chats" description="Every chat with the assistant is saved here. Yours are private; share one from the assistant to let other signed-in users read it. AI-generated, not financial advice." />
+            <PageHeader info="Each chat is saved as you go. Sharing makes a read-only copy visible only to other signed-in Quantara users, never the public." title="Chats" description="Your chats with the assistant, private unless you share one." />
             {isLoading && <Panel id="my-chats-loading" title="Your chats"><PanelSkeleton rows={3} /></Panel>}
             {isError && <Panel id="my-chats-error" title="Your chats"><PanelMessage alert>Couldn't load your chats.</PanelMessage></Panel>}
             {remove.isError && <p role="alert" className="text-sm text-q-risk-high">Couldn't delete that chat. Please try again.</p>}

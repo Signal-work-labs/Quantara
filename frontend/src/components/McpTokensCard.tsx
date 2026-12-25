@@ -67,7 +67,7 @@ export default function McpTokensCard() {
 
     return (
         <Panel id="ai-assistants" title="AI assistants (MCP)"
-            description="Let Claude, Cursor or another MCP client read your holdings, plan and stock research. Read-only: it can't change anything.">
+            description="Let an AI assistant read your holdings and research. Read-only.">
             <div className="space-y-4 p-4 text-sm">
                 {tokens && tokens.length > 0 && (
                     <ul className="divide-y divide-border">

@@ -27,8 +27,8 @@ export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
     // A tag on every row tells you nothing: show it only when it picks some out
     const tagSectors = ideas.some(o => !o.sector || !preferred.has(o.sector))
     return (
-        <Panel id="ideas" title={`Ideas for ${investor(riskLevel)}`} info="Match is a weighted score of research quality, recent signals, how the stock's risk fits your profile, and sector fit. Open a row's rank to see each part and its weight."
-            description="Ranked by research quality, recent signals and how well the risk fits you; under each, what it means given what you already own. A starting point, not a buy list.">
+        <Panel id="ideas" title={`Ideas for ${investor(riskLevel)}`} info="Under each, what it means given what you already own. Match is a weighted score of research quality, recent signals, how the stock's risk fits your profile, and sector fit. Open a row's rank to see each part and its weight."
+            description="A starting point, not a buy list: ranked on research, signals and fit with your risk.">
             <AdviceNotice className="px-4 pt-2" />
             {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load ideas.</PanelMessage> : ideas.length === 0 ? (
                 <PanelMessage>No ideas yet. They appear once enough stocks have research reports.</PanelMessage>

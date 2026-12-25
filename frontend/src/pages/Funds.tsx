@@ -43,7 +43,7 @@ export default function Funds() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="Returns are worked out from each fund's daily NAV, compounded per year for periods over one year. Past returns do not predict future returns." title="Mutual funds" description="Every live fund's growth option, by peer group and track record. NAVs from AMFI, returns from each fund's NAV history." />
+            <PageHeader info="NAVs are from AMFI. Returns are worked out from each fund's daily NAV, compounded per year for periods over one year. Past returns do not predict future returns." title="Mutual funds" description="Every live fund, by peer group and track record." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <SearchInput aria-label="Search funds" value={query} onValueChange={reset(setQuery)} placeholder="Fund or AMC name…" className="w-full sm:w-72" />
                 <Segmented label="Plan" value={plan} onValueChange={reset(setPlan)}
