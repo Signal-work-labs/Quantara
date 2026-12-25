@@ -69,7 +69,7 @@ export default function PasskeyCard() {
 
     return (
         <Panel id="device-passkeys" title="Device passkeys"
-            description="Use your phone’s fingerprint, face, or screen lock instead of an authenticator code after entering your password. Quantara never receives your biometric data.">
+            description="Use your fingerprint, face or screen lock instead of an authenticator code. Quantara never receives biometric data.">
             <div className="space-y-4 p-4 text-sm">
                 {!data.two_factor_enabled && <p>Turn on two-factor login first, then add a passkey here.</p>}
                 {data.keys.length > 0 && (

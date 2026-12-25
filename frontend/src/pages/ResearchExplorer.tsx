@@ -348,31 +348,6 @@ export default function ResearchExplorer() {
                             <DialogTitle className="text-base">Filters</DialogTitle>
                         </div>
                         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
-                            <section className="space-y-2" aria-labelledby="f-formula">
-                                <h3 id="f-formula" className="text-sm font-semibold text-foreground">Formula</h3>
-                                <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setFormula(formulaDraft.trim()) }}>
-                                    <Input ref={formulaBox} aria-labelledby="f-formula" aria-describedby="f-formula-help" value={formulaDraft} maxLength={300} spellCheck={false}
-                                        onChange={e => setFormulaDraft(e.target.value)} placeholder="roe > 15 and pe < 25 and roce > roe" className="h-8 font-mono text-xs" />
-                                    <Button type="submit" size="sm" variant="outline">Apply</Button>
-                                </form>
-                                {formulaError && <Notice tone="error">{formulaError}</Notice>}
-                                <p id="f-formula-help" className="text-xs text-muted-foreground">
-                                    Combine fields with + − × ÷ (as + - * /), compare with &gt; &lt; =, join with and, or, not, and group with brackets. Works alongside the filters below.
-                                </p>
-                                {formulaFields && (
-                                    <details className="text-xs text-muted-foreground">
-                                        <summary className="cursor-pointer text-foreground">Fields you can use</summary>
-                                        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                                            {Object.entries(formulaFields).map(([k, v]) => (
-                                                <div key={k} className="contents">
-                                                    <dt><button type="button" className="font-mono text-foreground hover:underline" onClick={() => insertField(k)}>{k}</button></dt>
-                                                    <dd>{v}</dd>
-                                                </div>
-                                            ))}
-                                        </dl>
-                                    </details>
-                                )}
-                            </section>
                             <section className="space-y-2" aria-labelledby="f-group">
                                 <h3 id="f-group" className="text-sm font-semibold text-foreground">Industry or sector</h3>
                                 <Select aria-labelledby="f-group" value={group || "any"} onValueChange={v => setGroup(v === "any" ? "" : v)} options={groupOptions} />
@@ -404,6 +379,31 @@ export default function ResearchExplorer() {
                             <section className="space-y-2" aria-labelledby="f-signals">
                                 <h3 id="f-signals" className="text-sm font-semibold text-foreground">Signals</h3>
                                 {SIGNALS.map(sig => <Checkbox key={sig.key} label={sig.label} checked={selectedSignals.includes(sig.key)} onCheckedChange={() => handleSignalToggle(sig.key)} />)}
+                            </section>
+                            <section className="space-y-2" aria-labelledby="f-formula">
+                                <h3 id="f-formula" className="text-sm font-semibold text-foreground">Advanced: formula</h3>
+                                <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setFormula(formulaDraft.trim()) }}>
+                                    <Input ref={formulaBox} aria-labelledby="f-formula" aria-describedby="f-formula-help" value={formulaDraft} maxLength={300} spellCheck={false}
+                                        onChange={e => setFormulaDraft(e.target.value)} placeholder="roe > 15 and pe < 25 and roce > roe" className="h-8 font-mono text-xs" />
+                                    <Button type="submit" size="sm" variant="outline">Apply</Button>
+                                </form>
+                                {formulaError && <Notice tone="error">{formulaError}</Notice>}
+                                <p id="f-formula-help" className="text-xs text-muted-foreground">
+                                    Combine fields with + − × ÷ (as + - * /), compare with &gt; &lt; =, join with and, or, not, and group with brackets. Works alongside the filters below.
+                                </p>
+                                {formulaFields && (
+                                    <details className="text-xs text-muted-foreground">
+                                        <summary className="cursor-pointer text-foreground">Fields you can use</summary>
+                                        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                                            {Object.entries(formulaFields).map(([k, v]) => (
+                                                <div key={k} className="contents">
+                                                    <dt><button type="button" className="font-mono text-foreground hover:underline" onClick={() => insertField(k)}>{k}</button></dt>
+                                                    <dd>{v}</dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    </details>
+                                )}
                             </section>
                             <section className="space-y-2" aria-labelledby="f-save">
                                 <h3 id="f-save" className="text-sm font-semibold text-foreground">Save this screen</h3>
@@ -456,7 +456,7 @@ export default function ResearchExplorer() {
                     <ul className="space-y-1.5 py-3">
                         {activeFilters.map(f => (
                             <li key={f.label} className="flex items-center justify-between gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-sm">
-                                <span className="min-w-0 break-words font-mono text-xs text-foreground">{f.label}</span>
+                                <span className="min-w-0 break-words text-xs text-foreground">{f.label}</span>
                                 <Button variant="ghost" size="icon-sm" className="size-6 shrink-0" aria-label={`Remove ${f.label}`} onClick={f.clear}><X aria-hidden="true" /></Button>
                             </li>
                         ))}
@@ -560,7 +560,7 @@ export default function ResearchExplorer() {
                                                         {stockLink(row.ticker)}
                                                         <WatchlistButton ticker={row.ticker} />
                                                     </div>
-                                                    <div className="max-w-[220px] truncate font-mono text-xs text-muted-foreground">{row.exchange ?? getMarketLabel(row.ticker)} · {row.name}</div>
+                                                    <div className="max-w-[220px] truncate text-xs text-muted-foreground">{row.exchange ?? getMarketLabel(row.ticker)} · {row.name}</div>
                                                 </div>
                                             </div>
                                         </Td>

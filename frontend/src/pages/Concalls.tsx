@@ -122,7 +122,7 @@ export default function Concalls() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="Schedules and links come from company announcements on NSE. The AI summary is written from the transcript; check the transcript before relying on a figure." title="Earnings calls" description="Calls from every NSE company: schedules, recordings and transcripts. Open a transcript for an AI summary." />
+            <PageHeader info="Schedules and links come from company announcements on NSE. The AI summary is written from the transcript; check the transcript before relying on a figure." title="Earnings calls" description="Schedules, recordings and transcripts from every NSE company." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <Segmented label="Period" value={String(days)} onValueChange={v => setDays(Number(v))} items={RANGES.map(([d, label]) => ({ value: String(d), label }))} />
                 <SearchInput aria-label="Search calls" value={query} onValueChange={setQuery} placeholder="Company or symbol…" className="w-full sm:w-60" />

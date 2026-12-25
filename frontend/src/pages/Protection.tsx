@@ -160,7 +160,7 @@ export default function Protection() {
                             action={<Button variant="outline" size="sm" onClick={() => setEditing(true)}>Edit details</Button>}>
                             <Score s={strategy} />
                         </Panel>
-                        <Panel id="cover-gaps" info="Life cover needed: the income your family relies on over your remaining working years, plus loans and children's education, less savings you can use." title="Cover and gaps" description="Needed is for your household as it is today; employer cover isn't counted because it ends with the job.">
+                        <Panel id="cover-gaps" info="Life cover needed: the income your family relies on over your remaining working years, plus loans and children's education, less savings you can use." title="Cover and gaps" description="For your household as it is today.">
                             <CoverTable s={strategy} />
                         </Panel>
                         <Panel id="cover-findings" title="What to do" description="Most urgent first.">
@@ -173,7 +173,7 @@ export default function Protection() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto">
-            <PageHeader info="Needs are worked out from your income, expenses, loans and family. Employer cover isn't counted, because it ends with the job." title="Insurance cover" description="How much life, health, critical-illness and accident cover your household needs, what you have, and what closing the gaps costs. Your details stay in your account." />
+            <PageHeader info="Your details stay in your account. Needs are worked out from your income, expenses, loans and family. Employer cover isn't counted, because it ends with the job." title="Insurance cover" description="The cover your household needs, what you have, and what closing the gaps costs." />
             {data ? (
                 <Tabs label="Insurance cover sections" value={tab} onValueChange={v => setParams(v === "overview" ? {} : { tab: v }, { replace: true })}
                     items={tabs.map(t => ({ value: t.id, label: t.label }))}>

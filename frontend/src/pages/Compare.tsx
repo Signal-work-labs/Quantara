@@ -145,8 +145,8 @@ export default function Compare() {
                         </Table>
                     </Panel>
 
-                    <Panel id="compare-corr" info="Correlation of daily returns over the past year. Stocks that move together give less protection when one falls." title="How they move together"
-                        description="1.00 means they move exactly together. Red (0.70 and up) moves together, amber is in between, green (below 0.40) helps diversify. From one year of daily returns.">
+                    <Panel id="compare-corr" info="1.00 means they move exactly together. Red is 0.70 and up, amber in between, green below 0.40. Correlation of daily returns over the past year. Stocks that move together give less protection when one falls." title="How they move together"
+                        description="Red moves together, green helps diversify.">
                         {loadingSim ? <PanelSkeleton rows={tickers.length} /> : !sim ? <div className="p-4"><Notice tone="error">Couldn't work out how they move together.</Notice></div> : (
                             <div className="space-y-3 p-4">
                                 <Table className="w-auto">

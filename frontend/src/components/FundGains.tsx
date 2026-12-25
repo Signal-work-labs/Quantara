@@ -68,8 +68,8 @@ export default function FundGains({ shares }: { shares: { financial_year: string
     const t = fundTax(rows, sharesSameYear ? shares.exemption_left : EXEMPTION)
 
     return (
-        <Panel id="tax-fund-gains" info="Units are matched first in, first out, as the tax rules require. Long-term or short-term depends on how long each lot was held." title="Mutual fund gains"
-            description="From a detailed consolidated account statement (CAS) covering every transaction since your first purchase: on camsonline.com, Statements, CAS – CAMS+KFintech, Detailed, period Since inception. The PDF and password are used for this answer only and aren't saved.">
+        <Panel id="tax-fund-gains" info="Get it on camsonline.com: Statements, CAS – CAMS+KFintech, Detailed, period Since inception, so it covers every transaction since your first purchase. Units are matched first in, first out, as the tax rules require. Long-term or short-term depends on how long each lot was held." title="Mutual fund gains"
+            description="Upload a detailed CAS. The PDF and password are used for this answer only and aren't saved.">
             <div className="p-4 space-y-4 text-sm">
                 <div className="flex flex-wrap items-center gap-2">
                     <Input type="password" autoComplete="off" aria-label="CAS password" placeholder="CAS password" className="h-8 w-40"

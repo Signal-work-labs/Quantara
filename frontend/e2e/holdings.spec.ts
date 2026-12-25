@@ -48,7 +48,7 @@ test('holdings page shows value, P&L and separate currency totals', async ({ pag
   await expect(aapl).toContainText('$2,000.00');
   await expect(aapl).toContainText('+$500.00');
   await expect(page.getByRole('row', { name: /TCS\.NS/ })).toContainText('-₹200.00');
-  await expect(page.getByText('Not valued (weight only, no share count): GLD')).toBeVisible();
+  await expect(page.getByText("GLD has no share count, so it isn't valued. Edit the portfolio to add one.")).toBeVisible();
   // A fund: named, not linked to a stock page, valued at NAV
   const fund = page.getByRole('row', { name: /Example Flexi Cap Fund/ });
   await expect(fund).toContainText('Mutual fund · Equity Scheme - Flexi Cap Fund');

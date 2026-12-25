@@ -83,12 +83,29 @@ const TONE: Record<Verdict["verdict"], string> = {
 // Not red: it isn't a warning that the price will fall
 const WEAK_TONE = "text-muted-foreground border-border bg-muted/40"
 
+const useVerdict = (ticker: string, version?: string | number | null) => useQuery({
+    queryKey: ["verdict", ticker, version],
+    queryFn: async () => (await apiClient.get<Verdict>(`/recommendations/${ticker}/verdict`)).data,
+})
+
+/** The call alone, for the top of the stock page: same request as the card, so no second fetch. */
+export function VerdictBadge({ ticker, version }: { ticker: string; version?: string | number | null }) {
+    const { data } = useVerdict(ticker, version)
+    if (!data) return null
+    const verdict = data.verdict && data.verdict in TONE ? data.verdict : "Unrated"
+    const fromData = data.basis === "data"
+    return (
+        <a href="#s-verdict" className={cn("inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-sm font-semibold hover:underline",
+            fromData && verdict === "Avoid" ? WEAK_TONE : TONE[verdict])}>
+            {fromData ? dataCallLabel(verdict) : verdict}
+            {data.final_score != null && <span className="text-xs font-normal opacity-80">· {data.final_score}/100</span>}
+        </a>
+    )
+}
+
 /** Buy / Hold / Avoid for the viewer's risk profile, with pros and cons; `version` refetches once research or risk lands. */
 export default function VerdictCard({ ticker, version }: { ticker: string; version?: string | number | null }) {
-    const { data, isLoading } = useQuery({
-        queryKey: ["verdict", ticker, version],
-        queryFn: async () => (await apiClient.get<Verdict>(`/recommendations/${ticker}/verdict`)).data,
-    })
+    const { data, isLoading } = useVerdict(ticker, version)
     // Unknown values (an older or failing API) fall back to Unrated instead of crashing the page
     const verdict = data?.verdict && data.verdict in TONE ? data.verdict : "Unrated"
     const fromData = data?.basis === "data"

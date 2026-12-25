@@ -212,7 +212,7 @@ export default function Simulation() {
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
             <PageHeader info="A lognormal model fitted to past prices projects a range of outcomes. The middle line is the median; the band holds 9 in 10 outcomes. Not a forecast."
                 title="Simulation"
-                description="Project how a mix of holdings might grow, with a range of likely outcomes. Estimates from past prices, not a forecast."
+                description="How a mix might grow, with a range of outcomes. Not a forecast."
                 actions={<Button variant="outline" size="sm" onClick={handleExport} disabled={chartData.length === 0} ><Download aria-hidden="true" />Export CSV</Button>}
             />
 

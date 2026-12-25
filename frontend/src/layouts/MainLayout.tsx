@@ -70,7 +70,7 @@ function SectionLinks({ section, path }: { section: NavSection | undefined; path
     if (!section || section.pages.length < 2) return null
     return (
         <nav aria-label={`${section.name} pages`} className="md:hidden border-b border-border bg-card/60">
-            <ul className="flex gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
+            <ul className="fade-x flex gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
                 {section.pages.map(p => {
                     const here = onPage(p.href, path)
                     return (
@@ -226,7 +226,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                 <main className="flex-1 overflow-y-auto bg-background/50 relative flex flex-col custom-scrollbar">
                     <div className="flex-1">{children}</div>
                     <footer className="mt-auto shrink-0 border-t border-border bg-card/30 px-6 py-2.5 pb-[calc(0.625rem+4rem)] md:pb-2.5">
-                        <p className="text-center text-[11px] text-muted-foreground">Research to help you decide, not financial advice. Prices can be delayed.</p>
+                        <p className="text-center text-[11px] text-muted-foreground">For research and information only, not investment advice. Scores and projections are model estimates from data that may be delayed or incomplete. Past performance does not predict future returns.</p>
                     </footer>
                 </main>
             </div>

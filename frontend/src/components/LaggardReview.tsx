@@ -15,8 +15,8 @@ export default function LaggardReview() {
     const { data, isLoading, isError } = useLaggards()
     const laggards = data?.laggards ?? [], unchecked = data?.unchecked ?? []
     return (
-        <Panel id="laggards" info="A holding lags when its yearly return is below the median of its peers: its sector for stocks, its category for funds." title="Lagging their peers"
-            description="Stocks against their sector over the last year, funds against their category over 3 years (else 1), across every portfolio.">
+        <Panel id="laggards" info="Stocks are compared with their sector over the last year, funds with their category over 3 years (else 1). A holding lags when its yearly return is below the median of its peers: its sector for stocks, its category for funds." title="Lagging their peers"
+            description="Holdings that trail their peers, furthest behind first.">
             {isLoading ? <PanelSkeleton rows={4} />
                 : isError || !data ? <div className="p-4"><Notice tone="error">Couldn't check your holdings against their peers.</Notice></div>
                 : (

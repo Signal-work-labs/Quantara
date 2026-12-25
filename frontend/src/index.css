@@ -119,3 +119,11 @@
     @apply bg-muted/30;
   }
 }
+/* A row that scrolls sideways: fades at the right edge so it reads as "swipe for more"; the end padding lets the
+   last item scroll clear of the fade. */
+@layer utilities {
+  .fade-x {
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    padding-right: 2rem;
+  }
+}

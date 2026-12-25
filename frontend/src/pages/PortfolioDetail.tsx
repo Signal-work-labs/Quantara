@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ArrowLeft, Play } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Tip } from "@/components/ui/tooltip"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelSkeleton } from "@/components/Panel"
 import { EmptyState, Notice } from "@/components/ui/feedback"
@@ -20,7 +21,7 @@ function Kpi({ label, value, sub, className }: { label: string; value: string; s
         <div className="rounded-xl border border-border bg-card p-4">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className={cn("font-display text-2xl font-semibold tabular-nums text-foreground whitespace-nowrap", className)}>{value}</dd>
-            {sub && <dd className={cn("font-mono text-xs text-muted-foreground", className)}>{sub}</dd>}
+            {sub && <dd className={cn("tabular-nums text-xs text-muted-foreground", className)}>{sub}</dd>}
         </div>
     )
 }
@@ -50,7 +51,7 @@ function Sectors({ t }: { t: CurrencyTotals }) {
             <div className="space-y-2 p-4 pt-2">
                 {sectors.map(([sector, share]) => (
                     <div key={sector} className="text-sm">
-                        <div className="flex justify-between"><span>{sector}</span><span className="font-mono text-xs tabular-nums">{share.toFixed(1)}%</span></div>
+                        <div className="flex justify-between"><span>{sector}</span><span className="text-xs tabular-nums">{share.toFixed(1)}%</span></div>
                         <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                             <div className="h-full bg-primary" style={{ width: `${share}%` }} />
                         </div>
@@ -124,12 +125,13 @@ export default function PortfolioDetail() {
                             </Notice>
                         )}
                         <Panel id="holdings" title={`${perf.holdings.length} holding${perf.holdings.length === 1 ? "" : "s"}`}
-                            description={perf.weight_only_tickers.length > 0 ? `Not valued (weight only, no share count): ${perf.weight_only_tickers.join(", ")}` : undefined}>
+                            description={perf.weight_only_tickers.length > 0 ? `${perf.weight_only_tickers.join(", ")} ${perf.weight_only_tickers.length === 1 ? "has" : "have"} no share count, so ${perf.weight_only_tickers.length === 1 ? "it isn't" : "they aren't"} valued. Edit the portfolio to add one.` : undefined}>
                             <Table>
                                 <THead><tr>
                                     {COLUMNS.map(([h, key], i) => (
                                         <Th key={h} sticky={i === 0} numeric={i > 0} className="whitespace-nowrap"
-                                            sort={key ? (sort.key === key ? (sort.ascending ? "asc" : "desc") : null) : undefined} onSort={key ? () => sortBy(key) : undefined}>{key === "today" ? day : h}</Th>
+                                            sort={key ? (sort.key === key ? (sort.ascending ? "asc" : "desc") : null) : undefined} onSort={key ? () => sortBy(key) : undefined}>{key === "today" ? day : h === "Weight"
+                                                ? <Tip label="Share of this portfolio's value in the holding's currency"><span className="underline decoration-dotted underline-offset-4">{h}</span></Tip> : h}</Th>
                                     ))}
                                 </tr></THead>
                                 <TBody>
@@ -141,7 +143,7 @@ export default function PortfolioDetail() {
                                                 ) : (
                                                     <Link to={`/research/${h.ticker}`} className="font-display font-semibold text-foreground hover:text-primary">{h.ticker}</Link>
                                                 )}
-                                                <span className="block font-mono text-xs text-muted-foreground">
+                                                <span className="block tabular-nums text-xs text-muted-foreground">
                                                     {h.kind === "fund" ? `AMFI · Mutual fund${h.sector ? ` · ${h.sector}` : ""}` : `${h.name}${h.sector ? ` · ${h.sector}` : ""}`}
                                                 </span>
                                             </Td>

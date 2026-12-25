@@ -58,7 +58,7 @@ export default function InsurerRanking({ data }: { data: PlanOptions["insurers"]
                     return `${r.three_year.paid_pct.toFixed(1)}% of claims paid, ${r.three_year.repudiated_pct.toFixed(1)}% rejected · claims ratio ${r.incurred_claims_ratio_pct.toFixed(0)}%`
                 }} />
             </Panel>
-            <Panel id="insurers-general" title="General insurers selling health" description="Not ranked: IRDAI publishes no insurer-wise health claim settlement figures for them. A claims ratio over 100% means paying out more than they earn; solvency below 1.5 is under IRDAI's minimum.">
+            <Panel id="insurers-general" title="General insurers selling health" description="Not ranked: IRDAI publishes no insurer-wise health claim figures for them.">
                 <Table>
                     <THead><tr><Th>Insurer</Th><Th numeric>Retail health premium</Th><Th numeric>Claims ratio (3y)</Th><Th numeric>Solvency</Th></tr></THead>
                     <TBody>
