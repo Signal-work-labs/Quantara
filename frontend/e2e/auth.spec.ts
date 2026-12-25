@@ -187,3 +187,23 @@ test('sign-up sends the code from the invite link, and asks for one without it',
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect.poll(() => sent).toMatchObject({ email: 'friend@example.com', invite: 'example-code' });
 });
+
+test('Google sign-in: button only when the server has it, and finishing it signs in', async ({ page }) => {
+  await page.route('**/api/v1/auth/google/enabled', route => route.fulfill({ json: { enabled: false } }));
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toHaveCount(0);
+
+  await page.route('**/api/v1/auth/google/enabled', route => route.fulfill({ json: { enabled: true } }));
+  await page.goto('/login?google=not_allowed');
+  await expect(page.getByText("This Google account doesn't have access to Quantara.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);  // the result is cleared from the address bar
+
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/users/me', route =>
+    route.fulfill({ json: { id: 1, email: 'friend@example.com', risk_level: 'moderate' } }));
+  await page.route('**/api/v1/**', route => route.fallback());
+  await page.goto('/login?google=done');
+  await expect(page).not.toHaveURL(/\/login/);
+});

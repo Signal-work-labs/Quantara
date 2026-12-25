@@ -251,6 +251,7 @@ from app.api.v1 import (
     auth,
     chat,
     funds,
+    google_auth,
     market,
     mcp,
     oauth,
@@ -271,6 +272,7 @@ from app.api.v1 import (
 app.include_router(auth.router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users.router, prefix="/api/v1/users", tags=["users"])
 app.include_router(passkeys.router, prefix="/api/v1/auth/passkeys", tags=["auth"])
+app.include_router(google_auth.router, prefix="/api/v1/auth/google", tags=["auth"])
 app.include_router(research.router, prefix="/api/v1", tags=["research"])
 app.include_router(
     recommendations.router, prefix="/api/v1/recommendations", tags=["recommendations"]

@@ -71,6 +71,13 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:5173"
     # Sign-up needs a single-use invite link (python -m app.services.invites); false lets anyone register
     invite_only: bool = True
+    # Sign in with Google: OAuth client from Google Cloud (Web application). Only GOOGLE_ALLOWED_EMAILS
+    # (comma-separated) may use it, and it creates their account on first sign-in. Any of the three unset: off.
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    google_allowed_emails: str = ""
+    # Defaults to FRONTEND_URL + /api/v1/auth/google/callback; register the same URI with Google
+    google_redirect_uri: str | None = None
 
     # Sentry DSN for error monitoring (unset: off)
     sentry_dsn: str | None = None
@@ -90,6 +97,11 @@ class Settings(BaseSettings):
     # Optional operator-managed exports with permission for the intended use.
     stock_fundamentals_file: str | None = None
     fund_nav_file: str | None = None
+
+    @field_validator("google_allowed_emails")
+    @classmethod
+    def parse_google_allowed_emails(cls, v: str) -> frozenset[str]:
+        return frozenset(e.strip().lower() for e in v.split(",") if e.strip())
 
     @field_validator("cors_origins")
     @classmethod
