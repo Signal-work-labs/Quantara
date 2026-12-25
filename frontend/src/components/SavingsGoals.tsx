@@ -57,7 +57,7 @@ export default function SavingsGoals() {
     const setAside = goals.reduce((sum, g) => sum + g.set_aside, 0)
 
     return (
-        <Panel id="savings-goals" title="Your goals"
+        <Panel id="savings-goals" info="Each goal's cost is grown by the inflation rate you set (6% unless you change it) to the year you need it. Money needed within 3 years gets a more cautious mix, because it can't wait out a market fall." title="Your goals"
             description="A house, education, a car: what each costs in today's money and when you need it. Money you set aside for a goal isn't counted toward retirement.">
             {isLoading ? <PanelSkeleton rows={2} /> : (
                 <div className="p-4 space-y-4">

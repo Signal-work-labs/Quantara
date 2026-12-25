@@ -13,6 +13,7 @@ import ValueHistoryCard from "@/components/ValueHistoryCard"
 import { staleNav } from "@/lib/format"
 import { usePortfolioPerformance, usePortfolios, type CurrencyTotals, type HoldingPerformance } from "@/hooks/usePortfolios"
 import { dayPct, money, price, pct, tone } from "@/lib/money"
+import { useSessionLabel } from "@/hooks/useDataHealth"
 
 function Kpi({ label, value, sub, className }: { label: string; value: string; sub?: string; className?: string }) {
     return (
@@ -26,6 +27,7 @@ function Kpi({ label, value, sub, className }: { label: string; value: string; s
 
 /** One currency's totals as cards: value, what was put in, gain or loss so far, and today. */
 function Totals({ t, holdings }: { t: CurrencyTotals; holdings: number }) {
+    const day = useSessionLabel()
     return (
         <section aria-labelledby={`totals-${t.currency}`} className="space-y-2">
             <h2 id={`totals-${t.currency}`} className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{t.currency} holdings</h2>
@@ -33,7 +35,7 @@ function Totals({ t, holdings }: { t: CurrencyTotals; holdings: number }) {
                 <Kpi label="Value now" value={money(t.market_value, t.currency)} sub={`${holdings} holding${holdings === 1 ? "" : "s"}`} />
                 <Kpi label="Invested" value={money(t.cost_value, t.currency)} sub="At average cost" />
                 <Kpi label="Gain or loss so far" value={money(t.unrealized_pnl, t.currency, true)} sub={pct(t.unrealized_pnl_pct)} className={tone(t.unrealized_pnl)} />
-                <Kpi label="Today" value={money(t.day_change, t.currency, true)} sub={pct(dayPct(t.market_value, t.day_change))} className={tone(t.day_change)} />
+                <Kpi label={day} value={money(t.day_change, t.currency, true)} sub={pct(dayPct(t.market_value, t.day_change))} className={tone(t.day_change)} />
             </dl>
         </section>
     )
@@ -44,7 +46,7 @@ function Sectors({ t }: { t: CurrencyTotals }) {
     const sectors = Object.entries(t.sector_allocation ?? {}).sort((a, b) => b[1] - a[1])
     if (sectors.length === 0) return null
     return (
-        <Panel id={`sectors-${t.currency}`} title={`By sector${t.currency === "USD" ? " (USD)" : ""}`}>
+        <Panel id={`sectors-${t.currency}`} info="Share of the portfolio's value in each sector, at the latest prices." title={`By sector${t.currency === "USD" ? " (USD)" : ""}`}>
             <div className="space-y-2 p-4 pt-2">
                 {sectors.map(([sector, share]) => (
                     <div key={sector} className="text-sm">
@@ -81,6 +83,7 @@ function sortHoldings(holdings: HoldingPerformance[], key: SortKey, ascending: b
 }
 
 export default function PortfolioDetail() {
+    const day = useSessionLabel()
     const id = Number(useParams().id)
     const navigate = useNavigate()
     const { data: portfolios = [] } = usePortfolios()
@@ -94,7 +97,7 @@ export default function PortfolioDetail() {
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
             <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link to="/portfolios"><ArrowLeft aria-hidden="true" />All portfolios</Link></Button>
-            <PageHeader
+            <PageHeader info="Gain or loss is today's value minus what you paid. Prices are the latest Quantara has; the line above says how fresh they are."
                 title={portfolio?.name ?? "Portfolio"}
                 description={perf?.prices_as_of ? `Value and gain or loss at prices from ${timeAgo(perf.prices_as_of)}.` : "Value and gain or loss of each holding."}
                 actions={<>
@@ -126,7 +129,7 @@ export default function PortfolioDetail() {
                                 <THead><tr>
                                     {COLUMNS.map(([h, key], i) => (
                                         <Th key={h} sticky={i === 0} numeric={i > 0} className="whitespace-nowrap"
-                                            sort={key ? (sort.key === key ? (sort.ascending ? "asc" : "desc") : null) : undefined} onSort={key ? () => sortBy(key) : undefined}>{h}</Th>
+                                            sort={key ? (sort.key === key ? (sort.ascending ? "asc" : "desc") : null) : undefined} onSort={key ? () => sortBy(key) : undefined}>{key === "today" ? day : h}</Th>
                                     ))}
                                 </tr></THead>
                                 <TBody>

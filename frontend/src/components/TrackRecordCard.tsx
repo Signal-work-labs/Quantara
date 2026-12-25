@@ -42,7 +42,7 @@ export default function TrackRecordCard() {
     })
 
     return (
-        <Panel id="track-record-heading" title="How past verdicts did"
+        <Panel id="track-record-heading" title="How past verdicts did" info="For each past Buy, Hold or Avoid call, the stock's price change over the chosen period after the call, averaged. Past results do not predict future returns."
             description={`Average return after each Buy, Hold or Avoid call${data?.risk_level ? ` (${data.risk_level.toLowerCase()} profile)` : ""}`}
             action={
                 <Segmented label="Time after the verdict" size="xs" value={String(horizon)} onValueChange={v => setHorizon(Number(v) as (typeof HORIZONS)[number])}

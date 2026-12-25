@@ -71,7 +71,7 @@ export default function ValueHistoryCard({ portfolioId }: { portfolioId?: number
     const ready = series.filter(s => s.points.length >= 2)
 
     return (
-        <Panel id={`value-history-${portfolioId ?? "all"}`} title="Value over time"
+        <Panel id={`value-history-${portfolioId ?? "all"}`} info="Return compounds each day's change with money added or taken out left out, so a new purchase doesn't count as a gain. Compared with the Nifty 50, or the S&P 500 for US holdings." title="Value over time"
             description={view === "return" ? "Return with money added or withdrawn left out, against the market" : "What the holdings were worth each day, and what they cost"}
             action={ready.length > 0 && (
                 <Segmented label="Chart" size="xs" value={view} onValueChange={v => setView(v as "return" | "value")}

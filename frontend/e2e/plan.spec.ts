@@ -56,5 +56,5 @@ test('the monthly plan lists your other goals and links to them', async ({ page 
   await expect(goals).toContainText('Trip₹50,000 by Jun 2031 · now ₹2,000 a monthOn track');
   await goals.getByRole('link', { name: 'Edit goals' }).click();
   await expect(page).toHaveURL(/\/calculators\?tab=goals/);
-  await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Goals', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

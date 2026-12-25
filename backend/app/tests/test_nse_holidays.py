@@ -42,3 +42,14 @@ async def test_a_holiday_is_not_a_trading_day_and_a_failed_read_keeps_the_last_l
     monkeypatch.setattr(nse_market, "nse_json", down)
     assert not await nse_market.refresh_holidays()
     assert date(2026, 12, 25) in market_hours._holidays  # NSE refusing doesn't forget the holidays
+
+
+def test_market_session_names_the_state_and_the_session_today_belongs_to(monkeypatch):
+    monkeypatch.setattr(market_hours, "_holidays", frozenset({date(2026, 12, 25)}))
+    at = lambda d, hh, mm: datetime(2026, 12, d, hh, mm, tzinfo=UTC)  # noqa: E731  UTC; IST is +5:30
+    assert market_hours.market_session(at(24, 3, 30)) == ("pre_open", date(2026, 12, 23))  # 09:00 IST
+    assert market_hours.market_session(at(24, 5, 0)) == ("open", date(2026, 12, 24))
+    assert market_hours.market_session(at(24, 12, 0)) == ("closed", date(2026, 12, 24))  # 17:30 IST
+    assert market_hours.market_session(at(25, 8, 0)) == ("holiday", date(2026, 12, 24))  # Christmas
+    assert market_hours.market_session(at(26, 8, 0)) == ("weekend", date(2026, 12, 24))
+    assert market_hours.market_session(at(28, 3, 0)) == ("pre_open", date(2026, 12, 24))  # Monday before the open

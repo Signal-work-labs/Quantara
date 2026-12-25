@@ -80,15 +80,15 @@ function Indices() {
         refetchInterval: useMarketRefetch(),
     })
     const categories = useMemo(() => [...new Set((data ?? []).map(i => i.category))], [data])
-    if (isLoading) return <Panel id="index-list" title="Indices"><PanelSkeleton rows={6} /></Panel>
-    if (isError || !data) return <Panel id="index-list" title="Indices"><Unavailable what="Indices" /></Panel>
+    if (isLoading) return <Panel id="index-list" info="Price returns: dividends are not included." title="Indices"><PanelSkeleton rows={6} /></Panel>
+    if (isError || !data) return <Panel id="index-list" info="Price returns: dividends are not included." title="Indices"><Unavailable what="Indices" /></Panel>
     const rows = data.filter(i => !category || i.category === category)
     // Valuation and breadth come only from NSE; when the levels come from elsewhere they're all empty, so hide them
     const valued = data.some(i => i.pe !== null || i.advances !== null)
     return (
         <div className="space-y-3">
             <Chips label="Index category" value={category} onValueChange={setCategory} items={categories.map(c => ({ value: c, label: c }))} />
-            <Panel id="index-list" title={`${rows.length} ind${rows.length === 1 ? "ex" : "ices"}`} description={valued ? "Open an index to see its stocks. 1M and 1Y are price returns." : "1M and 1Y are price returns. Valuation and breadth aren't available right now."}>
+            <Panel id="index-list" info="Price returns: dividends are not included." title={`${rows.length} ind${rows.length === 1 ? "ex" : "ices"}`} description={valued ? "Open an index to see its stocks. 1M and 1Y are price returns." : "1M and 1Y are price returns. Valuation and breadth aren't available right now."}>
                 <Table label="Indices">
                     <THead><tr>
                         <Th sticky>Index</Th><Th numeric>Level</Th><Th numeric>Today</Th><Th numeric>1M</Th><Th numeric>1Y</Th>
@@ -143,8 +143,8 @@ function Etfs() {
         for (const e of data ?? []) counts.set(e.category, (counts.get(e.category) ?? 0) + 1)
         return [...counts.entries()].sort((a, b) => b[1] - a[1])
     }, [data])
-    if (isLoading) return <Panel id="etf-list" title="ETFs"><PanelSkeleton rows={6} /></Panel>
-    if (isError || !data) return <Panel id="etf-list" title="ETFs"><Unavailable what="ETFs" /></Panel>
+    if (isLoading) return <Panel id="etf-list" info="NAV is the value of the ETF's holdings per unit. Premium or discount is the market price against it." title="ETFs"><PanelSkeleton rows={6} /></Panel>
+    if (isError || !data) return <Panel id="etf-list" info="NAV is the value of the ETF's holdings per unit. Premium or discount is the market price against it." title="ETFs"><Unavailable what="ETFs" /></Panel>
     // Traded value comes only from NSE; without it, sort by the 1-year return instead of an empty column
     const traded = data.some(e => e.traded_value !== null)
     const sort: EtfSort = sortPick ?? (traded ? "traded_value" : "return_1y")
@@ -161,7 +161,7 @@ function Etfs() {
             </div>
             <Chips label="ETF category" value={category} onValueChange={setCategory} allLabel={<>All <span className="tabular-nums opacity-70">{data.length}</span></>}
                 items={categories.map(([c, n]) => ({ value: c, label: c, count: n }))} />
-            <Panel id="etf-list" title={`${rows.length} ETF${rows.length === 1 ? "" : "s"}`}
+            <Panel id="etf-list" info="NAV is the value of the ETF's holdings per unit. Premium or discount is the market price against it." title={`${rows.length} ETF${rows.length === 1 ? "" : "s"}`}
                 description={<>"vs NAV" is the price against the fund's last published net asset value; a gap of 1% or more is highlighted, since buying at a premium costs you that gap.{rows.length > 300 ? " Showing the first 300." : ""}</>}>
                 <Table label="ETFs">
                     <THead><tr>
@@ -200,7 +200,7 @@ export default function IndicesEtfs() {
     const [tab, setTab] = useState<"indices" | "etfs">("indices")
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Indices & ETFs" description="NSE indices with their levels and returns, and every NSE-listed ETF against its NAV. Updates every minute while the market is open." />
+            <PageHeader info="An ETF trading above its NAV is at a premium, below at a discount. A large gap means you pay more or get less than the holdings are worth." title="Indices & ETFs" description="NSE indices with their levels and returns, and every NSE-listed ETF against its NAV. Updates every minute while the market is open." />
             <Tabs label="Indices and ETFs" value={tab} onValueChange={setTab} items={[{ value: "indices", label: "Indices" }, { value: "etfs", label: "ETFs" }]}>
                 <TabPanel value="indices"><Indices /></TabPanel>
                 <TabPanel value="etfs"><Etfs /></TabPanel>

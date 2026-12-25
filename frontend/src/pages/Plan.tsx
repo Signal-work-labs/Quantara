@@ -54,7 +54,7 @@ export default function Plan() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto">
-            <PageHeader title="Monthly plan" description={`What to do in ${MONTH}, across every portfolio. Quantara doesn't place orders: tick each one off as you do it in Kite, Coin or Groww. It also arrives on Slack at the start of each month.`} />
+            <PageHeader info="New money is split to bring your mix towards your target, skipping holdings that trail their peers. Quantara never places orders." title="Monthly plan" description={`What to do in ${MONTH}, across every portfolio. Quantara doesn't place orders: tick each one off as you do it in Kite, Coin or Groww. It also arrives on Slack at the start of each month.`} />
             <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); const n = Number(draft); setMonthly(n > 0 ? n : undefined) }}>
                 <Field label="Investing this month (₹)" className="w-48">
                     <InputGroup prefix="₹" type="number" inputMode="numeric" min={1} value={draft} onChange={e => setDraft(e.target.value)}
@@ -90,7 +90,7 @@ export default function Plan() {
                     )
                 })}
             {(data?.goals?.length ?? 0) > 0 && (
-                <Panel id="plan-goals" title="Your other goals" description="Each needs its own monthly amount on top of the SIP above."
+                <Panel id="plan-goals" info="Each goal's monthly amount is what reaches its cost by its date at the return you set." title="Your other goals" description="Each needs its own monthly amount on top of the SIP above."
                     action={<Link to="/calculators?tab=goals" className="text-xs underline">Edit goals</Link>}>
                     <ul className="px-4 pb-2 divide-y divide-border/60">
                         {data!.goals.map(g => (

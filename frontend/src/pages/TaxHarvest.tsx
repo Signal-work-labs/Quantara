@@ -32,7 +32,7 @@ const ticker = (s: string) => s.replace(/\.(NS|BO)$/, "")
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
     return (
-        <Panel id={`tax-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} title={title}>
+        <Panel id={`tax-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`} info="Lots are matched first in, first out. Booking a gain and buying back resets your cost higher, cutting tax later." title={title}>
             <div className="p-4 space-y-3 text-sm overflow-x-auto">{children}</div>
         </Panel>
     )
@@ -76,7 +76,7 @@ export default function TaxHarvest() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Tax harvesting"
+            <PageHeader info="Equity held over a year is long-term: gains above ₹1.25 lakh a year are taxed at 12.5%. Under a year is short-term, taxed at 20%. 4% cess is added to both." title="Tax harvesting"
                 description="Upload your tradebook (in Zerodha: Console, then Reports, then Tradebook, equity segment, downloaded as Excel or CSV). Pick files covering every buy of the shares you still hold. Trades are used for this answer only and aren't saved." />
 
             <FileButton variant="default" size="default" accept=".csv,.xlsx,.xls,text/csv" multiple inputLabel="Tradebook CSV files"

@@ -11,65 +11,89 @@
    amber only for gains, losses and stale data. --brand keeps the logo its original teal. */
 @layer base {
   :root {
-    --background: 270 20% 98%;
+    --background: 220 23% 96%;
     --foreground: 220 5% 11%;
     --card: 0 0% 100%;
     --card-foreground: 220 5% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 220 5% 11%;
-    --primary: 210 100% 8%;
+    --primary: 175 80% 24%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 280 9% 94%;
+    --secondary: 220 16% 93%;
     --secondary-foreground: 220 5% 11%;
-    --muted: 270 9% 96%;
-    --muted-foreground: 216 7% 28%;
-    --accent: 280 9% 94%;
-    --accent-foreground: 220 5% 11%;
+    --muted: 220 18% 95%;
+    --muted-foreground: 218 11% 32%;
+    --accent: 175 45% 93%;
+    --accent-foreground: 175 80% 18%;
     --destructive: 0 75% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 224 10% 79%;
+    --border: 220 14% 86%;
     --input: 222 4% 47%; /* outline, not outline-variant: form fields need 3:1 against the card */
-    --ring: 210 100% 8%;
+    --ring: 175 80% 24%;
     --radius: 0.75rem;
     --brand: 175 77% 26%;
 
     --q-positive: 143 64% 24%;
     --q-warning: 26 90% 37%;
     --q-risk: 0 74% 42%;
-    --q-primary-accent: 210 100% 8%;
-    --q-surface: 270 20% 98%;
-    --q-border: 224 10% 79%;
+    --q-primary-accent: 175 80% 24%;
+    --q-surface: 220 23% 96%;
+    --q-border: 220 14% 86%;
+
+    /* Section colours: icons and chips only, so each area is easy to find. Text on them stays foreground. */
+    --sec-market: 211 75% 42%;
+    --sec-research: 175 80% 24%;
+    --sec-wealth: 30 85% 33%;
+
+    /* Series colours for charts and split bars, in order; none means good or bad. */
+    --chart-1: 175 80% 24%;
+    --chart-2: 211 75% 42%;
+    --chart-3: 30 85% 40%;
+    --chart-4: 195 70% 32%;
+    --chart-5: 265 30% 48%;
+    --chart-6: 220 10% 52%;
   }
 
   /* Neutral charcoal (zinc-like greys); colour only on actions, links and status. */
   .dark {
-    --background: 240 5% 7%;
+    --background: 240 6% 6%;
     --foreground: 240 5% 93%;
-    --card: 240 6% 10%;
+    --card: 240 5% 10%;
     --card-foreground: 240 5% 93%;
-    --popover: 240 6% 10%;
+    --popover: 240 5% 11%;
     --popover-foreground: 240 5% 93%;
-    --primary: 213 40% 78%;
-    --primary-foreground: 220 30% 12%;
+    --primary: 172 55% 52%;
+    --primary-foreground: 172 70% 8%;
     --secondary: 240 4% 14%;
     --secondary-foreground: 240 5% 93%;
     --muted: 240 4% 12%;
     --muted-foreground: 240 5% 68%;
-    --accent: 240 4% 14%;
-    --accent-foreground: 240 5% 93%;
+    --accent: 172 30% 16%;
+    --accent-foreground: 172 55% 80%;
     --destructive: 0 85% 71%;
     --destructive-foreground: 0 60% 12%;
-    --border: 240 4% 18%;
+    --border: 240 4% 19%;
     --input: 240 4% 42%;
-    --ring: 213 40% 78%;
+    --ring: 172 55% 52%;
     --brand: 172 55% 48%;
 
     --q-positive: 142 50% 56%;
     --q-warning: 38 85% 62%;
     --q-risk: 0 85% 71%;
-    --q-primary-accent: 213 40% 78%;
-    --q-surface: 240 6% 10%;
+    --q-primary-accent: 172 55% 52%;
+    --q-surface: 240 5% 10%;
     --q-border: 240 4% 18%;
+
+    --sec-market: 211 85% 68%;
+    --sec-research: 172 55% 52%;
+    --sec-wealth: 36 85% 62%;
+
+    --chart-1: 172 55% 52%;
+    --chart-2: 211 85% 68%;
+    --chart-3: 36 85% 62%;
+    --chart-4: 195 70% 60%;
+    --chart-5: 265 45% 72%;
+    --chart-6: 220 8% 62%;
   }
 
 }

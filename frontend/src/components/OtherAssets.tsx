@@ -40,7 +40,7 @@ export default function OtherAssets() {
     }
 
     return (
-        <Panel id="other-assets" title="Other savings"
+        <Panel id="other-assets" info="Counted in your net worth and asset mix, but not priced from the market. Deposits grow at the rate you enter." title="Other savings"
             description="FDs, PPF, EPF, gold and cash you hold outside these portfolios. Deposits grow at their rate until they mature (Slack reminds you a week before); gold follows the gold price. They count in your net worth and asset mix, not in the rebalancing plan.">
             {isLoading ? <PanelSkeleton rows={2} /> : (
                 <div className="p-4 space-y-4">

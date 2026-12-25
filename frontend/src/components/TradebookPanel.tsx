@@ -42,7 +42,7 @@ export default function TradebookPanel({ id }: { id: number }) {
     )
 
     return (
-        <Panel id={`tradebook-${id}`} title="Tradebook"
+        <Panel id={`tradebook-${id}`} info="Your buys and sells give each holding's real cost and dates, which tax harvesting and gain figures need." title="Tradebook"
             description="Your broker's trade history for this portfolio. Zerodha: Console → Reports → Tradebook (equity). Groww: Reports → Stocks P&L or order history. Pick files covering every buy of what you still hold.">
             {isLoading ? <PanelSkeleton rows={2} /> : (
                 <div className="p-4 space-y-3 text-sm">

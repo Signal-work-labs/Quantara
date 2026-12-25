@@ -11,7 +11,7 @@ export default function RetirementGoal({ values, invested, setAside, saved }: { 
     const { corpus, projected, needed, onTrack } = goalProgress(values, invested)
     const at = `at ${values.retireAge}`
     return (
-        <Panel id="retirement-goal" title="Your progress"
+        <Panel id="retirement-goal" info="Your money today and your monthly SIP grow at the return you set, compared with the amount needed at retirement in that year's money." title="Your progress"
             description={`Counting ${inr(invested)} you hold across your portfolios today${setAside > 0 ? ` (leaving out ${inr(setAside)} set aside for your other goals)` : ""}, growing at ${values.preReturn}% a year.`}>
             <div className="p-4 space-y-3 text-sm">
                 <p className={cn("font-medium", onTrack ? "text-q-risk-low" : "text-q-risk-high")}>{onTrack ? "On track" : "Behind"}</p>

@@ -178,3 +178,26 @@ def test_price_history_keeps_open_high_low_volume_for_candles(monkeypatch):
         {"date": "2026-01-01", "close": 1.5, "open": 1.0, "high": 2.0, "low": 0.5, "volume": 100.0},
         {"date": "2026-01-02", "close": 2.0, "open": None, "high": 3.0, "low": 1.0, "volume": 200.0},
     ]
+
+
+@pytest.mark.asyncio
+async def test_search_offers_shares_not_bonds_or_partly_paid_lines(client, db_session):
+    from app.models.listed_security import ListedSecurity
+
+    db_session.add_all([
+        ListedSecurity(ticker="EXGOLD.NS", name="Example Gold Limited", exchange="NSE", isin="INE000X01011"),
+        ListedSecurity(ticker="EXGOLDDVR.NS", name="Example Gold Limited (DVR)", exchange="NSE", isin="IN9000X01012"),
+        ListedSecurity(ticker="EXGOLDPP.BO", name="Example Gold Limited (Partly Paid)", exchange="BSE", isin="IN9000X01020"),
+        ListedSecurity(ticker="SGBEXGOLD.BO", name="Sovereign Gold Bond Example Gold", exchange="BSE", isin="IN0020990011"),
+        ListedSecurity(ticker="EXGOLDETF.NS", name="Example Gold ETF", exchange="NSE", isin="INF000X01013", is_etf=True),
+    ])
+    await db_session.commit()
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    found = (await client.get("/api/v1/stocks/search?query=example gold", headers=headers)).json()
+    assert sorted(s["ticker"] for s in found["stocks"]) == ["EXGOLD.NS", "EXGOLDDVR.NS", "EXGOLDETF.NS"]
+    assert found["total_count"] == 3
+    # a misspelling falls back to close names, still among shares only
+    near = (await client.get("/api/v1/stocks/search?query=exampel gold", headers=headers)).json()
+    assert not {"EXGOLDPP.BO", "SGBEXGOLD.BO"} & {s["ticker"] for s in near["stocks"]}

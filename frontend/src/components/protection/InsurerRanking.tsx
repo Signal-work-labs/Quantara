@@ -46,7 +46,7 @@ export default function InsurerRanking({ data }: { data: PlanOptions["insurers"]
     const basis = `Scored 0-100 on ${data.source.three_year_period} records, ${data.source.publisher}${why.length ? `; for you, ${why.join("; ")}` : ""}.`
     return (
         <div className="space-y-6">
-            <Panel id="insurers-life" title="Life insurers" description={basis}>
+            <Panel id="insurers-life" info="Each insurer is scored 0 to 100 from IRDAI's published claims paid, claims rejected, complaints and solvency, averaged over three years." title="Life insurers" description={basis}>
                 <Ranking rows={data.life} figures={i => {
                     const r = data.life[i]
                     return `${r.three_year.paid_by_amount_pct.toFixed(1)}% of claim value paid, ${r.three_year.settled_within30_days_pct.toFixed(0)}% within 30 days · ${r.claims_handled.toLocaleString("en-IN")} claims in ${data.source.period}`

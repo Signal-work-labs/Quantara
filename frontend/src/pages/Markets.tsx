@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { cleanTickerDisplay } from "@/lib/currency"
 import { indexLevel } from "@/lib/format"
+import { useSessionLabel } from "@/hooks/useDataHealth"
 
 interface IndexQuote { name: string; last: number | null; change: number | null; change_pct: number | null }
 interface Flow { category: string; date: string | null; buy: number | null; sell: number | null; net: number | null }
@@ -39,11 +40,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-")
 
 function Movers({ title, rows, note = "Among tracked NSE stocks with at least ₹1 Cr traded" }: { title: string; rows: Mover[]; note?: string }) {
     const traded = rows.some(m => m.turnover != null)
+    const day = useSessionLabel()
     return (
-        <Panel id={`movers-${slug(title)}`} title={title} description={note}>
+        <Panel id={`movers-${slug(title)}`} info="Only stocks with at least ₹1 Cr traded in the session, so thinly traded stocks don't crowd the list." title={title} description={note}>
             {rows.length === 0 ? <PanelMessage>No recent prices.</PanelMessage> : (
                 <Table>
-                    <THead><tr><Th>Stock</Th>{traded && <Th numeric>Traded</Th>}<Th numeric>Price</Th><Th numeric>Today</Th></tr></THead>
+                    <THead><tr><Th>Stock</Th>{traded && <Th numeric>Traded</Th>}<Th numeric>Price</Th><Th numeric>{day}</Th></tr></THead>
                     <TBody>
                         {rows.map(m => (
                             <Tr key={m.ticker}>
@@ -91,6 +93,7 @@ const chipTone = (v: number | null) => (!v ? "bg-muted" : v > 0 ? "bg-q-risk-low
 
 export default function Markets() {
     const refetchInterval = useMarketRefetch()
+    const day = useSessionLabel()
     const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ["market", "overview"],
         queryFn: async () => (await apiClient.get<Overview>("/market/overview")).data,
@@ -113,7 +116,7 @@ export default function Markets() {
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-6 p-4 md:p-6">
-            <PageHeader title="Markets overview" description="The Indian market today: indices, breadth, institutional flows, movers, sectors and themes. From NSE and tracked stock prices."
+            <PageHeader info="Index levels, breadth, flows and sector indices come from NSE. Movers, sectors and themes come from the prices Quantara tracks." title="Markets overview" description="The Indian market today: indices, breadth, institutional flows, movers, sectors and themes. From NSE and tracked stock prices."
                 actions={<nav aria-label="More on markets" className="flex gap-4 text-sm font-bold">
                     <Link to="/events" className="text-primary hover:underline">Events & IPOs</Link>
                     <Link to="/filings" className="text-primary hover:underline">Filings</Link>
@@ -150,7 +153,7 @@ export default function Markets() {
                     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
                         <div className="space-y-6 lg:col-span-2">
                             {data.sector_indices && (
-                                <Panel id="sector-indices" title="Sector indices" description="NSE sector indices, best first">
+                                <Panel id="sector-indices" title="Sector indices" description="NSE sector indices, best first" info="Today's change in NSE's official sector indices, such as Nifty Bank and Nifty IT.">
                                     <Table className="mt-2">
                                         <THead><tr><Th>Sector index</Th><Th numeric>Close</Th><Th numeric>1D</Th></tr></THead>
                                         <TBody>
@@ -172,7 +175,7 @@ export default function Markets() {
                         </div>
                         <div className="space-y-6">
                             {breadth && (
-                                <Panel id="breadth" title="Market breadth" description="Nifty 500 stocks up and down today">
+                                <Panel id="breadth" title="Market breadth" description={`Nifty 500 stocks up and down ${day === "Today" ? "today" : `on ${day}`}`} info="How many stocks rose versus fell. More rising than falling means the move is broad, not carried by a few large stocks.">
                                     <div className="p-4">
                                         <StackedBar label="Market breadth" segments={[
                                             { label: "Up", pct: breadth.advances / breadthTotal * 100, className: "bg-q-risk-low" },
@@ -188,7 +191,7 @@ export default function Markets() {
                                 </Panel>
                             )}
                             {data.flows && (
-                                <Panel id="flows" title="Institutional flows" description={`Cash market, ₹ crore${flowDate ? `, ${flowDate}` : ""}. Net above zero means they bought more than they sold.`}>
+                                <Panel id="flows" title="Institutional flows" info="Net buying by foreign (FII/FPI) and domestic (DII) institutions in the cash market, as reported by NSE. Positive means they bought more than they sold." description={`Cash market, ₹ crore${flowDate ? `, ${flowDate}` : ""}. Net above zero means they bought more than they sold.`}>
                                     <dl className="grid grid-cols-1 gap-3 p-4 pt-3 sm:grid-cols-2">
                                         {data.flows.map(f => (
                                             <div key={f.category} className="rounded-lg bg-muted/60 p-3">
@@ -210,10 +213,10 @@ export default function Markets() {
                         {data.most_traded && data.most_traded.length > 0 && (
                             <Movers title="Most traded" rows={data.most_traded} note="Traded value in the last session, among tracked NSE stocks" />
                         )}
-                        <Panel id="sectors" title="Sectors" description="Average of tracked stocks in each sector">
+                        <Panel id="sectors" title="Sectors" description="Average of tracked stocks in each sector" info="A simple average of today's change across the stocks Quantara tracks in each sector, so it can differ from NSE's sector indices.">
                             {data.sectors.length === 0 ? <PanelMessage>No sector data yet.</PanelMessage> : (
                                 <Table>
-                                    <THead><tr><Th>Sector</Th><Th numeric>Stocks</Th><Th numeric>Avg P/E</Th><Th numeric>Today</Th></tr></THead>
+                                    <THead><tr><Th>Sector</Th><Th numeric>Stocks</Th><Th numeric>Avg P/E</Th><Th numeric>{day}</Th></tr></THead>
                                     <TBody>
                                         {data.sectors.map(x => (
                                             <Tr key={x.sector}>
@@ -227,7 +230,7 @@ export default function Markets() {
                         </Panel>
                     </div>
 
-                    <Panel id="themes" title="Themes" description="Baskets from NSE's own thematic and sector index members, best today first. Open one to see its stocks.">
+                    <Panel id="themes" info="Each theme's change is the average of its member stocks' change today." title="Themes" description="Baskets from NSE's own thematic and sector index members, best today first. Open one to see its stocks.">
                         {themes && orderedThemes.length === 0 ? <PanelMessage>Themes unavailable from NSE right now.</PanelMessage> : !themes ? <PanelSkeleton rows={4} /> : (
                             <div className="divide-y divide-border">
                                 {orderedThemes.map(t => (

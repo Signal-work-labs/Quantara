@@ -78,3 +78,11 @@ test('a failed request offers a retry instead of empty scores', async ({ page })
   await page.goto('/risk/NOPE.NS');
   await expect(page.getByRole('alert')).toContainText("Couldn't load risk data", { timeout: 20000 });
 });
+
+test('an info icon explains a figure on tap and closes on Escape', async ({ page }) => {
+  await open(page, analysis);
+  await page.getByRole('button', { name: 'About Risk score' }).click();
+  await expect(page.getByRole('dialog')).toContainText('weighted mix of six factors');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

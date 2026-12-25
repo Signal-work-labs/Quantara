@@ -305,3 +305,21 @@ test('the track record counts stocks, not daily calls, and says when it is too e
   await expect(card.getByRole('cell', { name: '3', exact: true })).toHaveAttribute('title', '9 daily calls');
   await expect(card).toContainText('Too early to judge');
 });
+
+test('on a holiday the header says NSE is closed and moves are labelled by their session', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('quantara_user', JSON.stringify({ id: '1', email: 'analyst@quantara.com' })));
+  await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
+  await page.route('**/api/v1/watchlist/**', route => route.fulfill({ json: route.request().url().includes('alerts') ? { alerts: [], unread_count: 0 }
+    : { items: [{ ticker: 'EXAMPLE.NS', name: 'Example Limited', price: '₹100.00', change_pct: 1.2, risk: 40, price_stale: false }] } }));
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/market/data-health', route => route.fulfill({ json: {
+    prices_updated_at: '2026-12-24T10:00:00Z', prices_stale: false, directory_updated_at: new Date().toISOString(), directory_stale: false,
+    nse_open: false, market_state: 'holiday', last_session: '2026-12-24' } }));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await expect(page.getByRole('status').filter({ hasText: 'NSE closed · holiday' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What you follow' })).toBeVisible();
+  const watchlist = page.getByRole('region', { name: 'Watchlist', exact: true });
+  await expect(watchlist.getByRole('columnheader', { name: 'Change, 24 Dec' })).toBeVisible();
+  await expect(watchlist.getByText('NSE · Last close')).toBeVisible();
+});

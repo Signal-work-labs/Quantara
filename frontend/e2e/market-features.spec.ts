@@ -686,7 +686,7 @@ test('goals beyond retirement: add one, see the monthly amount it needs, and ret
   await page.route('**/api/v1/portfolio/retirement-goal', route =>
     route.fulfill({ json: { goal: null, invested: 400000, set_aside: 600000 } }));
   await page.goto('/calculators');
-  await page.getByRole('button', { name: 'Goals' }).click();
+  await page.getByRole('button', { name: 'Goals', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Your goals' });
   await expect(panel).toContainText('Car');
   await expect(panel).toContainText("What you've set aside (₹6,00,000) gets there on its own.");

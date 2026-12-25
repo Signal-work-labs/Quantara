@@ -49,7 +49,7 @@ export default function PeerTable({ ticker }: { ticker: string }) {
         ? `Largest of ${data.total} companies in its ${data.kind}, ${data.group}; the median is over all of them`
         : "Its figures beside the largest companies like it"
     return (
-        <Panel id="peers" title="Peers" description={description}>
+        <Panel id="peers" info="Companies in the same industry, or sector when the industry is small, with the same figures side by side." title="Peers" description={description}>
             {isLoading ? <PanelSkeleton rows={5} /> : isError || !rows.length ? (
                 <PanelMessage>No peer group for this stock: too few companies of size share its industry or sector.</PanelMessage>
             ) : (

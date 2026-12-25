@@ -258,7 +258,9 @@ async def search_stocks(
     stmt = select(Stock).where(
         or_(Stock.ticker.in_(select(ListedSecurity.ticker)), ~select(ListedSecurity.ticker).exists())
     )
-    directory = select(ListedSecurity)
+    # Search offers shares and ETFs: not government securities or gold bonds (ISIN IN0...) or partly paid lines
+    directory = select(ListedSecurity).where(
+        ~func.coalesce(ListedSecurity.isin, "").like("IN0%"), ~ListedSecurity.name.ilike("%partly paid%"))
 
     # Market region filter (US vs India)
     if market:

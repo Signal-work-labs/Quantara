@@ -18,7 +18,7 @@ const SHOWN = 8
 export default function SignalsPanel() {
     const { data: signals = [], isLoading, isError } = useSignals()
     return (
-        <Panel id="recent-signals" title="Recent signals" description="Bulk and block deals, promoter pledges and stake changes, newest first"
+        <Panel id="recent-signals" title="Recent signals" info="Bulk and block deals, promoter pledges and stake changes, from exchange disclosures. A signal says something happened, not whether to buy or sell." description="Bulk and block deals, promoter pledges and stake changes, newest first"
             action={<Button asChild variant="link" size="xs"><Link to="/signals">All signals</Link></Button>}>
             {isLoading ? <PanelSkeleton rows={4} /> : isError ? <PanelMessage alert>Couldn't load signals.</PanelMessage> : signals.length === 0 ? (
                 <PanelMessage>No signals in the last few days.</PanelMessage>

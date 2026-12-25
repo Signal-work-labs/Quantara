@@ -33,7 +33,7 @@ export default function YourPosition({ ticker }: { ticker: string }) {
         ? `${shares.toLocaleString(undefined, { maximumFractionDigits: 4 })} shares at ${money(shares ? cost / shares : null, currency)} average cost`
         : "You don't hold it directly, only through your funds"
     return (
-        <Panel id="your-position" title="Your position" description={description}>
+        <Panel id="your-position" info="Added up across every portfolio that holds this stock directly: shares, average cost and gain or loss at the latest price. Holdings inside your funds aren't counted." title="Your position" description={description}>
             <div className="p-4 space-y-3">
                 {held.length > 0 && <>
                     <PortfolioTotals totals={totals} />

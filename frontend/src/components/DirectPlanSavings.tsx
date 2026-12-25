@@ -8,10 +8,10 @@ import { money, tone } from "@/lib/money"
 export default function DirectPlanSavings() {
     const { data, isLoading } = useDirectSavings()
     const switches = Array.isArray(data?.switches) ? data.switches : [], unchecked = Array.isArray(data?.unchecked) ? data.unchecked : []
-    if (isLoading) return <Panel id="direct-plans" title="Regular plans vs Direct"><PanelSkeleton rows={3} /></Panel>
+    if (isLoading) return <Panel id="direct-plans" info="Regular plans pay a distributor commission out of the fund each year; Direct plans of the same fund don't, so they return more." title="Regular plans vs Direct"><PanelSkeleton rows={3} /></Panel>
     if (!switches.length && !unchecked.length) return null
     return (
-        <Panel id="direct-plans" title="Regular plans vs Direct"
+        <Panel id="direct-plans" info="Regular plans pay a distributor commission out of the fund each year; Direct plans of the same fund don't, so they return more." title="Regular plans vs Direct"
             description="The same fund in its Direct plan skips the distributor's commission. The gap is its return minus yours, over 3 years (else 1).">
             <div className="p-4 space-y-4">
                 {switches.length > 0 && <p className="text-sm">

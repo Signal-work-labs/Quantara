@@ -118,7 +118,7 @@ export default function PortfolioUpdatesCard() {
     if (!isLoading && !isError && portfolios?.length === 0) return null  // nothing saved yet: keep the dashboard as it was
 
     return (
-        <Panel id="portfolio-updates" title="Your holdings" description="Each portfolio's holdings with news from the last 7 days and what's due in the next 14"
+        <Panel id="portfolio-updates" info="News covers signals, results, call transcripts and verdict changes; what's due covers upcoming events such as results dates." title="Your holdings" description="Each portfolio's holdings with news from the last 7 days and what's due in the next 14"
             action={<Button asChild variant="link" size="xs"><Link to="/portfolios">Manage portfolios</Link></Button>}>
             {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load portfolio updates.</PanelMessage> : (
                 <>

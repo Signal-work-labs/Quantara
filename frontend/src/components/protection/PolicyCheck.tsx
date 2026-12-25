@@ -50,7 +50,7 @@ export default function PolicyCheck() {
         if (f.size <= MAX_MB * 1024 * 1024) run.mutate(f)
     }
     return (
-        <Panel id="policy-check" title="Policy check" description="Upload a policy document or schedule (PDF, up to 10 MB). It's sent to OpenAI to read, not stored by Quantara.">
+        <Panel id="policy-check" info="AI reads the document for its sum assured, premium, benefits, exclusions, waiting periods and sub-limits, then measures it against your gap. Check anything important against the policy wording." title="Policy check" description="Upload a policy document or schedule (PDF, up to 10 MB). It's sent to OpenAI to read, not stored by Quantara.">
             <div className="px-4 pb-4">
                 <label className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-border p-6 text-center text-sm transition-colors hover:border-primary/50 hover:bg-muted/40 focus-within:ring-2 focus-within:ring-ring">
                     <FileUp className="size-6 text-muted-foreground" aria-hidden="true" />

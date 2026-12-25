@@ -16,7 +16,7 @@ export default function MiniPriceChart({ ticker }: { ticker: string }) {
     })
     if (isError || (data && data.points.length < 2)) return null
     const up = (data?.change_pct ?? 0) >= 0
-    const color = up ? "#22c55e" : "#ef4444"
+    const color = up ? "hsl(var(--q-positive))" : "hsl(var(--q-risk))"
     const sym = getCurrencySymbol(ticker)
     return (
         <figure aria-label={`${cleanTickerDisplay(ticker)} price, last 6 months`} className="mt-2 rounded-md border border-border bg-background/60 p-2">

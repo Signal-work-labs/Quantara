@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { ArrowDownRight, ArrowUpRight } from "lucide-react"
+import { InfoTip } from "@/components/ui/info"
 import { money, pct } from "@/lib/money"
 import { cn } from "@/lib/utils"
 
@@ -23,10 +24,10 @@ export function Change({ value, arrow = false, className }: { value: number | nu
 }
 
 /** A labelled figure: "Value now ₹1,03,481", with an optional line under it. */
-export function Stat({ label, value, sub, size = "md", className }: { label: ReactNode; value: ReactNode; sub?: ReactNode; size?: "sm" | "md" | "lg"; className?: string }) {
+export function Stat({ label, value, sub, info, size = "md", className }: { label: ReactNode; value: ReactNode; sub?: ReactNode; info?: ReactNode; size?: "sm" | "md" | "lg"; className?: string }) {
     return (
         <div className={cn("min-w-0", className)}>
-            <p className="text-xs font-medium text-muted-foreground">{label}</p>
+            <p className="flex items-center gap-0.5 text-xs font-medium text-muted-foreground">{label}{info && <InfoTip about={typeof label === "string" ? label : "this figure"}>{info}</InfoTip>}</p>
             <p className={cn("mt-1 font-semibold tracking-tight tabular-nums text-foreground", size === "lg" ? "text-3xl md:text-4xl" : size === "md" ? "text-xl" : "text-base")}>{value}</p>
             {sub && <div className="mt-0.5 text-sm">{sub}</div>}
         </div>

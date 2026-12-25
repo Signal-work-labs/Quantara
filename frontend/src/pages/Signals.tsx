@@ -58,7 +58,7 @@ export default function Signals() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader
+            <PageHeader info="Collected from NSE disclosures. Positive or negative is how such an event usually reads for a stock, not a prediction."
                 title="Signals"
                 description="Events that often move a stock: bulk and block deals, promoter pledges and promoter stake changes. Collected hourly from NSE."
                 actions={<Button variant="outline" size="sm" onClick={exportShown} disabled={shown.length === 0} className="gap-1.5"><Download className="size-4" /> Export CSV</Button>}

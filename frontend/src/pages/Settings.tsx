@@ -81,7 +81,7 @@ export default function Settings() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto">
-            <PageHeader title="Settings" description="How the app looks, where alerts go, and the keys it uses for AI answers and US filings." />
+            <PageHeader info="Keys are stored encrypted on the server, never in your browser." title="Settings" description="How the app looks, where alerts go, and the keys it uses for AI answers and US filings." />
 
             <Panel id="theme" title="Theme">
                 <div className="p-4">

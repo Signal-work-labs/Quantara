@@ -8,6 +8,7 @@ import { StackedBar } from "@/components/ui/meter"
 import { useOtherAssets, usePortfolioBalance, usePortfolioUpdates } from "@/hooks/usePortfolios"
 import { dayPct, money, sumTotals } from "@/lib/money"
 import { quoteTime } from "@/hooks/useLiveQuote"
+import { useSessionLabel } from "@/hooks/useDataHealth"
 
 const MIX = [
     { key: "equity", label: "Equity", className: "bg-primary" },
@@ -25,6 +26,7 @@ export default function NetWorth() {
     const { data: balance } = usePortfolioBalance("all")
     const totals = sumTotals((portfolios ?? []).map(p => p.performance.totals))
         .sort((a, b) => (a.currency === "INR" ? -1 : b.currency === "INR" ? 1 : 0))
+    const day = useSessionLabel()
     const [main, ...others] = totals
     const { data: other } = useOtherAssets()
     const extra = typeof other?.total === "number" ? other.total : 0
@@ -41,7 +43,7 @@ export default function NetWorth() {
     const split = (portfolios ?? []).filter(p => inr(p) > 0).map(p => ({ id: p.portfolio_id, name: p.name, value: inr(p) })).sort((a, b) => b.value - a.value)
 
     return (
-        <Panel id="net-worth" title={`Your money${portfolios && portfolios.length > 1 ? ` · ${portfolios.length} portfolios` : ""}`} className="h-full"
+        <Panel id="net-worth" info="Every portfolio at the latest prices, plus the other savings you have entered." title={`Your money${portfolios && portfolios.length > 1 ? ` · ${portfolios.length} portfolios` : ""}`} className="h-full"
             action={<Button asChild variant="link" size="xs"><Link to="/portfolios">All portfolios</Link></Button>}>
             {isLoading ? <PanelSkeleton rows={3} />
                 : isError ? <PanelMessage alert>Couldn't load your portfolios.</PanelMessage>
@@ -54,7 +56,7 @@ export default function NetWorth() {
                         <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
                             <Stat size="lg" label="Value now" value={<Amount value={main.market_value} currency={main.currency} />}
                                 sub={<span className="inline-flex items-center gap-1.5"><Amount value={main.day_change} currency={main.currency} signed />
-                                    <Change value={dayPct(main.market_value, main.day_change)} arrow /><span className="text-muted-foreground">today</span></span>} />
+                                    <Change value={dayPct(main.market_value, main.day_change)} arrow /><span className="text-muted-foreground">{day === "Today" ? "today" : `on ${day}`}</span></span>} />
                             <Stat label="Gain or loss so far" value={<Amount value={main.unrealized_pnl} currency={main.currency} signed />} sub={<Change value={main.unrealized_pnl_pct} />} />
                             <Stat label="Invested" value={<Amount value={main.cost_value} currency={main.currency} />} />
                             {extra > 0 && invested > 0 && <Stat label="Net worth" value={<Amount value={invested + extra} />}
@@ -92,7 +94,7 @@ export default function NetWorth() {
                         )}
                         {others.map(t => (
                             <p key={t.currency} className="text-sm text-muted-foreground">
-                                Plus <Amount value={t.market_value} currency={t.currency} /> in US stocks, <Amount value={t.day_change} currency={t.currency} signed /> today
+                                Plus <Amount value={t.market_value} currency={t.currency} /> in US stocks, <Amount value={t.day_change} currency={t.currency} signed /> {day === "Today" ? "today" : `on ${day}`}
                             </p>
                         ))}
                     </div>
