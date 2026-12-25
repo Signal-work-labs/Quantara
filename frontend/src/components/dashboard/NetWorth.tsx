@@ -41,7 +41,7 @@ export default function NetWorth() {
     const split = (portfolios ?? []).filter(p => inr(p) > 0).map(p => ({ id: p.portfolio_id, name: p.name, value: inr(p) })).sort((a, b) => b.value - a.value)
 
     return (
-        <Panel id="net-worth" title={`Your money${portfolios && portfolios.length > 1 ? ` · ${portfolios.length} portfolios` : ""}`} className="h-full"
+        <Panel id="net-worth" info="Every portfolio at the latest prices, plus the other savings you have entered." title={`Your money${portfolios && portfolios.length > 1 ? ` · ${portfolios.length} portfolios` : ""}`} className="h-full"
             action={<Button asChild variant="link" size="xs"><Link to="/portfolios">All portfolios</Link></Button>}>
             {isLoading ? <PanelSkeleton rows={3} />
                 : isError ? <PanelMessage alert>Couldn't load your portfolios.</PanelMessage>

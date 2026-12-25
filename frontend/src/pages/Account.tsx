@@ -81,7 +81,7 @@ export default function Account() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto">
-            <PageHeader title="Account" description={user ? <>Signed in as <span className="text-foreground">{user.email}</span>.</> : "Your risk profile, password, sign-in security and data."} />
+            <PageHeader info="Your risk profile here sets how every verdict, idea and portfolio check is judged. Sign-in, security and data controls are below." title="Account" description={user ? <>Signed in as <span className="text-foreground">{user.email}</span>.</> : "Your risk profile, password, sign-in security and data."} />
 
             {loading ? <Panel id="risk-profile" title="Risk profile"><PanelSkeleton rows={3} /></Panel> : (
                 <Panel id="risk-profile" title="Risk profile"

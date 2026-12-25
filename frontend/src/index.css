@@ -44,6 +44,14 @@
     --sec-market: 211 75% 42%;
     --sec-research: 175 80% 24%;
     --sec-wealth: 30 85% 33%;
+
+    /* Series colours for charts and split bars, in order; none means good or bad. */
+    --chart-1: 175 80% 24%;
+    --chart-2: 211 75% 42%;
+    --chart-3: 30 85% 40%;
+    --chart-4: 195 70% 32%;
+    --chart-5: 265 30% 48%;
+    --chart-6: 220 10% 52%;
   }
 
   /* Neutral charcoal (zinc-like greys); colour only on actions, links and status. */
@@ -79,6 +87,13 @@
     --sec-market: 211 85% 68%;
     --sec-research: 172 55% 52%;
     --sec-wealth: 36 85% 62%;
+
+    --chart-1: 172 55% 52%;
+    --chart-2: 211 85% 68%;
+    --chart-3: 36 85% 62%;
+    --chart-4: 195 70% 60%;
+    --chart-5: 265 45% 72%;
+    --chart-6: 220 8% 62%;
   }
 
 }

@@ -127,7 +127,7 @@ export default function Risk() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader
+            <PageHeader info="Scores are deterministic, with no AI involved: the same data always gives the same score. Open the (i) on each figure for how it is worked out."
                 title="Risk breakdown"
                 description="How risky a stock is, what drives the score, and how it might react to market shocks. Scored from one year of prices and the latest financials."
                 actions={<>

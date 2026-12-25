@@ -15,7 +15,7 @@ const exchange = (ticker: string) => (ticker.endsWith(".NS") ? "NSE" : ticker.en
 export default function WatchlistPanel() {
     const { data: items = [], isLoading, isError } = useWatchlist()
     return (
-        <Panel id="watchlist" title="Watchlist summary" description="Stocks you've starred"
+        <Panel id="watchlist" info="Star a stock on its page to add it here. Last verified means a fresh price wasn't available, so the last confirmed one is shown." title="Watchlist summary" description="Stocks you've starred"
             action={<Button asChild variant="link" size="xs"><Link to="/explorer">Find stocks</Link></Button>}>
             {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load your watchlist.</PanelMessage> : items.length === 0 ? (
                 <EmptyState icon={Star} title="Nothing starred yet">Star a stock on its page or in Find stocks to follow it here.</EmptyState>

@@ -50,7 +50,7 @@ export default function ResearchReport({ ticker, risk }: { ticker: string; risk:
     const outlookWord = outlook == null ? null : outlook >= 60 ? "Positive" : outlook < 40 ? "Negative" : "Neutral"
 
     return (
-        <Panel id="research" title="Research"
+        <Panel id="research" info="Written by AI from the stock's financial data, computed metrics and earnings-call transcripts, and checked against a fixed format. Refresh to write a new one from the latest data." title="Research"
             description={report?.generated_at ? `AI report from ${timeAgo(report.generated_at)}` : "AI report, risk factors and recent signals"}
             action={report && (
                 <Button variant="link" size="xs" onClick={() => refresh.mutate()} disabled={refresh.isPending}>

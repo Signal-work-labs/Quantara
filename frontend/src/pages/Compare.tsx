@@ -84,7 +84,7 @@ export default function Compare() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Compare" description={`Risk side by side for up to ${MAX_TICKERS} stocks, and how closely they move together.`} />
+            <PageHeader info="Uses the same risk engine as Risk breakdown: one year of prices plus the latest financials for each stock." title="Compare" description={`Risk side by side for up to ${MAX_TICKERS} stocks, and how closely they move together.`} />
 
             <div className="space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -119,7 +119,7 @@ export default function Compare() {
                 </Panel>
             ) : (
                 <>
-                    <Panel id="compare-risk" title="Risk side by side" description="Scores run 0 (lowest risk) to 100 (highest)">
+                    <Panel id="compare-risk" info="The same six factors and weights as Risk breakdown: volatility, leverage and valuation 20% each, beta and earnings stability 15%, sector 10%." title="Risk side by side" description="Scores run 0 (lowest risk) to 100 (highest)">
                         <Table>
                             <THead><tr>
                                 <Th sticky>Measure</Th>
@@ -145,7 +145,7 @@ export default function Compare() {
                         </Table>
                     </Panel>
 
-                    <Panel id="compare-corr" title="How they move together"
+                    <Panel id="compare-corr" info="Correlation of daily returns over the past year. Stocks that move together give less protection when one falls." title="How they move together"
                         description="1.00 means they move exactly together. Red (0.70 and up) moves together, amber is in between, green (below 0.40) helps diversify. From one year of daily returns.">
                         {loadingSim ? <PanelSkeleton rows={tickers.length} /> : !sim ? <div className="p-4"><Notice tone="error">Couldn't work out how they move together.</Notice></div> : (
                             <div className="space-y-3 p-4">

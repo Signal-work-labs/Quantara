@@ -97,7 +97,7 @@ function TabBar({ path }: { path: string }) {
                     <li key={s.name}>
                         <Link to={s.href} aria-current={s === current ? "page" : undefined}
                             className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", s === current ? "text-primary" : "text-muted-foreground")}>
-                            <s.icon className="size-5" aria-hidden="true" />{s.name}
+                            <s.icon className={cn("size-5", GROUP_COLOUR[s.group])} aria-hidden="true" />{s.name}
                         </Link>
                     </li>
                 ))}

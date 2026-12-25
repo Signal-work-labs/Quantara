@@ -35,7 +35,7 @@ export default function Dashboard() {
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-6 p-4 md:p-6">
-            <PageHeader title="Home" description={today()} />
+            <PageHeader info="Your daily overview: the market today, your watchlist, what changed since your last visit, and your money across every portfolio." title="Home" description={today()} />
 
             {profile && !profile.risk_level && !hideHint && (
                 <Notice tone="info" onDismiss={dismiss}>

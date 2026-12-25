@@ -58,6 +58,7 @@ module.exports = {
         'q-warning': "hsl(var(--q-warning))",
         'q-surface': "hsl(var(--q-surface))",
         'q-border': "hsl(var(--q-border))",
+        chart: Object.fromEntries([1, 2, 3, 4, 5, 6].map(n => [n, `hsl(var(--chart-${n}))`])),
         sec: { market: "hsl(var(--sec-market))", research: "hsl(var(--sec-research))", wealth: "hsl(var(--sec-wealth))" },
       },
       fontFamily: {

@@ -49,7 +49,7 @@ interface Draft {
     funds: PortfolioFund[] // from an import; valued at NAV, not part of the weights
 }
 
-const SEGMENT_COLORS = ["bg-primary", "bg-emerald-500", "bg-amber-500", "bg-sky-500", "bg-rose-500", "bg-violet-500"]
+const SEGMENT_COLORS = ["bg-chart-1", "bg-chart-2", "bg-chart-3", "bg-chart-4", "bg-chart-5", "bg-chart-6"]
 
 let rowSeq = 0
 const newRow = (ticker = "", weight = "", shares = "", cost = ""): DraftRow => ({ key: `row-${rowSeq++}`, ticker, weight, shares, cost })
@@ -398,7 +398,7 @@ export default function Portfolios() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader
+            <PageHeader info="Only holdings with a share count are valued. Import a broker file to fill them in, or type them yourself."
                 title="Portfolios"
                 description="Your holdings, imported from a broker file or typed in. Open one to see its value, or run it through the simulator."
                 actions={!editing && newButton}
@@ -407,7 +407,7 @@ export default function Portfolios() {
             {editing && <PortfolioEditor key={editing.id ?? "new"} initial={editing} onClose={() => setEditing(null)} />}
 
             {valued.length > 1 && (
-                <Panel id="all-portfolios" title={`All ${valued.length} portfolios together`} description="Every holding you've given a share count, at the latest prices">
+                <Panel id="all-portfolios" info="Holdings in more than one portfolio are added together." title={`All ${valued.length} portfolios together`} description="Every holding you've given a share count, at the latest prices">
                     <div className="p-4"><PortfolioTotals totals={sumTotals(valued.map(v => v.performance.totals))} size="lg" /></div>
                 </Panel>
             )}

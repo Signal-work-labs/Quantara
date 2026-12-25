@@ -13,7 +13,7 @@ export default function FamilyPlan({ data }: { data: Plan }) {
     const name = (id: string) => { const m = data.members.find(x => x.id === id); return m ? ROLE[m.role] + (m.role === "child" || m.role === "parent" || m.role === "sibling" ? ` ${id.split("-")[1]}` : "") : id }
     return (
         <div className="space-y-6">
-            <Panel id="family-total" title="To buy for the whole family"
+            <Panel id="family-total" info="The total yearly premium for every policy recommended across the household, and what share of household income it takes." title="To buy for the whole family"
                 description={`${data.share_of_household_income}% of household income. ${data.additional_annual_premium > 0 ? `${lakhs(data.additional_annual_premium)} of it is beyond the plan on the Overview tab (your partner's and the optional covers).` : ""}`}
                 action={<span className="text-lg font-semibold tabular-nums text-foreground">{lakhs(data.total_annual_premium)}<span className="text-sm font-normal text-muted-foreground"> a year</span></span>}>
                 <ul className="flex flex-wrap gap-2 px-4 pb-4">

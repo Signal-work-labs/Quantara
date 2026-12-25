@@ -35,7 +35,7 @@ export default function GetStarted() {
     const dismiss = () => { setHidden(true); try { localStorage.setItem(HIDE_KEY, "1") } catch { /* shows again next visit */ } }
 
     return (
-        <Panel id="get-started" title="Get started" description={`${done} of ${steps.length} done. Each one fills in more of Home.`}
+        <Panel id="get-started" info="Each step unlocks more of Home. You can hide this card once you're done." title="Get started" description={`${done} of ${steps.length} done. Each one fills in more of Home.`}
             action={<Button variant="ghost" size="xs" onClick={dismiss}>Hide</Button>}>
             <ol className="grid gap-2 px-4 pb-4 sm:grid-cols-2">
                 {steps.map(s => (

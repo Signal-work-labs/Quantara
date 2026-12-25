@@ -40,7 +40,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-")
 function Movers({ title, rows, note = "Among tracked NSE stocks with at least ₹1 Cr traded" }: { title: string; rows: Mover[]; note?: string }) {
     const traded = rows.some(m => m.turnover != null)
     return (
-        <Panel id={`movers-${slug(title)}`} title={title} description={note}>
+        <Panel id={`movers-${slug(title)}`} info="Only stocks with at least ₹1 Cr traded in the session, so thinly traded stocks don't crowd the list." title={title} description={note}>
             {rows.length === 0 ? <PanelMessage>No recent prices.</PanelMessage> : (
                 <Table>
                     <THead><tr><Th>Stock</Th>{traded && <Th numeric>Traded</Th>}<Th numeric>Price</Th><Th numeric>Today</Th></tr></THead>
@@ -113,7 +113,7 @@ export default function Markets() {
 
     return (
         <div className="mx-auto max-w-[1400px] space-y-6 p-4 md:p-6">
-            <PageHeader title="Markets overview" description="The Indian market today: indices, breadth, institutional flows, movers, sectors and themes. From NSE and tracked stock prices."
+            <PageHeader info="Index levels, breadth, flows and sector indices come from NSE. Movers, sectors and themes come from the prices Quantara tracks." title="Markets overview" description="The Indian market today: indices, breadth, institutional flows, movers, sectors and themes. From NSE and tracked stock prices."
                 actions={<nav aria-label="More on markets" className="flex gap-4 text-sm font-bold">
                     <Link to="/events" className="text-primary hover:underline">Events & IPOs</Link>
                     <Link to="/filings" className="text-primary hover:underline">Filings</Link>
@@ -227,7 +227,7 @@ export default function Markets() {
                         </Panel>
                     </div>
 
-                    <Panel id="themes" title="Themes" description="Baskets from NSE's own thematic and sector index members, best today first. Open one to see its stocks.">
+                    <Panel id="themes" info="Each theme's change is the average of its member stocks' change today." title="Themes" description="Baskets from NSE's own thematic and sector index members, best today first. Open one to see its stocks.">
                         {themes && orderedThemes.length === 0 ? <PanelMessage>Themes unavailable from NSE right now.</PanelMessage> : !themes ? <PanelSkeleton rows={4} /> : (
                             <div className="divide-y divide-border">
                                 {orderedThemes.map(t => (

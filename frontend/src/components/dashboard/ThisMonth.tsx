@@ -34,7 +34,7 @@ export default function ThisMonth() {
     const gaps = s ? [s.life.gap, s.health.gap, s.parents_health?.gap ?? 0, s.critical_illness.gap, s.personal_accident.gap].filter(g => g > 0).length : 0
 
     return (
-        <Panel id="this-month" title={`This month · ${MONTH}`} className="h-full">
+        <Panel id="this-month" info="From your monthly plan and insurance check. Tick items off on the Monthly plan page." title={`This month · ${MONTH}`} className="h-full">
             {plan.isLoading || cover.isLoading ? <PanelSkeleton rows={2} /> : (
                 <ul className="pb-2">
                     <Row to="/plan" icon={ListChecks} title="Monthly plan">

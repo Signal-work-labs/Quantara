@@ -49,7 +49,7 @@ export default function Events() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Events" description="Results dates, declared results, corporate actions and IPOs, from NSE." />
+            <PageHeader info="Dates and figures as NSE publishes them. Companies sometimes move a results date, so check close to the day." title="Events" description="Results dates, declared results, corporate actions and IPOs, from NSE." />
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <Segmented label="Event type" value={tab} onValueChange={setTab} items={TABS.filter(t => t !== "IPOs" || data?.ipos != null).map(t => ({ value: t, label: t }))} className="flex-wrap" />
                 {tab !== "IPOs" && <Checkbox checked={mineOnly} onCheckedChange={setMineOnly} label="Watchlist only" />}

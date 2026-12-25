@@ -65,7 +65,7 @@ export default function Filings() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Filings" description="Announcements from every NSE company as they're filed. Updates every 2 minutes." />
+            <PageHeader info="Pulled from NSE's corporate announcements feed. Titles are the company's own; open one to read the filing." title="Filings" description="Announcements from every NSE company as they're filed. Updates every 2 minutes." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <Segmented label="Period" value={String(days)} onValueChange={v => setDays(Number(v))} items={RANGES.map(([d, label]) => ({ value: String(d), label }))} />
                 <SearchInput aria-label="Search filings" value={query} onValueChange={setQuery} placeholder="Company, symbol or text…" className="w-full sm:w-64" />

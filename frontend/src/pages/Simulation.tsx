@@ -210,7 +210,7 @@ export default function Simulation() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader
+            <PageHeader info="A lognormal model fitted to past prices projects a range of outcomes. The middle line is the median; the band holds 9 in 10 outcomes. Not a forecast."
                 title="Simulation"
                 description="Project how a mix of holdings might grow, with a range of likely outcomes. Estimates from past prices, not a forecast."
                 actions={<Button variant="outline" size="sm" onClick={handleExport} disabled={chartData.length === 0} ><Download aria-hidden="true" />Export CSV</Button>}
@@ -266,7 +266,7 @@ export default function Simulation() {
                         </div>
                     </Panel>
 
-                    <Panel id="sim-settings" title="Assumptions">
+                    <Panel id="sim-settings" info="Stress raises volatility 20% and cuts returns 10%; Optimistic lowers volatility 15% and raises returns 10%." title="Assumptions">
                         <div className="p-4 space-y-4 text-sm">
                             <div className="grid grid-cols-2 gap-3">
                                 <Field label="Starting amount">
@@ -378,7 +378,7 @@ export default function Simulation() {
                     </Panel>
 
                     {result && (
-                        <Panel id="sim-metrics" title="Risk and return"
+                        <Panel id="sim-metrics" info="Expected return comes from each holding's beta. Sharpe ratio is return above the risk-free rate per unit of volatility. Diversifying lowers risk when holdings don't move together." title="Risk and return"
                             description={`${SCENARIOS.find(s => s.value === scenario)?.label} scenario. Figures are yearly unless stated.`}>
                             <dl className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 divide-y sm:divide-y-0 divide-border">
                                 {metrics.map(m => (

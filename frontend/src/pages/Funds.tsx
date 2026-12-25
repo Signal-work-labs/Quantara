@@ -43,7 +43,7 @@ export default function Funds() {
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader title="Mutual funds" description="Every live fund's growth option, by peer group and track record. NAVs from AMFI, returns from each fund's NAV history." />
+            <PageHeader info="Returns are worked out from each fund's daily NAV, compounded per year for periods over one year. Past returns do not predict future returns." title="Mutual funds" description="Every live fund's growth option, by peer group and track record. NAVs from AMFI, returns from each fund's NAV history." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <SearchInput aria-label="Search funds" value={query} onValueChange={reset(setQuery)} placeholder="Fund or AMC name…" className="w-full sm:w-72" />
                 <Segmented label="Plan" value={plan} onValueChange={reset(setPlan)}
@@ -56,7 +56,7 @@ export default function Funds() {
                 <Chips label="Peer group" value={group} onValueChange={reset(setGroup)}
                     items={data.groups.slice(0, 16).map(g => ({ value: g.group, label: title(g.group), count: g.count }))} />
             )}
-            <Panel id="fund-list" title={data ? `${data.total.toLocaleString()} fund${data.total === 1 ? "" : "s"}` : "Funds"}
+            <Panel id="fund-list" info="Growth options only, so dividends are reinvested and returns compare fairly." title={data ? `${data.total.toLocaleString()} fund${data.total === 1 ? "" : "s"}` : "Funds"}
                 description={data && data.with_returns < data.total
                     ? `${data.with_returns.toLocaleString()} have a track record so far; the rest are new or still being fetched (about 100 an hour).`
                     : "Yearly returns (compounded over 3 and 5 years). \"vs peers\" is the 3-year return against the group's median."}>

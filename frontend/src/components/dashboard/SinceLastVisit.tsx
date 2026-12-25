@@ -50,7 +50,7 @@ export default function SinceLastVisit() {
 
     const name = (ticker: string) => names.get(ticker) ?? cleanTickerDisplay(ticker)
     return (
-        <Panel id="since-last-visit" title="Since you last looked" description={`Your last visit was ${timeAgo(since)}`}>
+        <Panel id="since-last-visit" info="Verdict changes, news, results and alerts that fired on your holdings since your previous visit." title="Since you last looked" description={`Your last visit was ${timeAgo(since)}`}>
             <ul className="divide-y divide-border px-4 pb-2 text-sm">
                 {news.slice(0, MAX_ITEMS).map(u => (
                     <li key={`${u.ticker}${u.text}`} className="flex items-start gap-3 py-2.5">

@@ -23,7 +23,7 @@ export default function RetirementSip({ monthly, years }: { monthly: number; yea
         return t + (p.onTrack ? g.monthly_now : Number.isFinite(p.needed) ? p.needed : 0)
     }, 0)
     return (
-        <Panel id="retirement-sip" title="Where to put the SIP"
+        <Panel id="retirement-sip" info="Money moves from equity towards debt over the last 10 years before you retire, arriving at 30% equity on the day." title="Where to put the SIP"
             description={data?.basis ? `${money(monthly, "INR")} a month, aimed at ${data.basis}.` : undefined}>
             {isLoading ? <PanelSkeleton rows={3} />
                 : isError || !classes.length ? <PanelMessage alert>Couldn't work out where the SIP should go.</PanelMessage>

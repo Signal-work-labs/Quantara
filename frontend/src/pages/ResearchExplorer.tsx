@@ -332,7 +332,7 @@ export default function ResearchExplorer() {
 
     return (
         <div className="mx-auto max-w-[1600px] space-y-4 p-4 md:p-6">
-            <PageHeader title="Find stocks" description="Screen Indian and US stocks by quality, growth, valuation, momentum and risk." />
+            <PageHeader info="Each filter uses the latest figures Quantara holds for each stock. Save a screen to run it again later with the same rules." title="Find stocks" description="Screen Indian and US stocks by quality, growth, valuation, momentum and risk." />
 
             <div className="flex flex-wrap items-center gap-2">
                 <SearchInput aria-label="Filter by name or ticker" value={query} onValueChange={setQuery} placeholder="Name or ticker…" className="w-full sm:w-64" />
@@ -490,7 +490,7 @@ export default function ResearchExplorer() {
                 </div>
             )}
 
-            <Panel id="screener-results" title={isLoading ? "Stocks" : `${totalCount.toLocaleString("en-IN")} stocks`}
+            <Panel id="screener-results" info="Ratings come from the latest figures Quantara holds. Open a stock for its full verdict and risk breakdown." title={isLoading ? "Stocks" : `${totalCount.toLocaleString("en-IN")} stocks`}
                 description={health?.stock_export_enabled ? "Indian fundamental filters use dated data from the configured stock feed. Missing or stale values are left out." : stillLoading > 25 ? `Data still loading for ${stillLoading.toLocaleString("en-IN")} newly tracked stocks; their calls arrive over the next few hours.` : undefined}>
                 {formulaError ? <Notice tone="error">The formula didn't run: {formulaError}</Notice>
                     : isLoading && results.length === 0 ? <SkeletonRows rows={8} />
