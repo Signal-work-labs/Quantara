@@ -47,7 +47,10 @@ export default function Dashboard() {
             <MarketToday />
 
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-                <div className="lg:col-span-2"><WatchlistPanel /></div>
+                <section aria-labelledby="following" className="space-y-4 lg:col-span-2">
+                    <h2 id="following" className="text-xl font-semibold text-foreground">What you follow</h2>
+                    <WatchlistPanel />
+                </section>
                 <section aria-labelledby="attention" className="space-y-4">
                     <h2 id="attention" className="text-xl font-semibold text-foreground">What needs attention</h2>
                     <SinceLastVisit />

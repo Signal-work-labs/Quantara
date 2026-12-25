@@ -1,10 +1,12 @@
 import { cn } from "@/lib/utils"
 import { dayPct, money, pct, tone } from "@/lib/money"
 import type { CurrencyTotals } from "@/hooks/usePortfolios"
+import { useSessionLabel } from "@/hooks/useDataHealth"
 
 /** Value now, today and gain or loss so far, each coloured up or down; one row per currency.
  *  "md" (cards) puts the value on its own line so narrow columns don't wrap the amounts. */
 export default function PortfolioTotals({ totals, size = "md" }: { totals: CurrencyTotals[]; size?: "md" | "lg" }) {
+    const day = useSessionLabel()
     return (
         <div className="space-y-3">
             {totals.map(t => (
@@ -16,7 +18,7 @@ export default function PortfolioTotals({ totals, size = "md" }: { totals: Curre
                         </dd>
                     </div>
                     <div>
-                        <dt className="text-xs text-muted-foreground">Today</dt>
+                        <dt className="text-xs text-muted-foreground">{day}</dt>
                         <dd className={cn("tabular-nums", tone(t.day_change))}>
                             {money(t.day_change, t.currency, true)}
                             <span className="block text-xs">{pct(dayPct(t.market_value, t.day_change))}</span>

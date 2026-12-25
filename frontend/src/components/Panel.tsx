@@ -17,7 +17,7 @@ export default function Panel({ id, title, description, info, action, children, 
         <section aria-labelledby={id} className={cn("rounded-xl border border-border bg-card shadow-sm", className)}>
             <div className="flex flex-wrap items-start justify-between gap-2 px-4 pt-4 pb-1">
                 <div className="min-w-0">
-                    <h2 id={id} className="flex items-center gap-1 text-base font-semibold text-foreground">{title}{info && <InfoTip about={title}>{info}</InfoTip>}</h2>
+                    <div className="flex items-center gap-1"><h2 id={id} className="text-base font-semibold text-foreground">{title}</h2>{info && <InfoTip about={title}>{info}</InfoTip>}</div>
                     {description && <p className="text-xs leading-relaxed text-muted-foreground mt-0.5">{description}</p>}
                 </div>
                 {action}

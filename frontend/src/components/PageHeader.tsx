@@ -6,7 +6,7 @@ export default function PageHeader({ title, description, info, actions }: { titl
     return (
         <header className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0 space-y-1">
-                <h1 className="flex items-center gap-1.5 text-2xl font-semibold tracking-tight text-foreground">{title}{info && <InfoTip about={title}>{info}</InfoTip>}</h1>
+                <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>{info && <InfoTip about={title}>{info}</InfoTip>}</div>
                 {description && <p className="text-sm text-muted-foreground max-w-3xl">{description}</p>}
             </div>
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

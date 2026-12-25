@@ -1,30 +1,29 @@
-import { useQuery } from "@tanstack/react-query"
 import { AlertTriangle, ShieldCheck } from "lucide-react"
-import apiClient from "@/lib/api"
 import { timeAgo } from "@/lib/utils"
-import { useAuth } from "@/context/AuthContext"
-import { useMarketRefetch } from "@/hooks/useMarketStatus"
-
-interface DataHealth {
-    prices_updated_at: string | null
-    prices_stale: boolean
-    directory_updated_at: string | null
-    directory_stale: boolean
-    nse_open?: boolean
-    quote_lag_seconds?: number | null
-    source_refusing?: boolean
-}
+import { useDataHealth, type MarketState } from "@/hooks/useDataHealth"
 
 const LAG_WARN_SECONDS = 5 * 60
 
-function useDataHealth() {
-    const { token } = useAuth()
-    return useQuery({
-        queryKey: ["dataHealth"],
-        queryFn: async () => (await apiClient.get<DataHealth>("/market/data-health")).data,
-        refetchInterval: useMarketRefetch(),
-        enabled: !!token, // after the session is restored, like AlertsBell; earlier calls just 401
-    })
+const STATE: Record<MarketState, { label: string; open: boolean }> = {
+    open: { label: "NSE open", open: true },
+    pre_open: { label: "NSE opens 9:15", open: false },
+    closed: { label: "NSE closed for the day", open: false },
+    holiday: { label: "NSE closed · holiday", open: false },
+    weekend: { label: "NSE closed · weekend", open: false },
+}
+
+/** Whether NSE is trading right now: green dot while open, grey otherwise. */
+export function MarketStateBadge() {
+    const { data } = useDataHealth()
+    const st = data?.market_state && STATE[data.market_state]
+    if (!st) return null
+    return (
+        <span role="status" className={`hidden sm:inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium ${st.open
+            ? "border-q-risk-low/30 bg-q-risk-low/10 text-q-risk-low" : "border-border bg-muted/50 text-muted-foreground"}`}>
+            <span className={`size-2 rounded-full ${st.open ? "bg-q-risk-low animate-pulse" : "bg-muted-foreground/60"}`} aria-hidden="true" />
+            {st.label}
+        </span>
+    )
 }
 
 const asOf = (iso: string) => new Date(iso).toLocaleString("en-IN", {
@@ -40,7 +39,7 @@ export function DataFreshness() {
         <span className={`hidden lg:inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-mono text-xs ${stale
             ? "border-q-warning/40 bg-q-warning/10 text-q-warning" : "border-border bg-muted/50 text-muted-foreground"}`}>
             {stale ? <AlertTriangle className="size-3.5" aria-hidden="true" /> : <ShieldCheck className="size-3.5 text-q-risk-low" aria-hidden="true" />}
-            NSE · BSE · AMFI · {stale ? "stale since " : "as of "}{asOf(data.prices_updated_at)} IST
+            NSE · BSE · AMFI · {stale ? "stale since " : data.market_state && data.market_state !== "open" ? "last close " : "as of "}{asOf(data.prices_updated_at)} IST
         </span>
     )
 }

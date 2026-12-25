@@ -3,7 +3,7 @@
 import asyncio
 import re
 import time
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -231,6 +231,8 @@ class DataHealthResponse(BaseModel):
     tracked: int = 0  # stocks the background jobs maintain
     with_fundamentals: int = 0  # of those, how many have fundamentals so far (a call needs them)
     nse_open: bool = False
+    market_state: str = "closed"  # open, pre_open, closed (for the day), holiday or weekend
+    last_session: date | None = None  # the latest NSE session that has begun: what "today's" moves belong to
     stock_export_enabled: bool = False
     # Median age of Yahoo's latest trade for held and watched stocks at the last minute-by-minute pass (market hours)
     quote_lag_seconds: float | None = None
@@ -246,7 +248,7 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
 
     from app.core.clock import utcnow
     from app.core.config import settings
-    from app.core.market_hours import nse_open, quote_cutoffs
+    from app.core.market_hours import market_session, nse_open, quote_cutoffs
     from app.models.listed_security import ListedSecurity
     from app.models.stock import Stock
     from app.services.live_prices import last_lag
@@ -260,6 +262,7 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
         select(func.count(), func.count(Stock.fundamentals_updated_at))
     )).one()
     now = utcnow()
+    state, last_session = market_session(now.replace(tzinfo=UTC))
     return DataHealthResponse(
         prices_updated_at=prices,
         prices_stale=prices is not None and prices < quote_cutoffs(now)[0],
@@ -269,6 +272,8 @@ async def get_data_health(current_user: CurrentUser, db: DBSession) -> DataHealt
         with_fundamentals=with_fundamentals,
         stock_export_enabled=bool(settings.stock_fundamentals_file),
         nse_open=nse_open(),
+        market_state=state,
+        last_session=last_session,
         quote_lag_seconds=last_lag["median_seconds"],
         quote_lag_measured_at=last_lag["measured_at"],
         source_refusing=yahoo_quiet(),

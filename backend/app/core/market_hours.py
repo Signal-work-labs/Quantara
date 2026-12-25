@@ -24,6 +24,21 @@ def nse_open(now: datetime | None = None) -> bool:
     return trading_day(ist.date()) and 9 * 60 + 15 <= minutes <= 15 * 60 + 30
 
 
+def market_session(now: datetime | None = None) -> tuple[str, date]:
+    """NSE's state now (open, pre_open, closed, holiday or weekend) and the date of the latest session that has begun."""
+    ist = (now or datetime.now(UTC)).astimezone(IST)
+    today = ist.date()
+    if nse_open(now):
+        return "open", today
+    if trading_day(today) and ist.hour * 60 + ist.minute > 15 * 60 + 30:
+        return "closed", today
+    last = today - timedelta(days=1)
+    while not trading_day(last):
+        last -= timedelta(days=1)
+    state = "pre_open" if trading_day(today) else "weekend" if today.weekday() >= 5 else "holiday"
+    return state, last
+
+
 def nse_traded_today(now: datetime | None = None) -> bool:
     """Whether today's session has begun (and maybe ended): from 9:15 IST on a weekday until midnight."""
     ist = (now or datetime.now(UTC)).astimezone(IST)

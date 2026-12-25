@@ -4,7 +4,7 @@ import { LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Searc
 import AlertsBell from "@/components/AlertsBell"
 import ChatAssistant from "@/components/ChatAssistant"
 import CommandPalette from "@/components/CommandPalette"
-import StaleDataBanner, { DataFreshness } from "@/components/StaleDataBanner"
+import StaleDataBanner, { DataFreshness, MarketStateBadge } from "@/components/StaleDataBanner"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -182,6 +182,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                         <kbd className="hidden sm:inline-flex h-5 items-center rounded border border-border bg-background px-1.5 font-mono text-[11px] text-muted-foreground">⌘K</kbd>
                     </button>
                     <div className="ml-auto flex items-center gap-1 md:gap-2 shrink-0">
+                        <MarketStateBadge />
                         <DataFreshness />
                         <Tip label="Ask the research assistant about any stock, fund or your portfolio">
                             <Button variant="outline" size="sm" onClick={() => setChatOpen(true)} aria-label="Open research assistant" className="gap-1.5">

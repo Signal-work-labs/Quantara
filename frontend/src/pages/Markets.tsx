@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { cleanTickerDisplay } from "@/lib/currency"
 import { indexLevel } from "@/lib/format"
+import { useSessionLabel } from "@/hooks/useDataHealth"
 
 interface IndexQuote { name: string; last: number | null; change: number | null; change_pct: number | null }
 interface Flow { category: string; date: string | null; buy: number | null; sell: number | null; net: number | null }
@@ -39,11 +40,12 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-")
 
 function Movers({ title, rows, note = "Among tracked NSE stocks with at least ₹1 Cr traded" }: { title: string; rows: Mover[]; note?: string }) {
     const traded = rows.some(m => m.turnover != null)
+    const day = useSessionLabel()
     return (
         <Panel id={`movers-${slug(title)}`} info="Only stocks with at least ₹1 Cr traded in the session, so thinly traded stocks don't crowd the list." title={title} description={note}>
             {rows.length === 0 ? <PanelMessage>No recent prices.</PanelMessage> : (
                 <Table>
-                    <THead><tr><Th>Stock</Th>{traded && <Th numeric>Traded</Th>}<Th numeric>Price</Th><Th numeric>Today</Th></tr></THead>
+                    <THead><tr><Th>Stock</Th>{traded && <Th numeric>Traded</Th>}<Th numeric>Price</Th><Th numeric>{day}</Th></tr></THead>
                     <TBody>
                         {rows.map(m => (
                             <Tr key={m.ticker}>
@@ -91,6 +93,7 @@ const chipTone = (v: number | null) => (!v ? "bg-muted" : v > 0 ? "bg-q-risk-low
 
 export default function Markets() {
     const refetchInterval = useMarketRefetch()
+    const day = useSessionLabel()
     const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ["market", "overview"],
         queryFn: async () => (await apiClient.get<Overview>("/market/overview")).data,
@@ -172,7 +175,7 @@ export default function Markets() {
                         </div>
                         <div className="space-y-6">
                             {breadth && (
-                                <Panel id="breadth" title="Market breadth" description="Nifty 500 stocks up and down today" info="How many stocks rose versus fell. More rising than falling means the move is broad, not carried by a few large stocks.">
+                                <Panel id="breadth" title="Market breadth" description={`Nifty 500 stocks up and down ${day === "Today" ? "today" : `on ${day}`}`} info="How many stocks rose versus fell. More rising than falling means the move is broad, not carried by a few large stocks.">
                                     <div className="p-4">
                                         <StackedBar label="Market breadth" segments={[
                                             { label: "Up", pct: breadth.advances / breadthTotal * 100, className: "bg-q-risk-low" },
@@ -213,7 +216,7 @@ export default function Markets() {
                         <Panel id="sectors" title="Sectors" description="Average of tracked stocks in each sector" info="A simple average of today's change across the stocks Quantara tracks in each sector, so it can differ from NSE's sector indices.">
                             {data.sectors.length === 0 ? <PanelMessage>No sector data yet.</PanelMessage> : (
                                 <Table>
-                                    <THead><tr><Th>Sector</Th><Th numeric>Stocks</Th><Th numeric>Avg P/E</Th><Th numeric>Today</Th></tr></THead>
+                                    <THead><tr><Th>Sector</Th><Th numeric>Stocks</Th><Th numeric>Avg P/E</Th><Th numeric>{day}</Th></tr></THead>
                                     <TBody>
                                         {data.sectors.map(x => (
                                             <Tr key={x.sector}>
