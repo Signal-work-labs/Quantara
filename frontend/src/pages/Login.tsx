@@ -1,21 +1,35 @@
-import { useState } from "react"
-import { Link } from "react-router-dom"
+import { useEffect, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import AuthLayout, { AuthError, AuthField } from "@/components/AuthLayout"
 import { Button } from "@/components/ui/button"
-import { api, apiErrorDetail } from "@/lib/api"
+import { api, apiErrorDetail, refreshAccessToken } from "@/lib/api"
 import { passkeySupported, signInWithPasskey } from "@/lib/passkeys"
 import { useAuth } from "@/context/AuthContext"
 import type { User } from "@/types"
 
+// Why Google sign-in came back without a session (the server's ?google= value)
+const GOOGLE_ERRORS: Record<string, string> = {
+    not_allowed: "This Google account doesn't have access to Quantara.",
+    two_factor: "This account uses two-factor login. Sign in with your password and code instead.",
+    expired: "That Google sign-in expired. Try again.",
+    cancelled: "Google sign-in was cancelled.",
+    unavailable: "Google sign-in isn't set up on this server.",
+    failed: "Google sign-in didn't finish. Try again.",
+}
+
 export default function Login() {
     const { login } = useAuth()
+    const [params, setParams] = useSearchParams()
+    const google = params.get("google")  // set when Google sign-in sends the browser back here
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
     // Shown once the server says this account needs a two-factor code
     const [needsCode, setNeedsCode] = useState(false)
     const [totpCode, setTotpCode] = useState("")
-    const [isLoading, setIsLoading] = useState(false)
-    const [error, setError] = useState<string | null>(null)
+    const [isLoading, setIsLoading] = useState(google === "done")
+    const [error, setError] = useState<string | null>(
+        google && google !== "done" ? GOOGLE_ERRORS[google] ?? GOOGLE_ERRORS.failed : null)
+    const [googleEnabled, setGoogleEnabled] = useState(false)
 
     const completeSignIn = async (token: string) => {
         const { data: profile } = await api.get<User & { id: number }>("/users/me", {
@@ -23,6 +37,20 @@ export default function Login() {
         })
         login(token, { ...profile, id: String(profile.id) })
     }
+
+    useEffect(() => {
+        api.get<{ enabled: boolean }>("/auth/google/enabled").then(r => setGoogleEnabled(r.data.enabled)).catch(() => {})
+    }, [])
+
+    useEffect(() => {
+        if (!google) return
+        setParams({}, { replace: true })
+        if (google !== "done") return
+        // The server set the session cookie on the way back; trade it for an access token
+        refreshAccessToken().then(completeSignIn)
+            .catch(() => setError(GOOGLE_ERRORS.failed))
+            .finally(() => setIsLoading(false))
+    }, [])  // eslint-disable-line react-hooks/exhaustive-deps -- once, on arrival
 
     const signInWithDevice = async () => {
         setIsLoading(true)
@@ -79,6 +107,12 @@ export default function Login() {
                 )}
                 {error && <AuthError>{error}</AuthError>}
                 <Button type="submit" className="w-full" disabled={isLoading}>{isLoading ? "Signing in…" : "Sign in"}</Button>
+                {googleEnabled && (
+                    <Button type="button" variant="outline" className="w-full" disabled={isLoading}
+                        onClick={() => window.location.assign(`${api.defaults.baseURL}/auth/google/start`)}>
+                        Continue with Google
+                    </Button>
+                )}
                 <p className="text-center text-sm text-muted-foreground">
                     New here? <Link to="/register" className="text-primary hover:underline">Create an account</Link>
                 </p>
