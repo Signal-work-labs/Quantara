@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { cleanTickerDisplay, isIndianAsset } from "@/lib/currency"
 import { exportToCsv } from "@/lib/export"
 import { useQuickTickers } from "@/hooks/useStockUniverse"
+import { InfoTip } from "@/components/ui/info"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelSkeleton } from "@/components/Panel"
 import { Badge } from "@/components/ui/badge"
@@ -95,15 +96,15 @@ export default function Risk() {
     const worst = scenarios[0]
     const sensitivities = SENSITIVITIES.filter(([k]) => riskData?.factor_sensitivities?.[k] !== undefined)
 
-    const kpis: { label: string; value: string; note?: string; band?: keyof typeof BAND_BAR; fill?: number }[] = [
-        { label: "Risk score", value: `${score(overallRiskScore)} / 100`, ...(overallRiskScore !== undefined && { band: band(overallRiskScore), fill: overallRiskScore }) },
-        { label: `Beta vs ${benchmark}`, value: marketBeta === undefined ? "—" : marketBeta.toFixed(2), note: "1.00 moves with the market",
+    const kpis: { label: string; value: string; note?: string; band?: keyof typeof BAND_BAR; fill?: number; info: string }[] = [
+        { label: "Risk score", info: "0 is lowest risk, 100 highest. A weighted mix of six factors: volatility 20%, leverage 20%, valuation 20%, beta 15%, earnings stability 15% and sector 10%. Up to 33 is Low, up to 67 Moderate, above that High.", value: `${score(overallRiskScore)} / 100`, ...(overallRiskScore !== undefined && { band: band(overallRiskScore), fill: overallRiskScore }) },
+        { label: `Beta vs ${benchmark}`, info: `How much the stock moves when the ${benchmark} moves. 1.00 moves with it; 1.50 tends to move half as much again; below 1.00 moves less.`, value: marketBeta === undefined ? "—" : marketBeta.toFixed(2), note: "1.00 moves with the market",
             // a missing beta gets a default score, so no band for it
             ...(components && !assumed.includes("beta") && { band: band(components.beta_score), fill: components.beta_score }) },
         // engine: a 60% fall is maximal risk
-        { label: "Worst fall in the past year", value: drawdownPct === undefined ? "—" : `-${drawdownPct.toFixed(1)}%`,
+        { label: "Worst fall in the past year", info: "The biggest drop from a high to a later low over the past year (maximum drawdown). A 60% fall counts as the highest risk.", value: drawdownPct === undefined ? "—" : `-${drawdownPct.toFixed(1)}%`,
             ...(drawdownPct !== undefined && { band: band(drawdownPct / 0.6), fill: drawdownPct / 0.6 }) },
-        { label: "Worst modelled shock", value: worst ? `${signed(worst.impact_pct)}%` : "—", note: worst?.name },
+        { label: "Worst modelled shock", info: "The largest price fall among the stress scenarios below, such as a severe slowdown. A model estimate, not a forecast.", value: worst ? `${signed(worst.impact_pct)}%` : "—", note: worst?.name },
     ]
 
     const handleExport = () => {
@@ -163,7 +164,7 @@ export default function Risk() {
                         <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
                             {kpis.map(k => (
                                 <div key={k.label} className="p-4 space-y-1">
-                                    <dt className="text-xs text-muted-foreground">{k.label}</dt>
+                                    <dt className="flex items-center gap-0.5 text-xs text-muted-foreground">{k.label}<InfoTip about={k.label}>{k.info}</InfoTip></dt>
                                     <dd className={cn("text-xl font-semibold tabular-nums", k.label === "Risk score" ? LEVEL_TEXT[riskLevel] ?? "text-foreground" : "text-foreground")}>{k.value}</dd>
                                     {k.band && (
                                         <dd className="flex items-center gap-2 text-xs">
@@ -180,7 +181,8 @@ export default function Risk() {
                     </Panel>
 
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-                        <Panel id="risk-factors" title="What drives the score" description="Each factor is scored 0 (low risk) to 100 and weighted; largest contribution first">
+                        <Panel id="risk-factors" title="What drives the score" description="Each factor is scored 0 (low risk) to 100 and weighted; largest contribution first"
+                            info="Each factor's points are its score times its weight; the points add up to the risk score. Factors marked Estimated had no data, so a default was used.">
                             <div className="p-4 space-y-4">
                                 {factors.map(f => (
                                     <div key={f.key} className="space-y-1" data-testid={`factor-${f.key}`}>
@@ -207,7 +209,8 @@ export default function Risk() {
                             </div>
                         </Panel>
 
-                        <Panel id="risk-shocks" title="How it might react to shocks" description="Modelled change in price for each scenario, worst first">
+                        <Panel id="risk-shocks" title="How it might react to shocks" description="Modelled change in price for each scenario, worst first"
+                            info="Each scenario applies a market or sector move and scales it by this stock's sensitivity. Estimates for comparison, not predictions.">
                             {scenarios.length === 0 ? <EmptyState title="No scenarios for this stock" /> : (
                                 <Table>
                                     <THead><tr><Th>Scenario</Th><Th>Main driver</Th><Th numeric>Change</Th></tr></THead>
@@ -242,7 +245,7 @@ export default function Risk() {
                     </div>
 
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-                        <Panel id="risk-drawdown" title="Fall from peak, past year"
+                        <Panel id="risk-drawdown" title="Fall from peak, past year" info="0% means the price is at its highest so far; -20% means it is 20% below that high. Drawn from one year of daily closing prices."
                             description="Price as a share of its highest point so far (solid), then a modelled stress path (dashed)">
                             {/* Without price history the engine's series is synthetic, so it isn't charted */}
                             {!hasPrices || !riskData.drawdown_series?.length ? <EmptyState title={`No price history for ${activeTicker} yet.`} /> : (
@@ -265,7 +268,7 @@ export default function Risk() {
                             )}
                         </Panel>
 
-                        <Panel id="risk-peers" title="How it moves with peers"
+                        <Panel id="risk-peers" title="How it moves with peers" info="Correlation of daily returns over the past year: 1.00 always moves together, 0 unrelated, below 0 tends to move the opposite way."
                             description={corrData
                                 ? <>Sector: {corrData.sector || "unknown"}. Moves with the {corrData.benchmark_ticker || benchmark} at <span className="tabular-nums">{corrData.benchmark_correlation?.toFixed(2) ?? "—"}</span> (1.00 is in lockstep).</>
                                 : "Correlation of daily returns over the past year"}>

@@ -15,6 +15,8 @@ import { onPage, SECTIONS, sectionOf, type NavSection } from "@/layouts/nav"
 import { cn } from "@/lib/utils"
 
 const PUBLIC_ROUTES = ["/login", "/register"]
+// Each sidebar group keeps its own icon colour, so the three areas are told apart at a glance.
+const GROUP_COLOUR = { Market: "text-sec-market", Research: "text-sec-research", Wealth: "text-sec-wealth" } as const
 
 /** The sidebar: six sections; the current one (or, in the phone drawer, every one) opens to show its pages. */
 function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; expandAll: boolean }) {
@@ -29,9 +31,9 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
                     const link = (
                         <Link to={s.href} aria-current={active && !open ? "page" : undefined}
                             className={cn("flex items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors",
-                                active ? "bg-secondary font-bold text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                                active ? "bg-accent font-bold text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                                 !labels && "justify-center")}>
-                            <s.icon className="size-[18px] shrink-0" aria-hidden="true" />
+                            <s.icon className={cn("size-[18px] shrink-0", GROUP_COLOUR[s.group])} aria-hidden="true" />
                             {labels ? s.name : <span className="sr-only">{s.name}</span>}
                         </Link>
                     )
@@ -47,7 +49,7 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
                                             <li key={p.href}>
                                                 <Link to={p.href} aria-current={here ? "page" : undefined}
                                                     className={cn("block rounded-md px-2 py-1.5 text-[13px] transition-colors",
-                                                        here ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                                                        here ? "bg-accent/60 font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
                                                     {p.name}
                                                 </Link>
                                             </li>
@@ -181,10 +183,12 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                     </button>
                     <div className="ml-auto flex items-center gap-1 md:gap-2 shrink-0">
                         <DataFreshness />
-                        <Button variant="outline" size="sm" onClick={() => setChatOpen(true)} aria-label="Open research assistant" className="gap-1.5">
-                            <MessageSquare /><span className="hidden sm:inline">Ask</span>
-                        </Button>
-                        <Tip label={theme === "dark" ? "Light theme" : "Dark theme"}>
+                        <Tip label="Ask the research assistant about any stock, fund or your portfolio">
+                            <Button variant="outline" size="sm" onClick={() => setChatOpen(true)} aria-label="Open research assistant" className="gap-1.5">
+                                <MessageSquare /><span className="hidden sm:inline">Ask</span>
+                            </Button>
+                        </Tip>
+                        <Tip label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}>
                             <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className="hidden sm:inline-flex" aria-label="Switch light or dark theme">
                                 {theme === "dark" ? <Sun /> : <Moon />}
                             </Button>

@@ -150,7 +150,7 @@ export default function Markets() {
                     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
                         <div className="space-y-6 lg:col-span-2">
                             {data.sector_indices && (
-                                <Panel id="sector-indices" title="Sector indices" description="NSE sector indices, best first">
+                                <Panel id="sector-indices" title="Sector indices" description="NSE sector indices, best first" info="Today's change in NSE's official sector indices, such as Nifty Bank and Nifty IT.">
                                     <Table className="mt-2">
                                         <THead><tr><Th>Sector index</Th><Th numeric>Close</Th><Th numeric>1D</Th></tr></THead>
                                         <TBody>
@@ -172,7 +172,7 @@ export default function Markets() {
                         </div>
                         <div className="space-y-6">
                             {breadth && (
-                                <Panel id="breadth" title="Market breadth" description="Nifty 500 stocks up and down today">
+                                <Panel id="breadth" title="Market breadth" description="Nifty 500 stocks up and down today" info="How many stocks rose versus fell. More rising than falling means the move is broad, not carried by a few large stocks.">
                                     <div className="p-4">
                                         <StackedBar label="Market breadth" segments={[
                                             { label: "Up", pct: breadth.advances / breadthTotal * 100, className: "bg-q-risk-low" },
@@ -188,7 +188,7 @@ export default function Markets() {
                                 </Panel>
                             )}
                             {data.flows && (
-                                <Panel id="flows" title="Institutional flows" description={`Cash market, ₹ crore${flowDate ? `, ${flowDate}` : ""}. Net above zero means they bought more than they sold.`}>
+                                <Panel id="flows" title="Institutional flows" info="Net buying by foreign (FII/FPI) and domestic (DII) institutions in the cash market, as reported by NSE. Positive means they bought more than they sold." description={`Cash market, ₹ crore${flowDate ? `, ${flowDate}` : ""}. Net above zero means they bought more than they sold.`}>
                                     <dl className="grid grid-cols-1 gap-3 p-4 pt-3 sm:grid-cols-2">
                                         {data.flows.map(f => (
                                             <div key={f.category} className="rounded-lg bg-muted/60 p-3">
@@ -210,7 +210,7 @@ export default function Markets() {
                         {data.most_traded && data.most_traded.length > 0 && (
                             <Movers title="Most traded" rows={data.most_traded} note="Traded value in the last session, among tracked NSE stocks" />
                         )}
-                        <Panel id="sectors" title="Sectors" description="Average of tracked stocks in each sector">
+                        <Panel id="sectors" title="Sectors" description="Average of tracked stocks in each sector" info="A simple average of today's change across the stocks Quantara tracks in each sector, so it can differ from NSE's sector indices.">
                             {data.sectors.length === 0 ? <PanelMessage>No sector data yet.</PanelMessage> : (
                                 <Table>
                                     <THead><tr><Th>Sector</Th><Th numeric>Stocks</Th><Th numeric>Avg P/E</Th><Th numeric>Today</Th></tr></THead>

@@ -58,6 +58,7 @@ module.exports = {
         'q-warning': "hsl(var(--q-warning))",
         'q-surface': "hsl(var(--q-surface))",
         'q-border': "hsl(var(--q-border))",
+        sec: { market: "hsl(var(--sec-market))", research: "hsl(var(--sec-research))", wealth: "hsl(var(--sec-wealth))" },
       },
       fontFamily: {
         inter: ['Lato', 'ui-sans-serif', 'system-ui', 'sans-serif'],  // key kept: font-inter is the body font across the app
