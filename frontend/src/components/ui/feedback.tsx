@@ -1,5 +1,5 @@
 import type { ComponentType, ReactNode } from "react"
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from "lucide-react"
+import { AlertTriangle, CheckCircle2, Info, RotateCw, X, XCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const TONES = {
@@ -9,9 +9,20 @@ const TONES = {
     success: { icon: CheckCircle2, box: "border-q-risk-low/30 bg-q-risk-low/5", icon_: "text-q-risk-low" },
 } as const
 
-/** A message in the page flow: info, warning, error or success. Errors are announced (role="alert"). */
-export function Notice({ tone = "info", title, children, action, onDismiss, className, role }: {
-    tone?: keyof typeof TONES; title?: ReactNode; children?: ReactNode; action?: ReactNode; onDismiss?: () => void; className?: string
+/** "Try again" for something that failed to load. */
+export function RetryButton({ onRetry }: { onRetry: () => void }) {
+    return (
+        <button type="button" onClick={onRetry}
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <RotateCw className="size-3.5" aria-hidden="true" />Try again
+        </button>
+    )
+}
+
+/** A message in the page flow: info, warning, error or success. Errors are announced (role="alert").
+ *  `onRetry` adds a "Try again" button (in place of `action`). */
+export function Notice({ tone = "info", title, children, action, onRetry, onDismiss, className, role }: {
+    tone?: keyof typeof TONES; title?: ReactNode; children?: ReactNode; action?: ReactNode; onRetry?: () => void; onDismiss?: () => void; className?: string
     /** Defaults to alert for errors and status otherwise; "note" for static remarks that needn't be announced. */
     role?: "alert" | "status" | "note"
 }) {
@@ -23,7 +34,7 @@ export function Notice({ tone = "info", title, children, action, onDismiss, clas
                 {title && <p className="font-medium text-foreground">{title}</p>}
                 {children && <div className="text-muted-foreground [&_a]:text-primary [&_a]:underline-offset-2 hover:[&_a]:underline">{children}</div>}
             </div>
-            {action && <div className="shrink-0">{action}</div>}
+            {(action || onRetry) && <div className="shrink-0">{action ?? (onRetry && <RetryButton onRetry={onRetry} />)}</div>}
             {onDismiss && (
                 <button type="button" onClick={onDismiss} aria-label="Dismiss" className="-m-1 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     <X className="size-4" aria-hidden="true" />

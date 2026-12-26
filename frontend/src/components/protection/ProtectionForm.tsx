@@ -27,7 +27,7 @@ function Describe({ onDraft }: { onDraft: (d: ProfileDraft) => void }) {
                 <Button variant="outline" size="sm" disabled={text.trim().length < 10} loading={run.isPending} onClick={() => run.mutate(text.trim(), { onSuccess: onDraft })}>
                     <Sparkles aria-hidden="true" />{run.isPending ? "Reading…" : "Fill the form"}
                 </Button>
-                <span className="text-xs text-muted-foreground">English, Hindi or Hinglish. Check every field before saving.</span>
+                <span className="text-xs text-muted-foreground">{text.trim().length < 10 ? "Write a sentence or two about your household to use this." : "English, Hindi or Hinglish. Check every field before saving."}</span>
             </div>
             {run.isError && <Notice tone="error">Couldn't read that right now; fill the form below instead.</Notice>}
         </div>

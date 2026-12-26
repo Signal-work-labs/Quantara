@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { SkeletonRows } from "@/components/ui/feedback"
+import { RetryButton, SkeletonRows } from "@/components/ui/feedback"
 import { InfoTip } from "@/components/ui/info"
 import { cn } from "@/lib/utils"
 
@@ -32,7 +32,13 @@ export function PanelSkeleton({ rows = 3 }: { rows?: number }) {
     return <SkeletonRows rows={rows} />
 }
 
-/** A short message in place of content: empty, or failed. */
-export function PanelMessage({ children, alert = false }: { children: ReactNode; alert?: boolean }) {
-    return <p role={alert ? "alert" : undefined} className={cn("px-4 py-4 text-sm", alert ? "text-q-risk-high" : "text-muted-foreground")}>{children}</p>
+/** A short message in place of content: empty, or failed. With `onRetry`, a failure offers to load it again. */
+export function PanelMessage({ children, alert = false, onRetry }: { children: ReactNode; alert?: boolean; onRetry?: () => void }) {
+    const text = <p role={alert ? "alert" : undefined} className={cn("text-sm", alert ? "text-q-risk-high" : "text-muted-foreground")}>{children}</p>
+    if (!onRetry) return <div className="px-4 py-4">{text}</div>
+    return (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4">
+            {text}<RetryButton onRetry={onRetry} />
+        </div>
+    )
 }

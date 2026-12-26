@@ -11,13 +11,13 @@ const yieldText = (v: number | null) => v == null ? "—" : `${v.toFixed(2)}%`
 /** On the Portfolios page: what your stocks paid over the last 12 months at the shares you hold now, what's declared
  *  and coming, and which stocks pay nothing. */
 export default function DividendIncome() {
-    const { data, isLoading, isError } = useDividends()
+    const { data, isLoading, isError, refetch } = useDividends()
     const totals = data?.totals ?? [], payers = data?.payers ?? [], upcoming = data?.upcoming ?? [], nonPayers = data?.non_payers ?? []
     return (
         <Panel id="dividends" info="Each dividend per share paid in the last 12 months, times the shares you hold now. It is not what you actually received if you bought or sold in between." title="Dividend income"
             description="Paid over the last 12 months, across every portfolio.">
             {isLoading ? <PanelSkeleton rows={4} />
-                : isError || !data ? <div className="p-4"><Notice tone="error">Couldn't load dividends.</Notice></div>
+                : isError || !data ? <div className="p-4"><Notice tone="error" onRetry={() => void refetch()}>Couldn't load dividends.</Notice></div>
                 : !totals.length ? <EmptyState title="No stocks with share counts yet" />
                 : (
                     <div className="p-4 space-y-4">

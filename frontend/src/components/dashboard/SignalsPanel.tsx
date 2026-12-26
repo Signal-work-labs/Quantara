@@ -16,11 +16,11 @@ const SHOWN = 8
 
 /** The newest market signals (deals, pledges, promoter stake changes), in words. */
 export default function SignalsPanel() {
-    const { data: signals = [], isLoading, isError } = useSignals()
+    const { data: signals = [], isLoading, isError, refetch } = useSignals()
     return (
         <Panel id="recent-signals" title="Recent signals" info="Bulk and block deals, promoter pledges and stake changes, from exchange disclosures. A signal says something happened, not whether to buy or sell." description="Bulk and block deals, promoter pledges and stake changes, newest first"
             action={<Button asChild variant="link" size="xs"><Link to="/signals">All signals</Link></Button>}>
-            {isLoading ? <PanelSkeleton rows={4} /> : isError ? <PanelMessage alert>Couldn't load signals.</PanelMessage> : signals.length === 0 ? (
+            {isLoading ? <PanelSkeleton rows={4} /> : isError ? <PanelMessage alert onRetry={() => void refetch()}>Couldn't load signals.</PanelMessage> : signals.length === 0 ? (
                 <PanelMessage>No signals in the last few days.</PanelMessage>
             ) : (
                 <ul className="divide-y divide-border">

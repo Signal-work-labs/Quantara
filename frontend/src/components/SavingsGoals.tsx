@@ -35,7 +35,7 @@ function Summary({ g }: { g: SavingsGoal }) {
 /** On the Calculators page: goals other than retirement (a house, education, a car), each with what's already set aside
  *  for it, which retirement then doesn't count. */
 export default function SavingsGoals() {
-    const { data, isLoading, isError } = useSavingsGoals()
+    const { data, isLoading, isError, refetch } = useSavingsGoals()
     const save = useSaveSavingsGoals()
     const goals = Array.isArray(data?.goals) ? data.goals : []
     const [form, setForm] = useState<Form>(blank)
@@ -61,7 +61,7 @@ export default function SavingsGoals() {
             description="A house, education, a car: what each costs today and when you need it.">
             {isLoading ? <PanelSkeleton rows={2} /> : (
                 <div className="p-4 space-y-4">
-                    {isError && <Notice tone="error">Couldn't load your goals.</Notice>}
+                    {isError && <Notice tone="error" onRetry={() => void refetch()}>Couldn't load your goals.</Notice>}
                     {goals.length > 0 && (
                         <ul className="divide-y divide-border -mx-4 border-y border-border">
                             {goals.map((g, i) => (

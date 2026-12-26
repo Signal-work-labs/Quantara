@@ -30,7 +30,7 @@ export default function Deals() {
     const [query, setQuery] = useState("")
     const [mineOnly, setMineOnly] = useState(false)
     const { data: watchlist = [] } = useWatchlist()
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ["deals", days],
         queryFn: async () => (await apiClient.get<Deal[]>("/market/deals", { params: { days } })).data,
         refetchInterval: 30 * 60_000,
@@ -57,7 +57,7 @@ export default function Deals() {
             <Panel id="deal-list" title={data ? `${rows.length} deal${rows.length === 1 ? "" : "s"}` : "Deals"}
                 description={data ? <>Bought <span className="tabular-nums text-q-risk-low">{crore(totals.BUY)}</span>, sold <span className="tabular-nums text-q-risk-high">{crore(totals.SELL)}</span>{rows.length > 500 ? ". Showing the first 500; narrow by search or type." : ". Your watchlist stocks are highlighted."}</> : undefined}>
             {isLoading && <PanelSkeleton rows={6} />}
-            {isError && <PanelMessage alert>Couldn't load deals.</PanelMessage>}
+            {isError && <PanelMessage alert onRetry={() => void refetch()}>Couldn't load deals.</PanelMessage>}
             {data && (
                 <Table label="Deals">
                     <THead><tr>

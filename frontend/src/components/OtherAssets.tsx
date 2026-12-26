@@ -9,6 +9,7 @@ import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { type AssetKind, type OtherAsset, useDeleteAsset, useOtherAssets, useSaveAsset } from "@/hooks/usePortfolios"
 import { apiErrorDetail } from "@/lib/api"
 import { money } from "@/lib/money"
+import { fullDay } from "@/lib/format"
 
 const KINDS: { value: AssetKind; label: string }[] = [
     { value: "fd", label: "Fixed deposit" }, { value: "ppf", label: "PPF" }, { value: "epf", label: "EPF" },
@@ -20,7 +21,7 @@ const blank = { kind: "fd" as AssetKind, name: "", amount: "", as_of: today(), r
 
 /** On the Portfolios page: savings held outside the app (FDs, PPF, EPF, gold, cash), so net worth covers everything. */
 export default function OtherAssets() {
-    const { data, isLoading, isError } = useOtherAssets()
+    const { data, isLoading, isError, refetch } = useOtherAssets()
     const save = useSaveAsset(), remove = useDeleteAsset()
     const [form, setForm] = useState(blank)
     const [editing, setEditing] = useState<number | null>(null)
@@ -44,7 +45,7 @@ export default function OtherAssets() {
             description="FDs, PPF, EPF, gold and cash held outside these portfolios.">
             {isLoading ? <PanelSkeleton rows={2} /> : (
                 <div className="p-4 space-y-4">
-                    {isError && <Notice tone="error">Couldn't load your other savings.</Notice>}
+                    {isError && <Notice tone="error" onRetry={() => void refetch()}>Couldn't load your other savings.</Notice>}
                     {assets.length > 0 && (
                         <Table className="-mx-4 w-[calc(100%+2rem)]">
                             <THead><tr><Th>Saving</Th><Th numeric>Value now</Th><Th className="w-20"><span className="sr-only">Actions</span></Th></tr></THead>
@@ -54,8 +55,8 @@ export default function OtherAssets() {
                                         <Td rowHeader>
                                             {a.name}
                                             <span className="block text-xs text-muted-foreground">
-                                                {KINDS.find(k => k.value === a.kind)?.label} · {money(a.amount, "INR")} on {a.as_of}{a.rate_pct != null && GROWS.has(a.kind) ? ` at ${a.rate_pct}% a year` : ""}
-                                                {a.matures_on && GROWS.has(a.kind) && ` · ${a.matures_on < today() ? "matured" : "matures"} ${a.matures_on}`}
+                                                {KINDS.find(k => k.value === a.kind)?.label} · {money(a.amount, "INR")} on {fullDay(a.as_of)}{a.rate_pct != null && GROWS.has(a.kind) ? ` at ${a.rate_pct}% a year` : ""}
+                                                {a.matures_on && GROWS.has(a.kind) && ` · ${a.matures_on < today() ? "matured" : "matures"} ${fullDay(a.matures_on)}`}
                                                 {a.kind === "gold" && (a.tracks_gold ? " · at today's gold price" : " · as entered (no gold price for that date)")}
                                             </span>
                                         </Td>

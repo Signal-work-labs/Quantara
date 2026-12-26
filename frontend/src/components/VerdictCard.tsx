@@ -3,6 +3,7 @@ import { Link } from "react-router-dom"
 import apiClient from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { dataCallLabel, investor } from "@/lib/verdict"
+import { fullDay } from "@/lib/format"
 
 interface Verdict {
     verdict: "Buy" | "Hold" | "Avoid" | "Unrated"
@@ -182,7 +183,7 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
                                             {input.source_url ? (
                                                 <a href={input.source_url} target="_blank" rel="noreferrer" className="underline underline-offset-2">{input.source}</a>
                                             ) : input.source}
-                                            {input.as_of && <> · <time dateTime={input.as_of}>{input.as_of}</time></>}
+                                            {input.as_of && <> · <time dateTime={input.as_of}>{fullDay(input.as_of)}</time></>}
                                             {input.basis && <> · {input.basis}</>}
                                         </div>
                                     )}

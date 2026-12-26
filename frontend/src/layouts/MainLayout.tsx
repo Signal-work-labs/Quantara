@@ -79,7 +79,7 @@ function SectionLinks({ section, path }: { section: NavSection | undefined; path
                     return (
                         <li key={p.href} className="shrink-0">
                             <Link to={p.href} aria-current={here ? "page" : undefined}
-                                className={cn("block rounded-full border px-3 py-1 text-[13px]",
+                                className={cn("block rounded-full border px-3 py-1.5 text-[13px]",
                                     here ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                                 {p.name}
                             </Link>

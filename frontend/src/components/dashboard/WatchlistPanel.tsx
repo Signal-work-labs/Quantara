@@ -14,13 +14,13 @@ const exchange = (ticker: string) => (ticker.endsWith(".NS") ? "NSE" : ticker.en
 
 /** Stocks the user starred: where each price comes from and whether it's current, today's move and how risky each is. */
 export default function WatchlistPanel() {
-    const { data: items = [], isLoading, isError } = useWatchlist()
+    const { data: items = [], isLoading, isError, refetch } = useWatchlist()
     const day = useSessionLabel()
     const open = useDataHealth().data?.market_state === "open"
     return (
         <Panel id="watchlist" info="Star a stock on its page to add it here. Last verified means a fresh price wasn't available, so the last confirmed one is shown." title="Watchlist" description="Stocks you've starred"
             action={<Button asChild variant="link" size="xs"><Link to="/explorer">Find stocks</Link></Button>}>
-            {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load your watchlist.</PanelMessage> : items.length === 0 ? (
+            {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert onRetry={() => void refetch()}>Couldn't load your watchlist.</PanelMessage> : items.length === 0 ? (
                 <EmptyState icon={Star} title="Nothing starred yet">Star a stock on its page or in Find stocks to follow it here.</EmptyState>
             ) : (
                 <Table className="mt-2">

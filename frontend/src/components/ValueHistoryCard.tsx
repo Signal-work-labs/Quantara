@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import apiClient from "@/lib/api"
 import Panel from "@/components/Panel"
+import { Skeleton } from "@/components/ui/feedback"
 import { Segmented } from "@/components/ui/tabs"
 import { money, pct, tone } from "@/lib/money"
 
@@ -78,7 +79,7 @@ export default function ValueHistoryCard({ portfolioId }: { portfolioId?: number
                     items={[{ value: "return", label: "Return" }, { value: "value", label: "Value" }]} />
             )}>
             <div className="px-4 py-3 space-y-6 text-sm">
-                {isLoading ? <p className="text-muted-foreground">Loading…</p>
+                {isLoading ? <Skeleton className="h-48" />
                     : isError || (data && !Array.isArray(data)) ? <p className="text-muted-foreground">Value history unavailable.</p>
                     : ready.length === 0 ? (
                         <p className="text-muted-foreground">

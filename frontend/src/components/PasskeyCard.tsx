@@ -7,6 +7,7 @@ import api, { apiErrorDetail } from "@/lib/api"
 import { Switch } from "@/components/ui/switch"
 import { useAuth } from "@/context/AuthContext"
 import { addPasskey, passkeySupported, setAppLock } from "@/lib/passkeys"
+import { fullDay } from "@/lib/format"
 
 interface PasskeyStatus {
     available: boolean
@@ -76,7 +77,7 @@ export default function PasskeyCard() {
                     <ul className="divide-y divide-border">
                         {data.keys.map(key => (
                             <li key={key.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                <div>{key.label}<span className="block text-xs text-muted-foreground">Added {key.created_at}</span></div>
+                                <div>{key.label}<span className="block text-xs text-muted-foreground">Added {fullDay(key.created_at)}</span></div>
                                 <Button variant="outline" size="sm" disabled={busy} onClick={() => pick(key)} aria-label={`Remove ${key.label}`}>Remove</Button>
                             </li>
                         ))}

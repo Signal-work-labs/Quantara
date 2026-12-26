@@ -7,6 +7,7 @@ import { Change } from "@/components/ui/data"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { verdictTone } from "@/lib/tone"
 import Panel from "@/components/Panel"
+import { SkeletonRows } from "@/components/ui/feedback"
 
 interface Outcome {
     verdict: "Buy" | "Hold" | "Avoid"
@@ -50,7 +51,7 @@ export default function TrackRecordCard() {
             }>
             <div className="px-4 py-3 text-sm">
                 {isLoading ? (
-                    <p className="text-muted-foreground">Loading…</p>
+                    <SkeletonRows rows={3} className="p-0" />
                 ) : isError || !data || !Array.isArray(data.verdicts) ? (
                     <p className="text-muted-foreground">Track record unavailable.</p>
                 ) : data.verdicts.length === 0 ? (

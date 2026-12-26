@@ -12,7 +12,7 @@ export function InfoTip({ about, children }: { about: string; children: ReactNod
                 aria-label={`About ${about}`}
                 onPointerEnter={e => e.pointerType === "mouse" && setOpen(true)}
                 onPointerLeave={e => e.pointerType === "mouse" && setOpen(false)}
-                className="inline-flex size-5 shrink-0 items-center justify-center rounded-full align-middle text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                className="relative inline-flex size-5 shrink-0 items-center justify-center rounded-full [@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:-inset-3 [@media(pointer:coarse)]:after:content-[''] align-middle text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 <Info className="size-3.5" aria-hidden="true" />
             </Popover.Trigger>
             <Popover.Portal>

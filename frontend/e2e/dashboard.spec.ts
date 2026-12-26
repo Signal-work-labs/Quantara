@@ -323,3 +323,22 @@ test('on a holiday the header says NSE is closed and moves are labelled by their
   await expect(watchlist.getByRole('columnheader', { name: 'Change, 24 Dec' })).toBeVisible();
   await expect(watchlist.getByText('NSE · Last close')).toBeVisible();
 });
+
+test('a section that fails to load offers to try again', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('quantara_user', JSON.stringify({ id: '1', email: 'analyst@quantara.com' })));
+  await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  let down = true;
+  await page.route('**/api/v1/watchlist/**', route => {
+    if (route.request().url().includes('alerts')) return route.fulfill({ json: { alerts: [], unread_count: 0 } });
+    return down ? route.fulfill({ status: 500, json: { detail: 'down' } })
+      : route.fulfill({ json: { items: [{ ticker: 'EXAMPLE.NS', name: 'Example Limited', price: 100, change_pct: 1.2 }] } });
+  });
+
+  await page.goto('/');
+  const watchlist = page.getByRole('region', { name: 'Watchlist', exact: true });
+  await expect(watchlist.getByRole('alert')).toHaveText("Couldn't load your watchlist.");
+  down = false;
+  await watchlist.getByRole('button', { name: 'Try again' }).click();
+  await expect(watchlist).toContainText('Example Limited');
+});
