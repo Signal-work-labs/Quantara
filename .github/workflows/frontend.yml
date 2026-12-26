@@ -34,8 +34,11 @@ jobs:
       - name: Type check
         run: pnpm exec tsc -b
       - run: pnpm lint
-      - run: pnpm build
+      - run: PUBLIC_SITE_URL=https://quantara.signalworklabs.dev pnpm build
+      - name: Public calculator unit and static SEO tests
+        run: node --test site/calculators.test.mjs
       - name: E2E (API is mocked in the specs)
         run: |
           pnpm exec playwright install --with-deps chromium
           pnpm test:e2e
+          pnpm exec playwright test --config site/playwright.config.mjs

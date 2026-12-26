@@ -2,7 +2,9 @@
 // the app. Everything else on the site stays behind sign-in. Run after `vite build`.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, copyFileSync } from "node:fs"
 import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import ts from "typescript"
+import { CALCULATOR_BASE, PUBLIC_CALCULATORS, publicFields, validatePublicInput } from "./calculator-content.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const dist = join(here, "..", "dist")
@@ -34,7 +36,7 @@ function readPage(file) {
 
 const LOGO = `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`
 
-function layout({ title, description, path, body, current }) {
+function layout({ title, description, path, body, current, script = false }) {
     const url = origin + path
     const nav = (href, label) => `<a href="${href}"${current === href ? ' aria-current="page"' : ""}>${label}</a>`
     return `<!doctype html>
@@ -63,6 +65,7 @@ function layout({ title, description, path, body, current }) {
     <a class="brand" href="/welcome/">${LOGO}<span>${BRAND}</span></a>
     <nav aria-label="Main">
       ${nav("/learn/", "Learn")}
+      ${nav(CALCULATOR_BASE, "Calculators")}
       ${SIGNUP_OPEN ? '<a href="/login">Sign in</a>' : ""}
       <a class="btn btn-sm" href="${JOIN.href}">${JOIN.label}</a>
     </nav>
@@ -74,9 +77,10 @@ ${body}
 <footer class="foot">
   <div class="wrap">
     <p><strong>${BRAND}</strong> is for learning and research. Nothing here is investment advice or a recommendation to buy or sell. Market data may be delayed. Past returns don't predict future ones.</p>
-    <p><a href="/welcome/">Home</a> · <a href="/learn/">Learn</a> · <a href="/login">Sign in</a></p>
+    <p><a href="/welcome/">Home</a> · <a href="/learn/">Learn</a> · <a href="${CALCULATOR_BASE}">Calculators</a> · <a href="/login">Sign in</a></p>
   </div>
 </footer>
+${script ? '<script type="module" src="/site/calculators-client.js"></script>' : ""}
 </body>
 </html>
 `
@@ -122,10 +126,52 @@ write("learn", layout({
     body: `<div class="wrap"><div class="intro"><h1>Learn investing</h1><p class="lede">Short guides in plain English. Each one takes a few minutes and ends with where to see the idea on real stocks.</p></div>\n${lists}\n</div>`,
 }))
 
-const home = readPage(join(here, "welcome.html"))
-write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--learn-->", lists).replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>`).replace("<!--join-note-->", JOIN.note) }))
+// Compile only the shared investment math for the standalone public tools. No auth,
+// account hooks, tax models, network dependencies or React bundle are loaded.
+mkdirSync(join(dist, "site"), { recursive: true })
+const math = ts.transpileModule(readFileSync(join(here, "..", "src", "lib", "investment-calculators.ts"), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText
+const mathPath = join(dist, "site", "investment-calculators.js")
+writeFileSync(mathPath, math)
+const { INVESTMENT_CALCULATORS } = await import(pathToFileURL(mathPath).href)
+for (const asset of ["calculator-content.mjs", "calculators-client.mjs"]) copyFileSync(join(here, asset), join(dist, "site", asset.replace(/\.mjs$/, ".js")))
+const calcCard = p => `<li><a class="card" href="${CALCULATOR_BASE}${p.id}/"><span class="card-title">${esc(p.title)}</span><span class="card-text">${esc(p.description)}</span></a></li>`
+const calcList = `<ul class="cards">${PUBLIC_CALCULATORS.map(calcCard).join("")}</ul>`
+write(CALCULATOR_BASE, layout({
+    title: "Free investment calculators for India | Quantara by Signalwork Labs",
+    description: "Calculate SIP, lumpsum, CAGR, FD, SWP and retirement projections in rupees. Free tools with transparent formulas, no sign-in.",
+    path: CALCULATOR_BASE, current: CALCULATOR_BASE,
+    body: `<div class="wrap"><div class="intro"><h1>Investment calculators</h1><p class="lede">Explore six free calculators. Inputs stay in your browser; no account, data upload or API call is required. All projections are illustrative, not investment advice.</p></div>${calcList}<section class="block"><h2>Prefer to learn the concepts first?</h2><p><a href="/learn/">Read our investing guides</a> and check the assumptions before using a result.</p></section></div>`,
+}))
+for (const p of PUBLIC_CALCULATORS) {
+    const calc = INVESTMENT_CALCULATORS.find(c => c.id === p.id)
+    if (!calc) throw new Error(`Missing calculator ${p.id}`)
+    const fields = publicFields(calc, p)
+    if (fields.length !== Object.keys(p.fields).length) throw new Error(`Unknown public field for ${p.id}`)
+    const defaults = Object.fromEntries(fields.map(f => [f.key, f.initial]))
+    if (validatePublicInput(p, fields, defaults)) throw new Error(`Invalid defaults for ${p.id}`)
+    const rows = calc.compute(defaults)
+    const inputs = fields.map(f => `<div><label for="calc-${f.key}">${esc(f.label)}</label><input id="calc-${f.key}" type="number" inputmode="${f.step === 1 ? "numeric" : "decimal"}" min="${f.min}" max="${f.max}" step="${f.step}" value="${f.initial}" autocomplete="off"></div>`).join("")
+    const result = rows.map(r => `<div><dt>${esc(r.label)}</dt><dd>${esc(r.value)}</dd></div>`).join("")
+    const body = `<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="${CALCULATOR_BASE}">Calculators</a> / <span>${esc(p.title)}</span></nav>
+    <div class="intro"><h1>${esc(p.title)}</h1><p class="lede">${esc(p.description)}</p></div>
+    <div data-calculator="${p.id}">
+      <div class="calc-grid">
+        <section class="calc-panel" aria-labelledby="calc-inputs"><h2 id="calc-inputs">Your assumptions</h2><div class="calc-fields">${inputs}</div><button class="btn btn-ghost calc-reset" type="button" data-reset>Reset example</button></section>
+        <section class="calc-panel" aria-labelledby="calc-summary"><h2 id="calc-summary">Estimated result</h2><dl class="calc-results" data-results aria-live="polite">${result}</dl><p class="calc-error" role="status" data-error hidden></p><p class="calc-note">Illustrative, not guaranteed. No values are sent to a server.</p></section>
+      </div>
+    </div>
+    <noscript><p>The displayed figures are the default worked example. Enable JavaScript to edit assumptions and recalculate.</p></noscript>
+    <article class="prose narrow"><h2>How the calculation works</h2><p>${esc(p.formula)}</p><h2>What the result means</h2><p>${esc(p.explanation)}</p><h2>Worked example</h2><p>${fields.map(f => `${esc(f.label)}: ${f.initial.toLocaleString("en-IN")}`).join("; ")}. Under those assumptions: ${rows.map(r => `${esc(r.label)}: ${esc(r.value)}`).join("; ")}.</p></article>
+    <section class="block" aria-label="Other calculators"><h2>Other investment calculators</h2><ul class="cards">${PUBLIC_CALCULATORS.filter(q => q.id !== p.id).map(calcCard).join("")}</ul></section><aside class="cta"><h2>Go further with Quantara</h2><p>Explore our stock and fund research tools, or read a guide before making decisions.</p><a class="btn" href="/learn/">Learn investing</a> <a class="btn btn-ghost" href="${JOIN.href}">${JOIN.label}</a></aside></div>`
+    write(`${CALCULATOR_BASE}${p.id}`, layout({ title: `${p.title} India | Quantara by Signalwork Labs`, description: p.description, path: `${CALCULATOR_BASE}${p.id}/`, current: CALCULATOR_BASE, body, script: true }))
+}
 
-const urls = ["/welcome/", "/learn/", ...pages.map((p) => `/learn/${p.slug}/`)]
+const home = readPage(join(here, "welcome.html"))
+write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--learn-->", `<section class="block"><h2>Free investment calculators</h2><p>Try public tools without signing in.</p>${calcList}</section>` + lists).replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>`).replace("<!--join-note-->", JOIN.note) }))
+
+const urls = ["/welcome/", "/learn/", ...pages.map((p) => `/learn/${p.slug}/`), CALCULATOR_BASE, ...PUBLIC_CALCULATORS.map(p => `${CALCULATOR_BASE}${p.id}/`)]
 if (origin) {
     writeFileSync(join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join("\n")}\n</urlset>\n`)
     writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`)
