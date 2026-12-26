@@ -1,5 +1,13 @@
 import { Navigate, useLocation } from "react-router-dom"
 import { useAuth } from "@/context/AuthContext"
+import { useUserProfile } from "@/hooks/useUserProfile"
+
+/** sessionStorage: "Skip for now" on first-login setup, asked again next session */
+export const SETUP_SKIPPED = "quantara_setup_skipped"
+/** sessionStorage: where to go after Google sign-in, which leaves the app and loses router state */
+export const AFTER_SIGN_IN = "quantara_after_sign_in"
+// Pages that work before setup: the setup itself, Account (same form), and OAuth consent mid-flow
+const BEFORE_SETUP = ["/setup", "/account", "/oauth/consent"]
 
 interface ProtectedRouteProps {
     children: React.ReactNode
@@ -27,6 +35,16 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
         return <Navigate to="/login" state={{ from: location }} replace />
     }
 
+    return <SetupGate>{children}</SetupGate>
+}
+
+/** First sign-in (no risk level chosen yet) goes to setup first, then on to where it was headed. */
+function SetupGate({ children }: ProtectedRouteProps) {
+    const { data: profile } = useUserProfile()
+    const location = useLocation()
+    if (profile?.risk_level === null && !BEFORE_SETUP.includes(location.pathname) && !sessionStorage.getItem(SETUP_SKIPPED)) {
+        return <Navigate to="/setup" state={{ from: location }} replace />
+    }
     return <>{children}</>
 }
 
