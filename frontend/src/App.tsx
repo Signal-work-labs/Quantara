@@ -49,6 +49,7 @@ const SharedChat = lazy(() => import("@/pages/SharedChat"))
 const Settings = lazy(() => import("@/pages/Settings"))
 const OAuthConsent = lazy(() => import("@/pages/OAuthConsent"))
 const Account = lazy(() => import("@/pages/Account"))
+const Setup = lazy(() => import("@/pages/Setup"))
 
 // An address that matches no page (typed, or an old link) said nothing at all: a blank screen
 function NotFound() {
@@ -110,6 +111,7 @@ function App() {
                   <Route path="/settings" element={<ProtectedRoute><Settings /></ProtectedRoute>} />
                   <Route path="/oauth/consent" element={<ProtectedRoute><OAuthConsent /></ProtectedRoute>} />
                   <Route path="/account" element={<ProtectedRoute><Account /></ProtectedRoute>} />
+                  <Route path="/setup" element={<ProtectedRoute><Setup /></ProtectedRoute>} />
                   <Route path="/login" element={<GuestRoute><Login /></GuestRoute>} />
                   <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
                   <Route path="/reset-password" element={<ResetPassword />} />

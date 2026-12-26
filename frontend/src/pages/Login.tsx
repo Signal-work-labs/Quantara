@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
+import { AFTER_SIGN_IN } from "@/components/ProtectedRoute"
 import AuthLayout, { AuthError, AuthField } from "@/components/AuthLayout"
 import { Button } from "@/components/ui/button"
 import { api, apiErrorDetail, refreshAccessToken } from "@/lib/api"
@@ -18,7 +19,9 @@ const GOOGLE_ERRORS: Record<string, string> = {
 
 export default function Login() {
     const { login } = useAuth()
-    const [params, setParams] = useSearchParams()
+    const [params] = useSearchParams()
+    const location = useLocation()
+    const navigate = useNavigate()
     const google = params.get("google")  // set when Google sign-in sends the browser back here
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
@@ -45,7 +48,10 @@ export default function Login() {
 
     useEffect(() => {
         if (!google) return
-        setParams({}, { replace: true })
+        // Back from Google: restore where sign-in was headed (saved on the button click), only a same-site path
+        const saved = sessionStorage.getItem(AFTER_SIGN_IN)
+        const from = google === "done" && saved && /^\/(?![/\\])/.test(saved) ? new URL(saved, window.location.origin) : null
+        navigate("/login", { replace: true, state: from ? { from: { pathname: from.pathname, search: from.search } } : null })
         if (google !== "done") return
         // The server set the session cookie on the way back; trade it for an access token
         refreshAccessToken().then(completeSignIn)
@@ -128,7 +134,12 @@ export default function Login() {
                 <Button type="submit" className="w-full" disabled={isLoading}>{isLoading ? "Signing in…" : "Sign in"}</Button>
                 {googleEnabled && (
                     <Button type="button" variant="outline" className="w-full" disabled={isLoading}
-                        onClick={() => window.location.assign(`${api.defaults.baseURL}/auth/google/start`)}>
+                        onClick={() => {
+                            const from = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
+                            if (from?.pathname) sessionStorage.setItem(AFTER_SIGN_IN, from.pathname + (from.search ?? ""))
+                            else sessionStorage.removeItem(AFTER_SIGN_IN)
+                            window.location.assign(`${api.defaults.baseURL}/auth/google/start`)
+                        }}>
                         Continue with Google
                     </Button>
                 )}

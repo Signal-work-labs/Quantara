@@ -136,3 +136,55 @@ test.describe('phone layout', () => {
     await expect.poll(offscreen).toBe(true);
   });
 });
+
+const newUser = { id: 1, email: 'analyst@quantara.com', risk_level: null, volatility_tolerance: null, investment_horizon: null, sector_preferences: null };
+
+test('first sign-in asks for a risk profile, explains each level, then goes on to the page asked for', async ({ page }) => {
+  await signedIn(page);
+  let profile: Record<string, unknown> = { ...newUser };
+  let saved: Record<string, unknown> | null = null;
+  await page.route('**/api/v1/users/me', route => route.fulfill({ json: profile }));
+  await page.route('**/api/v1/users/risk-profile', route => {
+    saved = route.request().postDataJSON();
+    profile = { ...profile, ...saved };
+    return route.fulfill({ json: profile });
+  });
+  await page.goto('/plan');
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.getByRole('heading', { name: 'Set up your account' })).toBeVisible();
+  await page.getByRole('button', { name: 'About risk levels' }).click();
+  await expect(page.getByRole('tooltip').or(page.getByRole('dialog'))).toContainText('Conservative: You want steadier value');
+  await page.keyboard.press('Escape');
+  await page.getByRole('radio', { name: 'Conservative' }).or(page.getByRole('button', { name: 'Conservative' })).first().click();
+  await expect(page.getByText('Fits stocks with a risk score up to 33/100')).toBeVisible();
+  await page.getByRole('button', { name: 'Save and continue' }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+  expect(saved).toMatchObject({ risk_level: 'Conservative' });
+  await page.goto('/');  // set up now: no more detours
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('"Skip for now" leaves setup for this session', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/users/me', route => route.fulfill({ json: newUser }));
+  await page.goto('/events');
+  await expect(page).toHaveURL(/\/setup$/);
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(page).toHaveURL(/\/events$/);
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('Google sign-in comes back to the page that asked for it', async ({ page }) => {
+  await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
+  await page.route('**/api/v1/watchlist/**', route =>
+    route.fulfill({ json: route.request().url().includes('alerts') ? { alerts: [], unread_count: 0 } : { items: [] } }));
+  await page.route('**/api/v1/auth/google/enabled', route => route.fulfill({ json: { enabled: true } }));
+  await page.route('**/api/v1/auth/google/start', route => route.fulfill({ status: 303, headers: { location: new URL('/login?google=done', page.url()).href } }));
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/users/me', route => route.fulfill({ json: { ...newUser, risk_level: 'Moderate' } }));
+  await page.goto('/plan');
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole('button', { name: /Google/ }).click();
+  await expect(page).toHaveURL(/\/plan$/);
+});
