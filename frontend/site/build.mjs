@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 import ts from "typescript"
 import { CALCULATOR_BASE, PUBLIC_CALCULATORS, publicFields, validatePublicInput } from "./calculator-content.mjs"
+import { RESEARCH_BASE, RESEARCH_TOOLS, validateResearch } from "./research-content.mjs"
 
 const here = dirname(fileURLToPath(import.meta.url))
 const dist = join(here, "..", "dist")
@@ -66,6 +67,7 @@ function layout({ title, description, path, body, current, script = false }) {
     <nav aria-label="Main">
       ${nav("/learn/", "Learn")}
       ${nav(CALCULATOR_BASE, "Calculators")}
+      ${nav(RESEARCH_BASE, "Research tools")}
       ${SIGNUP_OPEN ? '<a href="/login">Sign in</a>' : ""}
       <a class="btn btn-sm" href="${JOIN.href}">${JOIN.label}</a>
     </nav>
@@ -77,10 +79,10 @@ ${body}
 <footer class="foot">
   <div class="wrap">
     <p><strong>${BRAND}</strong> is for learning and research. Nothing here is investment advice or a recommendation to buy or sell. Market data may be delayed. Past returns don't predict future ones.</p>
-    <p><a href="/welcome/">Home</a> · <a href="/learn/">Learn</a> · <a href="${CALCULATOR_BASE}">Calculators</a> · <a href="/login">Sign in</a></p>
+    <p><a href="/welcome/">Home</a> · <a href="/learn/">Learn</a> · <a href="${CALCULATOR_BASE}">Calculators</a> · <a href="${RESEARCH_BASE}">Research tools</a> · <a href="/login">Sign in</a></p>
   </div>
 </footer>
-${script ? '<script type="module" src="/site/calculators-client.js"></script>' : ""}
+${script === "research" ? '<script type="module" src="/site/research-client.js"></script>' : script ? '<script type="module" src="/site/calculators-client.js"></script>' : ""}
 </body>
 </html>
 `
@@ -170,10 +172,44 @@ for (const p of PUBLIC_CALCULATORS) {
     write(`${CALCULATOR_BASE}${p.id}`, layout({ title: `${p.title} India | Quantara by Signalwork Labs`, description: p.description, path: `${CALCULATOR_BASE}${p.id}/`, current: CALCULATOR_BASE, body, script: true }))
 }
 
-const home = readPage(join(here, "welcome.html"))
-write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--learn-->", `<section class="block"><h2>Free investment calculators</h2><p>Try public tools without signing in.</p>${calcList}</section>` + lists).replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>`).replace("<!--join-note-->", JOIN.note) }))
+// Public research examples and worksheet inputs remain in the browser.
+for (const asset of ["research-content.mjs", "research-client.mjs"]) copyFileSync(join(here, asset), join(dist, "site", asset.replace(/\.mjs$/, ".js")))
+const researchCard = p => `<li><a class="card" href="${RESEARCH_BASE}${p.id}/"><span class="card-title">${esc(p.title)}</span><span class="card-text">${esc(p.description)}</span></a></li>`
+const researchList = `<ul class="cards">${RESEARCH_TOOLS.map(researchCard).join("")}</ul>`
+write(RESEARCH_BASE, layout({
+    title: "Indian stock and fund research tools | Quantara by Signalwork Labs",
+    description: "Free public stock research checklist, mutual fund comparison worksheet and portfolio allocation tool. Worked examples, clear formulas and source links.",
+    path: RESEARCH_BASE, current: RESEARCH_BASE,
+    body: `<div class="wrap"><div class="intro"><h1>Investment research tools</h1><p class="lede">Explore public tools to investigate companies, compare fund figures and understand an asset mix. The starting figures are fictional, and your inputs stay in your browser. Nothing here is a recommendation.</p></div>${researchList}${planCta}<section class="block"><h2>Estimate future values</h2><p><a href="${CALCULATOR_BASE}">Try the six investment calculators</a> for fixed-return scenarios.</p></section></div>`,
+}))
+for (const p of RESEARCH_TOOLS) {
+    const defaults = Object.fromEntries(p.fields.map(f => [f.key, f.initial]))
+    if (validateResearch(p, defaults)) throw new Error(`Invalid defaults for ${p.id}`)
+    const rows = p.results(defaults)
+    const inputs = p.fields.map(f => `<div><label for="research-${f.key}">${esc(f.label)}</label><input id="research-${f.key}" type="number" inputmode="${f.step === 1 ? "numeric" : "decimal"}" min="${f.min}" max="${f.max}" step="${f.step}" value="${f.initial}" autocomplete="off"></div>`).join("")
+    const result = rows.map(r => `<div><dt>${esc(r.label)}</dt><dd>${esc(r.value)}${r.share === undefined ? "" : `<progress max="100" value="${r.share}" aria-label="${esc(r.label)} share"></progress>`}</dd></div>`).join("")
+    const checklist = p.checklist.map((item,i) => `<li><label><input type="checkbox" data-research-check id="review-${i}"> <span>${esc(item)}</span></label></li>`).join("")
+    const sources = p.sources.map(([label,url]) => `<li><a href="${esc(url)}">${esc(label)}</a></li>`).join("")
+    const body = `<div class="wrap"><nav class="crumbs" aria-label="Breadcrumb"><a href="${RESEARCH_BASE}">Research tools</a> / <span>${esc(p.title)}</span></nav>
+    <div class="intro"><h1>${esc(p.title)}</h1><p class="lede">${esc(p.intro)}</p><span class="research-example">Fictional example · not live market data</span></div>
+    <div data-research="${p.id}">
+      <div class="calc-grid">
+        <section class="calc-panel" aria-labelledby="research-inputs"><h2 id="research-inputs">Research inputs</h2><div class="calc-fields">${inputs}</div><button class="btn btn-ghost calc-reset" type="button" data-research-reset>Reset example and checklist</button></section>
+        <section class="calc-panel" aria-labelledby="research-summary"><h2 id="research-summary">Calculated figures</h2><dl class="calc-results research-results" data-research-results aria-live="polite">${result}</dl><p class="calc-error" role="status" data-research-error hidden></p><p class="calc-note">No recommendation or rating. No inputs are transmitted or stored.</p></section>
+      </div>
+    </div>
+    <noscript><p>The displayed figures are the fictional worked example. Enable JavaScript to change the inputs and calculate results.</p></noscript>
+    <section class="calc-panel" aria-labelledby="review-heading"><h2 id="review-heading">What to review</h2><p data-check-progress role="status">0 of ${p.checklist.length} items marked reviewed</p><ul class="research-checklist">${checklist}</ul><p class="calc-note">Marking items shows only your review progress, not a measure of investment quality.</p></section>
+    ${planCta}
+    <article class="prose narrow"><h2>How the figures are calculated</h2><p>${esc(p.method)}</p><h2>What this does not tell you</h2><p>${esc(p.limits)}</p><h2>Worked example</h2><p>Fictional inputs: ${p.fields.map(f => `${esc(f.label)}: ${f.initial.toLocaleString("en-IN")}`).join("; ")}. Results: ${rows.map(r => `${esc(r.label)}: ${esc(r.value)}`).join("; ")}.</p><h2>Primary sources and further reading</h2><p>Use these official sources to verify real inputs and understand the concepts. The example numbers are invented, not drawn from these sources.</p><ul>${sources}</ul></article>
+    <section class="block"><h2>Explore other research tools</h2><ul class="cards">${RESEARCH_TOOLS.filter(q => q.id !== p.id).map(researchCard).join("")}</ul></section></div>`
+    write(`${RESEARCH_BASE}${p.id}`, layout({title: `${p.title} | Quantara by Signalwork Labs`, description:p.description, path:`${RESEARCH_BASE}${p.id}/`, current:RESEARCH_BASE, body, script:"research"}))
+}
 
-const urls = ["/welcome/", "/learn/", ...pages.map((p) => `/learn/${p.slug}/`), CALCULATOR_BASE, ...PUBLIC_CALCULATORS.map(p => `${CALCULATOR_BASE}${p.id}/`)]
+const home = readPage(join(here, "welcome.html"))
+write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--learn-->", `<section class="block"><h2>Free investment calculators</h2><p>Try public tools without signing in.</p>${calcList}</section><section class="block"><h2>Free research tools</h2>${researchList}</section>` + lists).replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>`).replace("<!--join-note-->", JOIN.note) }))
+
+const urls = ["/welcome/", "/learn/", ...pages.map((p) => `/learn/${p.slug}/`), CALCULATOR_BASE, ...PUBLIC_CALCULATORS.map(p => `${CALCULATOR_BASE}${p.id}/`), RESEARCH_BASE, ...RESEARCH_TOOLS.map(p => `${RESEARCH_BASE}${p.id}/`)]
 if (origin) {
     writeFileSync(join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${origin}${u}</loc></url>`).join("\n")}\n</urlset>\n`)
     writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`)
