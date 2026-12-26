@@ -497,8 +497,12 @@ async def get_stock_research(
     from sqlalchemy import select
 
     from app.models.research import ResearchReport
+    from app.services.stock_lookup import resolve_ticker
 
     ticker_upper = ticker.upper()
+    # A name no exchange lists (e.g. before its IPO) has no data, so a report would be made up.
+    if await resolve_ticker(db, ticker_upper) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{ticker_upper} isn't listed on any exchange yet")
 
     # Check cache / database first
     stmt = select(ResearchReport).where(ResearchReport.ticker == ticker_upper)

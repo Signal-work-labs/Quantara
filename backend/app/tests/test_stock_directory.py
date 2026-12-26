@@ -232,6 +232,8 @@ async def test_typed_tickers_resolve_to_the_indian_listing_first(client, db_sess
     resolved = (await client.get("/api/v1/stocks/resolve?q=itc", headers=headers)).json()
     assert resolved == {"ticker": "ITC.NS", "name": "ITC Limited", "exchange": "NSE"}
     assert (await client.get("/api/v1/stocks/resolve?q=zzzz", headers=headers)).status_code == 404
+    # No research (a paid, made-up report) for a name no exchange lists, such as one before its IPO
+    assert (await client.get("/api/v1/stocks/ZZZZ/research", headers=headers)).status_code == 404
 
     # Search: a whole-word name match beats a US bank; "itc" inside "Fitch" comes last
     page = (await client.get("/api/v1/stocks/search?query=state bank", headers=headers)).json()
