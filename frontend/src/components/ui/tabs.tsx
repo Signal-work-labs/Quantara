@@ -16,7 +16,7 @@ export function Tabs<V extends string>({ value, onValueChange, items, label, chi
                     <RTabs.Trigger key={t.value} value={t.value}
                         // only the strip scrolls, so a tab set lower on a page never pulls the page down to it
                         ref={el => { const list = el?.parentElement; if (el && list && t.value === value && list.scrollWidth > list.clientWidth) list.scrollLeft = Math.max(0, el.offsetLeft - list.offsetLeft - 16) }}
-                        className="-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">
+                        className="-mb-px inline-flex shrink-0 items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-accent/50 data-[state=active]:text-primary rounded-t-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm">
                         {t.label}
                         {t.count != null && <span className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground">{t.count}</span>}
                     </RTabs.Trigger>
@@ -41,7 +41,7 @@ export function Segmented<V extends string>({ value, onValueChange, items, label
             {items.map(t => (
                 <button key={t.value} type="button" aria-pressed={t.value === value} onClick={() => onValueChange(t.value)}
                     className={cn("inline-flex items-center gap-1.5 rounded px-2.5 font-medium text-muted-foreground transition-colors hover:text-foreground",
-                        "aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        "aria-pressed:bg-card aria-pressed:text-primary aria-pressed:font-semibold aria-pressed:shadow-sm aria-pressed:ring-1 aria-pressed:ring-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         size === "xs" ? "h-6 text-xs" : "h-7 text-sm")}>
                     {t.label}
                 </button>

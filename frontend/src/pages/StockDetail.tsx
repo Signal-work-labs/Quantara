@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import apiClient from "@/lib/api"
@@ -29,6 +30,30 @@ import { quotePrice, quoteTime, useLiveQuote } from "@/hooks/useLiveQuote"
 // The page is long: these jump to each part (the ids are on wrappers here, not inside the cards)
 const SECTIONS = [["s-verdict", "Verdict"], ["s-charts", "Charts"], ["s-peers", "Against peers"],
     ["s-holders", "Technicals & holders"], ["s-research", "Research & filings"]] as const
+const SECTION_IDS = SECTIONS.map(([id]) => id)
+
+/** The section being read, for the sticky links: the first one showing below them. `ready` re-finds the sections
+ *  once the page has loaded. */
+function useSectionInView(ready: unknown): string {
+    const [inView, setInView] = useState<string>(SECTION_IDS[0])
+    useEffect(() => {
+        const showing = new Set<string>()
+        const io = new IntersectionObserver(entries => {
+            for (const e of entries) {
+                if (e.isIntersecting) showing.add(e.target.id)
+                else showing.delete(e.target.id)
+            }
+            const first = SECTION_IDS.find(id => showing.has(id))
+            if (first) setInView(first)
+        }, { rootMargin: "-56px 0px -55% 0px" })  // below the sticky links, in the top part of the screen
+        for (const id of SECTION_IDS) {
+            const el = document.getElementById(id)
+            if (el) io.observe(el)
+        }
+        return () => io.disconnect()
+    }, [ready])
+    return inView
+}
 
 export default function StockDetail() {
     const ticker = (useParams().ticker || "").toUpperCase()
@@ -44,6 +69,7 @@ export default function StockDetail() {
         },
         enabled: !!ticker,
     })
+    const inView = useSectionInView(isLoading)
     const { data: risk } = useQuery({
         queryKey: ["stockRisk", ticker],
         queryFn: async () => (await apiClient.get<RiskAnalysis>(`/stocks/${ticker}/risk`)).data,
@@ -111,7 +137,9 @@ export default function StockDetail() {
 
             <nav aria-label="Sections of this page" className="max-md:fade-x sticky top-0 z-10 -mx-4 flex gap-6 overflow-x-auto border-b border-border bg-background px-4 md:-mx-6 md:px-6">
                 {SECTIONS.map(([id, label]) => (
-                    <a key={id} href={`#${id}`} className="shrink-0 border-b-2 border-transparent py-2.5 font-display text-sm font-semibold text-muted-foreground hover:border-foreground hover:text-foreground">{label}</a>
+                    <a key={id} href={`#${id}`} aria-current={inView === id ? "location" : undefined}
+                        className={cn("shrink-0 border-b-2 py-2.5 font-display text-sm font-semibold transition-colors",
+                            inView === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")}>{label}</a>
                 ))}
             </nav>
 

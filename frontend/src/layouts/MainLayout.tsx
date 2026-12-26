@@ -30,10 +30,12 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
                     const open = labels && s.pages.length > 1 && (active || expandAll)
                     const link = (
                         <Link to={s.href} aria-current={active && !open ? "page" : undefined}
-                            className={cn("flex items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors",
-                                active ? "bg-accent font-bold text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                            className={cn("relative flex items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors",
+                                active ? "bg-accent font-bold text-accent-foreground before:absolute before:inset-y-1.5 before:-left-2 before:w-1 before:rounded-r before:bg-primary"
+                                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
                                 !labels && "justify-center")}>
-                            <s.icon className={cn("size-[18px] shrink-0", GROUP_COLOUR[s.group])} aria-hidden="true" />
+                            {/* only the current section's icon takes its colour; the rest stay plain */}
+                            <s.icon className={cn("size-[18px] shrink-0", active && GROUP_COLOUR[s.group])} aria-hidden="true" />
                             {labels ? s.name : <span className="sr-only">{s.name}</span>}
                         </Link>
                     )
@@ -48,8 +50,9 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
                                         return (
                                             <li key={p.href}>
                                                 <Link to={p.href} aria-current={here ? "page" : undefined}
-                                                    className={cn("block rounded-md px-2 py-1.5 text-[13px] transition-colors",
-                                                        here ? "bg-accent/60 font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
+                                                    className={cn("relative block rounded-md px-2 py-1.5 text-[13px] transition-colors",
+                                                        here ? "bg-accent/60 font-semibold text-accent-foreground before:absolute before:inset-y-1 before:-left-[13px] before:w-0.5 before:rounded before:bg-primary"
+                                                            : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
                                                     {p.name}
                                                 </Link>
                                             </li>
@@ -76,7 +79,8 @@ function SectionLinks({ section, path }: { section: NavSection | undefined; path
                     return (
                         <li key={p.href} className="shrink-0">
                             <Link to={p.href} aria-current={here ? "page" : undefined}
-                                className={cn("block rounded-full px-3 py-1 text-[13px]", here ? "bg-primary/10 font-medium text-primary" : "text-muted-foreground")}>
+                                className={cn("block rounded-full border px-3 py-1 text-[13px]",
+                                    here ? "border-primary bg-primary font-semibold text-primary-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                                 {p.name}
                             </Link>
                         </li>
@@ -96,8 +100,9 @@ function TabBar({ path }: { path: string }) {
                 {SECTIONS.filter(s => s.tab).map(s => (
                     <li key={s.name}>
                         <Link to={s.href} aria-current={s === current ? "page" : undefined}
-                            className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", s === current ? "text-primary" : "text-muted-foreground")}>
-                            <s.icon className={cn("size-5", GROUP_COLOUR[s.group])} aria-hidden="true" />{s.name}
+                            className={cn("relative flex flex-col items-center gap-0.5 py-2 text-[11px]", s === current
+                                ? "font-semibold text-foreground before:absolute before:inset-x-5 before:top-0 before:h-0.5 before:rounded-b before:bg-primary" : "text-muted-foreground")}>
+                            <s.icon className={cn("size-5", s === current && GROUP_COLOUR[s.group])} aria-hidden="true" />{s.name}
                         </Link>
                     </li>
                 ))}
