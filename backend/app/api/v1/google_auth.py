@@ -1,8 +1,8 @@
 """Sign in with Google (OpenID Connect, authorization code + PKCE), for allowlisted emails only.
 
 Only addresses in GOOGLE_ALLOWED_EMAILS (server .env) may use it; the allowlist stands in for an invite. Google
-must say the email is verified. An account with two-factor login on must keep using password + code, so Google
-never skips a second factor the user turned on.
+must say the email is verified. An account with two-factor login on still needs its code: Google only gets it as far
+as a short-lived, single-use, this-browser-only ticket, which POST /verify trades for a session with a valid code.
 
 The ID token comes straight from Google's token endpoint over TLS with our client secret, so per OpenID Connect
 Core 3.1.3.7 its claims are checked (issuer, audience, expiry, nonce) without fetching Google's signing keys.
@@ -17,15 +17,17 @@ from typing import Any
 from urllib.parse import urlencode
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.api.v1.audit import create_audit_log
-from app.api.v1.auth import _issue_tokens
+from app.api.v1.auth import TokenResponse, _issue_tokens
 from app.core.config import settings
 from app.core.dependencies import DBSession, RedisClient, enforce_rate_limit
 from app.core.security import get_password_hash
+from app.core.two_factor import verify_second_factor
 from app.models.user import User
 
 router = APIRouter()
@@ -35,6 +37,11 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
 STATE_COOKIE = "quantara_google_state"
 STATE_SECONDS = 600
+# Google done, two-factor code still owed: how long the ticket lasts and how many wrong codes it takes
+CODE_COOKIE = "quantara_google_2fa"
+CODE_SECONDS = 300
+CODE_TRIES = 5
+EXPIRED = "That Google sign-in expired. Choose Continue with Google again."
 
 
 def enabled() -> bool:
@@ -53,6 +60,10 @@ def _back_to_login(result: str) -> RedirectResponse:
 
 def _state_key(state: str) -> str:
     return f"google_state:{hashlib.sha256(state.encode()).hexdigest()}"
+
+
+def _code_key(ticket: str) -> str:
+    return f"google_2fa:{hashlib.sha256(ticket.encode()).hexdigest()}"
 
 
 def _claims(id_token: str) -> dict[str, Any]:
@@ -140,10 +151,54 @@ async def callback(request: Request, db: DBSession, redis: RedisClient) -> Redir
     elif not user.is_active:
         return _back_to_login("not_allowed")
     elif user.totp_enabled:
-        return _back_to_login("two_factor")
+        ticket = secrets.token_urlsafe(32)
+        await redis.set(_code_key(ticket), json.dumps({"user": user.id, "tries": 0}), ex=CODE_SECONDS)
+        response = _back_to_login("code")
+        # Strict: only this site's own sign-in page sends it, on the POST to /verify
+        response.set_cookie(CODE_COOKIE, ticket, max_age=CODE_SECONDS, path="/api/v1/auth/google",
+                            httponly=True, secure=settings.is_production, samesite="strict")
+        return response
 
     await create_audit_log(db, user_id=user.id, action="login", entity="user", entity_id=str(user.id),
                            status="success", data={"method": "google"})
     response = _back_to_login("done")
     _issue_tokens(user, response)
     return response
+
+
+class GoogleCodeRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=32)
+
+
+@router.post("/verify", response_model=TokenResponse)
+async def verify_code(body: GoogleCodeRequest, request: Request, response: Response, db: DBSession,
+                      redis: RedisClient) -> TokenResponse:
+    """Finish a Google sign-in for a two-factor account: the authenticator or a recovery code, as at /auth/login."""
+    ip = request.client.host if request.client else "unknown"
+    await enforce_rate_limit(redis, f"google:{ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True)
+    ticket = request.cookies.get(CODE_COOKIE, "")
+    key = _code_key(ticket)
+    saved = await redis.get(key) if ticket else None
+    if not saved:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, EXPIRED)
+    pending = json.loads(saved)
+    user = await db.get(User, pending["user"])
+    if user is None or not user.is_active or not user.totp_enabled:
+        await redis.delete(key)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, EXPIRED)
+    if not verify_second_factor(user, body.code):
+        tries = pending["tries"] + 1
+        if tries >= CODE_TRIES:
+            await redis.delete(key)  # start again from Google, so a stolen ticket can't be guessed through
+        else:
+            await redis.set(key, json.dumps({**pending, "tries": tries}), keepttl=True)
+        await create_audit_log(db, user_id=user.id, action="login", entity="user", entity_id=str(user.id),
+                               status="failure", error_message="Wrong two-factor code", data={"method": "google"})
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid two-factor code")
+    if not await redis.delete(key):  # one use: a second request racing with the same ticket gets nothing
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, EXPIRED)
+    await db.commit()  # records the used code step / recovery code
+    await create_audit_log(db, user_id=user.id, action="login", entity="user", entity_id=str(user.id),
+                           status="success", data={"method": "google", "two_factor": True})
+    response.delete_cookie(CODE_COOKIE, path="/api/v1/auth/google")
+    return _issue_tokens(user, response)

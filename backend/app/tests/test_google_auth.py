@@ -114,10 +114,47 @@ async def test_state_must_match_this_browser_and_works_once(client, second_brows
     assert again.headers["location"].endswith("google=expired")
 
 
+async def _turn_on_two_factor(client):
+    """Two-factor login on for the test user, through the API: (authenticator, recovery codes)."""
+    import pyotp
+
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    totp = pyotp.TOTP((await client.post("/api/v1/auth/2fa/setup", headers=headers)).json()["secret"])
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    enabled = await client.post("/api/v1/auth/2fa/enable", json={"code": totp.now()}, headers=headers)
+    assert enabled.status_code == 200
+    client.cookies.clear()  # signed out again
+    return totp, enabled.json()["recovery_codes"]
+
+
 @pytest.mark.asyncio
-async def test_two_factor_accounts_keep_using_their_code(client, db_session, google):
-    user = (await db_session.execute(select(User).where(User.email == "test@quantara.com"))).scalar_one()
-    user.totp_enabled = True
-    await db_session.commit()
-    assert (await _sign_in(client, google, email="test@quantara.com"))[1] == "two_factor"
-    assert (await client.post("/api/v1/auth/refresh")).status_code == 401
+async def test_two_factor_accounts_still_need_their_code(client, second_browser, google):
+    totp, _ = await _turn_on_two_factor(client)
+    assert (await _sign_in(client, google, email="test@quantara.com"))[1] == "code"
+    assert (await client.post("/api/v1/auth/refresh")).status_code == 401  # Google alone gave no session
+    # The ticket belongs to this browser
+    assert (await second_browser.post("/api/v1/auth/google/verify", json={"code": "123456"})).status_code == 401
+    wrong = await client.post("/api/v1/auth/google/verify", json={"code": "000000"})
+    assert wrong.status_code == 401 and wrong.json()["detail"] == "Invalid two-factor code"
+    ok = await client.post("/api/v1/auth/google/verify", json={"code": totp.at(time.time() + totp.interval)})
+    assert ok.status_code == 200 and ok.json()["access_token"]
+    assert (await client.post("/api/v1/auth/refresh")).status_code == 200
+    # Used once
+    client.cookies.set(google_auth.CODE_COOKIE, "replayed", path="/api/v1/auth/google")
+    assert (await client.post("/api/v1/auth/google/verify", json={"code": "000000"})).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_a_recovery_code_works_and_wrong_codes_run_out(client, google, monkeypatch):
+    monkeypatch.setattr(settings, "login_rate_limit_per_minute", 100)  # the per-minute limit is tested elsewhere
+    _, recovery = await _turn_on_two_factor(client)
+    await _sign_in(client, google, email="test@quantara.com")
+    for _ in range(google_auth.CODE_TRIES):
+        assert (await client.post("/api/v1/auth/google/verify", json={"code": "000000"})).status_code == 401
+    # Out of tries: even a right code needs a fresh Google sign-in
+    spent = await client.post("/api/v1/auth/google/verify", json={"code": recovery[0]})
+    assert spent.status_code == 401 and "expired" in spent.json()["detail"]
+    await _sign_in(client, google, email="test@quantara.com")
+    assert (await client.post("/api/v1/auth/google/verify", json={"code": recovery[0]})).status_code == 200
