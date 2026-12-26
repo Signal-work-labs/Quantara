@@ -34,7 +34,7 @@ jobs:
       - name: Type check
         run: pnpm exec tsc -b
       - run: pnpm lint
-      - run: PUBLIC_SITE_URL=https://quantara.signalworklabs.dev pnpm build
+      - run: PUBLIC_SITE_URL=https://example.com pnpm build  # any origin; the real one comes from the server .env at release
       - name: Public tools unit and static SEO tests
         run: node --test site/calculators.test.mjs site/research.test.mjs
       - name: E2E (API is mocked in the specs)
