@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import apiClient from "@/lib/api"
 import { useWatchlist } from "@/hooks/useWatchlist"
 import { cleanTickerDisplay } from "@/lib/currency"
@@ -33,7 +33,8 @@ const DESCRIPTION: Record<(typeof TABS)[number], string> = {
 const UNAVAILABLE = "Unavailable from NSE right now."
 
 export default function Events() {
-    const [tab, setTab] = useState<(typeof TABS)[number]>("Upcoming results")
+    const [params] = useSearchParams()
+    const [tab, setTab] = useState<(typeof TABS)[number]>(params.get("tab") === "ipos" ? "IPOs" : "Upcoming results")
     const [mineOnly, setMineOnly] = useState(false)
     const [openIpo, setOpenIpo] = useState<string | null>(null)
     const { data: watchlist = [] } = useWatchlist()
