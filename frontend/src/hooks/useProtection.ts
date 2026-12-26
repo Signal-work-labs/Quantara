@@ -122,6 +122,8 @@ export interface PlanType {
     recommended_id: string | null; recommendation_reason: string;
 }
 export interface MeasureValue { id: string; value: number }
+/** How one figure is scored: 0 at `worst`, full marks at `best`, straight line between, worth `weight` points */
+export interface MeasureScale { id: string; weight: number; worst: number; best: number }
 interface Ranked { insurer: string; score: number; rank: number; strengths: MeasureValue[]; watch_out: MeasureValue | null; solvency_ratio: number; offices: number }
 export interface LifeInsurer extends Ranked {
     claims_handled: number; paid_by_number_pct: number; paid_by_amount_pct: number; settled_within30_days_pct: number;
@@ -140,6 +142,7 @@ export interface PlanOptions {
     insurers: {
         source: { period: string; three_year_period: string; publisher: string; documents: string; url: string };
         life: LifeInsurer[]; health: HealthInsurer[]; adjustments: string[]; general_health: GeneralHealthInsurer[];
+        measures: { life: MeasureScale[]; health: MeasureScale[] };
     };
     disclaimer: string;
 }

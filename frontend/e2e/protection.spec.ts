@@ -93,6 +93,14 @@ test('the insurance tabs show plan options, insurers, the family plan, calculato
   await expect(life.getByRole('listitem').first()).toContainText('HDFC Life');
   await expect(life).toContainText('your cover runs past ₹1 Cr');
   await expect(page.getByRole('region', { name: 'General insurers selling health' })).toContainText('New India Assurance · government');
+  // Health insurers: rejections scored once, and the (i) spells out the scales the server used
+  const health = page.getByRole('region', { name: 'Standalone health insurers' });
+  await expect(health.getByRole('listitem').first()).toContainText('Niva Bupa');
+  await page.getByRole('button', { name: 'About Standalone health insurers' }).click();
+  const how = page.getByRole('dialog');
+  await expect(how).toContainText('claims rejected, 41 of 100: none at 15.0%, full at 3.0% or less');
+  await expect(how).toContainText("Claims paid isn't scored on its own");
+  await page.keyboard.press('Escape');
 
   await tabs.getByRole('tab', { name: 'Family' }).click();
   await expect(page.getByRole('region', { name: 'To buy for the whole family' })).toContainText('₹1.5L a year');

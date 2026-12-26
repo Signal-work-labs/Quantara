@@ -172,12 +172,18 @@ def _life_measures(adj: list[str]) -> list[Measure]:
     ]
 
 
+def _open_pct(r: dict[str, Any]) -> float:
+    return round(max(0.0, 100 - float(r["three_year"]["paid_pct"]) - float(r["three_year"]["repudiated_pct"])), 2)
+
+
 def _health_measures(adj: list[str]) -> list[Measure]:
+    # Paid, rejected and still-open claims add up to 100%, so "paid" isn't scored too: it would count every
+    # rejection twice. Rejections say whether they pay; claims still open at year end say how slowly.
     return [
-        ("claimsPaid", 30, lambda r: r["three_year"]["paid_pct"], 75, 95),
         # Senior members and people with pre-existing conditions face more rejections
-        ("claimsRejected", 35 if "parents" in adj or "conditions" in adj else 25, lambda r: r["three_year"]["repudiated_pct"], 15, 3),
-        ("complaints", 20, lambda r: r["three_year"]["complaints_per10k_policies"], 60, 15),
+        ("claimsRejected", 45 if "parents" in adj or "conditions" in adj else 35, lambda r: r["three_year"]["repudiated_pct"], 15, 3),
+        ("claimsOpen", 15, _open_pct, 10, 1),
+        ("complaints", 25, lambda r: r["three_year"]["complaints_per10k_policies"], 60, 15),
         ("solvency", 15, lambda r: r["solvency_ratio"], SOLVENCY_FLOOR, SOLVENCY_SAFE),
         *_offices(adj),
     ]
@@ -202,8 +208,11 @@ def rank_insurers(p: ProtectionProfile, s: dict[str, Any]) -> dict[str, Any]:
     """Insurers ranked on IRDAI claim and service records, weighted for this household. Same input, same order."""
     adj = [a for a, on in (("largeCover", s["life"]["total_need"] >= LARGE_COVER), ("parents", bool(s["parents_health"])),
                            ("conditions", bool(p.health_conditions)), ("smallerCity", p.city_tier != "Tier 1 (Metro)")) if on]
-    return {"life": _rank(data()["life"], _life_measures(adj)), "health": _rank(data()["health"], _health_measures(adj)),
-            "adjustments": adj}
+    life, health = _life_measures(adj), _health_measures(adj)
+    def spec(ms: list[Measure]) -> list[dict[str, Any]]:  # the scales, so the page can explain the score
+        return [{"id": m, "weight": w, "worst": lo, "best": hi} for m, w, _, lo, hi in ms]
+    return {"life": _rank(data()["life"], life), "health": _rank(data()["health"], health), "adjustments": adj,
+            "measures": {"life": spec(life), "health": spec(health)}}
 
 
 # ---- What each person in the household should hold
