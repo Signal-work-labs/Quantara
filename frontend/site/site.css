@@ -81,6 +81,8 @@ main { padding-bottom: 4rem; }
 
 .block { margin-top: 3rem; }
 .block > h2 { font-size: 1.375rem; margin-bottom: 1rem; }
+.tour { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 1px solid hsl(var(--border)); border-radius: 0.75rem; background: hsl(var(--muted)); }
+.tour-text { margin-top: 0.5rem; font-size: 0.875rem; color: hsl(var(--muted-foreground)); }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
 @media (min-width: 48rem) { .steps { grid-template-columns: repeat(3, 1fr); } }
 .steps li { border-top: 3px solid hsl(var(--c, var(--primary))); padding-top: 1rem; }
