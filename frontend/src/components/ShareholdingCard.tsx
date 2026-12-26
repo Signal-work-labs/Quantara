@@ -35,7 +35,7 @@ export default function ShareholdingCard({ ticker }: { ticker: string }) {
     return (
         <section aria-label="Shareholding pattern" className="bg-card border border-border rounded-lg p-4">
             <h2 className="text-sm font-semibold text-foreground mb-3">Shareholding pattern</h2>
-            <Table className="-mx-4 w-[calc(100%+2rem)]">
+            <Table bleed>
                 <THead><tr>
                     <Th>Holder</Th>
                     {quarters.map(q => <Th key={q.quarter} numeric>{label(q.quarter)}</Th>)}

@@ -70,7 +70,7 @@ function CoverTable({ s }: { s: Strategy }) {
                     </li>
                 ))}
             </ul>
-            <Table className="-mx-4 hidden w-[calc(100%+2rem)] sm:table">
+            <Table bleed className="hidden sm:table">
                 <THead><tr><Th>Cover</Th><Th numeric>Needed</Th><Th numeric>You have</Th><Th numeric>Gap</Th><Th numeric>Cost a year</Th></tr></THead>
                 <TBody>
                     {rows.map(r => (

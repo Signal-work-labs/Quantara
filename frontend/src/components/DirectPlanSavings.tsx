@@ -18,7 +18,7 @@ export default function DirectPlanSavings() {
                     Holding these in Regular plans costs about <strong>{money(data?.cost_per_year ?? 0, "INR")}</strong> a year at today's value.
                 </p>}
                 {switches.length > 0 && (
-                    <Table className="-mx-4 w-[calc(100%+2rem)]">
+                    <Table bleed>
                         <THead><tr><Th>Fund</Th><Th numeric>Cost a year</Th><Th numeric className="hidden sm:table-cell">Value</Th><Th numeric>Gain if switched</Th></tr></THead>
                         <TBody>
                             {switches.map(s => (

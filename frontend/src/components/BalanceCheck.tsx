@@ -127,7 +127,7 @@ function Exposures({ data }: { data: PortfolioBalance }) {
     return (
         <div className="space-y-2 pt-4 border-t border-border">
             <h3 className="text-sm font-semibold text-foreground">Biggest exposures, counting what your funds own</h3>
-            <Table className="-mx-4 w-[calc(100%+2rem)]">
+            <Table bleed>
                 <THead><tr><Th>Company</Th><Th numeric>Direct</Th><Th numeric>Through funds</Th><Th numeric>Share</Th></tr></THead>
                 <TBody>
                     {rows.map(e => (

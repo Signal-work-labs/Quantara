@@ -62,7 +62,7 @@ export default function TrackRecordCard() {
                     </p>
                 ) : (
                     <>
-                        <Table className="-mx-4 w-[calc(100%+2rem)]">
+                        <Table bleed>
                             <THead><tr><Th>Verdict</Th><Th numeric>Stocks</Th><Th numeric>Avg return</Th><Th numeric>vs all rated</Th><Th numeric>Rose</Th></tr></THead>
                             <TBody>
                                 {data.verdicts.map(v => (
