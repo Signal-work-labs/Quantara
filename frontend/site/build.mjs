@@ -132,7 +132,10 @@ if (origin) {
 }
 
 mkdirSync(join(dist, "site", "fonts"), { recursive: true })
+mkdirSync(join(dist, "site", "media"), { recursive: true })
 copyFileSync(join(here, "site.css"), join(dist, "site", "site.css"))
+// The walkthrough video and its poster, recorded on sample data by demo/tour.spec.ts
+for (const f of readdirSync(join(here, "media"))) copyFileSync(join(here, "media", f), join(dist, "site", "media", f))
 const fonts = join(here, "..", "node_modules", "@fontsource")
 for (const [from, to] of [["lato/files/lato-latin-400-normal.woff2", "lato-400.woff2"], ["lato/files/lato-latin-700-normal.woff2", "lato-700.woff2"], ["poppins/files/poppins-latin-600-normal.woff2", "poppins-600.woff2"]])
     copyFileSync(join(fonts, from), join(dist, "site", "fonts", to))
