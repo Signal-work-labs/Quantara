@@ -93,7 +93,7 @@ def home_view(slack_user: str) -> dict:
     else:
         status = (f"You aren't linked yet. Add `SLACK_USERS={slack_user}:<your Quantara user ID>` to the "
                   "Quantara server's .env and restart the backend.")
-    text = ("*Quantara research assistant*\n"
+    text = ("*Arth, Quantara's research assistant*\n"
             "Message me here, or @mention me in a channel, with a question about a stock or your holdings, "
             "for example _is TCS a buy?_ I answer in a thread; reply in it to follow up.\n\n"
             f"Your Slack ID: `{slack_user}`\n{status}")
