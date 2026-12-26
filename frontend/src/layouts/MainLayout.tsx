@@ -189,9 +189,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                     <div className="ml-auto flex items-center gap-1 md:gap-2 shrink-0">
                         <MarketStateBadge />
                         <DataFreshness />
-                        <Tip label="Ask Arth, the research assistant, about any stock, fund or your portfolio">
-                            <Button variant="outline" size="sm" onClick={() => setChatOpen(true)} aria-label="Open Arth, the research assistant" className="gap-1.5">
-                                <MessageSquare /><span className="hidden sm:inline">Ask Arth</span>
+                        <Tip label="Ask Kosh, the research assistant, about any stock, fund or your portfolio">
+                            <Button variant="outline" size="sm" onClick={() => setChatOpen(true)} aria-label="Open Kosh, the research assistant" className="gap-1.5">
+                                <MessageSquare /><span className="hidden sm:inline">Ask Kosh</span>
                             </Button>
                         </Tip>
                         <Tip label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}>

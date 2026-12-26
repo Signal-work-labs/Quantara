@@ -145,7 +145,7 @@ test('every chat is saved privately, and shared with signed-in users only on req
     return route.fulfill({ json: { token: 'tok123', messages: [], created_at: '2026-11-10T00:00:00', listed: true } });
   });
   await page.goto('/calculators');
-  await page.getByRole('button', { name: 'Open Arth, the research assistant' }).click();
+  await page.getByRole('button', { name: 'Open Kosh, the research assistant' }).click();
   await page.getByLabel('Message').fill('Is TCS risky?');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('Moderate risk.')).toBeVisible();
@@ -442,7 +442,7 @@ test('a chat answer charts the stocks it looked up, without showing the stream m
     ticker: 'TCS.NS', range: '6M', change_pct: -8.4, points: [{ date: '2026-05-12', close: 3400 }, { date: '2026-11-12', close: 3114.4 }],
   } }));
   await page.goto('/calculators');
-  await page.getByRole('button', { name: 'Open Arth, the research assistant' }).click();
+  await page.getByRole('button', { name: 'Open Kosh, the research assistant' }).click();
   await page.getByLabel('Message').fill('Is TCS a buy?');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('fairly priced')).toBeVisible();

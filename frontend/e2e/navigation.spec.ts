@@ -26,10 +26,10 @@ test('the sidebar has six sections and opens the current one to its pages', asyn
 
   // The assistant opens from the header; nothing floats over the page
   await expect(page.locator('.fixed.bottom-5')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Open Arth, the research assistant' }).click();
-  await expect(page.getByRole('dialog', { name: 'Arth, research assistant' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open Kosh, the research assistant' }).click();
+  await expect(page.getByRole('dialog', { name: 'Kosh, research assistant' })).toBeVisible();
   await page.getByRole('button', { name: 'Close assistant' }).click();
-  await expect(page.getByRole('dialog', { name: 'Arth, research assistant' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Kosh, research assistant' })).toHaveCount(0);
 
   // Collapsing keeps every section reachable, by icon
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();

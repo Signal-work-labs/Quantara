@@ -65,7 +65,7 @@ interface Recognition {
 type SpeechWindow = { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition }
 const speechApi = () => (window as unknown as SpeechWindow).SpeechRecognition ?? (window as unknown as SpeechWindow).webkitSpeechRecognition
 
-/** Arth, the research assistant panel; opened from the header's Ask Arth button. */
+/** Kosh, the research assistant panel; opened from the header's Ask Kosh button. */
 export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: boolean; onOpenChange: (open: boolean) => void }) {
     const [listening, setListening] = useState(false)
     const recognitionRef = useRef<Recognition | null>(null)
@@ -208,13 +208,13 @@ export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: b
     return (
         <section
             role="dialog"
-            aria-label="Arth, research assistant"
+            aria-label="Kosh, research assistant"
             onKeyDown={e => e.key === "Escape" && setOpen(false)}
             className="fixed z-50 inset-0 sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[400px] sm:h-[min(600px,calc(100dvh-2.5rem))] flex flex-col bg-card border border-border sm:rounded-lg shadow-2xl"
         >
             <header className="flex items-center justify-between gap-2 px-4 h-12 border-b border-border shrink-0">
                 <div className="min-w-0">
-                    <h2 className="text-sm font-semibold text-foreground">Arth</h2>
+                    <h2 className="text-sm font-semibold text-foreground">Kosh</h2>
                     <p className="text-[11px] text-muted-foreground truncate">{ticker ? `Research assistant · looking at ${ticker}` : "Research assistant"}</p>
                 </div>
                 <div className="flex items-center gap-1">
@@ -238,7 +238,7 @@ export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: b
                 {messages.length === 0 && (
                     <div className="space-y-3">
                         <p className="text-muted-foreground">
-                            I'm Arth. Ask me about any stock, fund, chart or score, or your own portfolio and plans. I stick to investing and Quantara. Answers use Quantara's own data, and are research, not financial advice.
+                            I'm Kosh. Ask me about any stock, fund, chart or score, or your own portfolio and plans. I stick to investing and Quantara. Answers use Quantara's own data, and are research, not financial advice.
                         </p>
                         <div className="flex flex-col gap-2">
                             {suggestions.map(s => (
