@@ -12,6 +12,9 @@ COPY . .
 # Baked in at build time; the browser calls the API directly
 ARG VITE_API_BASE_URL=http://localhost:8000/api/v1
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+# The site's address for the public pages' canonical links and sitemap (site/build.mjs); unset leaves them relative
+ARG PUBLIC_SITE_URL=
+ENV PUBLIC_SITE_URL=$PUBLIC_SITE_URL
 RUN pnpm build
 
 # Serve it

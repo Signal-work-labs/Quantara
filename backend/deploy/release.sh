@@ -64,6 +64,7 @@ services:
       context: "$scratch/tree/frontend"
       args:
         VITE_API_BASE_URL: /api/v1
+        PUBLIC_SITE_URL: https://$domain
 BUILD
 # Build from inside the scratch dir: Compose's bake builder refuses contexts outside the working directory
 (cd "$scratch" && docker compose -f build.yml build backend frontend) || hold "candidate build failed"

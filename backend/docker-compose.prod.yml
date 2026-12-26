@@ -32,6 +32,7 @@ services:
     build:
       args:
         VITE_API_BASE_URL: /api/v1  # same origin: Caddy routes /api to the backend
+        PUBLIC_SITE_URL: https://${DOMAIN:?set DOMAIN in .env}  # canonical links and sitemap of the public pages
     ports: !reset []
 
   caddy:
