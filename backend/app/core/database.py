@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import declarative_base
 
 from app.core.config import settings
+from app.core.request_scope import RequestSession
 
 # Create async engine
 engine = create_async_engine(
@@ -29,13 +30,18 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+RequestSessionLocal = async_sessionmaker(
+    engine, class_=AsyncSession, sync_session_class=RequestSession,
+    expire_on_commit=False, autoflush=False,
+)
+
 # Base class for models
 Base = declarative_base()
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """Dependency for getting async database sessions."""
-    async with AsyncSessionLocal() as session:
+    async with RequestSessionLocal() as session:
         try:
             yield session
             await session.commit()
