@@ -59,6 +59,7 @@ test("static public pages have unique metadata, readable examples, and an allowl
         assert.ok(!titles.has(title) && !canonical.has(url))
         titles.add(title);canonical.add(url)
         assert.doesNotMatch(html, /noindex|\/assets\/|\/api\//)
+        assert.match(html, /href="\/plan">Sign in to plan your investments<\/a>/)
         if (page.id) {
             assert.match(html, /Worked example/)
             assert.match(html, /How the calculation works/)
