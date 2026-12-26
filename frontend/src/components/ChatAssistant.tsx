@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
 import { Input, Textarea } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
+import { KoshIcon } from "@/components/ui/kosh-icon"
 import MiniPriceChart from "@/components/MiniPriceChart"
 import { CONTINUE_EVENT, type ContinueDetail } from "@/lib/chat"
 
@@ -213,9 +214,12 @@ export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: b
             className="fixed z-50 inset-0 sm:inset-auto sm:bottom-5 sm:right-5 sm:w-[400px] sm:h-[min(600px,calc(100dvh-2.5rem))] flex flex-col bg-card border border-border sm:rounded-lg shadow-2xl"
         >
             <header className="flex items-center justify-between gap-2 px-4 h-12 border-b border-border shrink-0">
-                <div className="min-w-0">
-                    <h2 className="text-sm font-semibold text-foreground">Kosh</h2>
-                    <p className="text-[11px] text-muted-foreground truncate">{ticker ? `Research assistant · looking at ${ticker}` : "Research assistant"}</p>
+                <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><KoshIcon className="size-[18px]" /></span>
+                    <div className="min-w-0">
+                        <h2 className="text-sm font-semibold text-foreground">Kosh</h2>
+                        <p className="text-[11px] text-muted-foreground truncate">{ticker ? `Research assistant · looking at ${ticker}` : "Research assistant"}</p>
+                    </div>
                 </div>
                 <div className="flex items-center gap-1">
                     {messages.length > 0 && !pending && share === "idle" && (

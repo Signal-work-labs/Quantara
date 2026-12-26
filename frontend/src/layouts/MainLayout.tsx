@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { LogOut, Menu, MessageSquare, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Sun, User, X } from "lucide-react"
+import { LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Sun, User, X } from "lucide-react"
+import { KoshIcon } from "@/components/ui/kosh-icon"
 import AlertsBell from "@/components/AlertsBell"
 import ChatAssistant from "@/components/ChatAssistant"
 import CommandPalette from "@/components/CommandPalette"
@@ -191,7 +192,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                         <DataFreshness />
                         <Tip label="Ask Kosh, the research assistant, about any stock, fund or your portfolio">
                             <Button variant="outline" size="sm" onClick={() => setChatOpen(true)} aria-label="Open Kosh, the research assistant" className="gap-1.5">
-                                <MessageSquare /><span className="hidden sm:inline">Ask Kosh</span>
+                                <KoshIcon /><span className="hidden sm:inline">Ask Kosh</span>
                             </Button>
                         </Tip>
                         <Tip label={theme === "dark" ? "Switch to the light theme" : "Switch to the dark theme"}>
