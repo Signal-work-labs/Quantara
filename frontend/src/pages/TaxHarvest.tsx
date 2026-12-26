@@ -104,7 +104,7 @@ export default function TaxHarvest() {
                                     gains tax-free. Your cost rises by that much, so you pay up to <b>{inr(plan.tax_free_future_saving)}</b> less
                                     tax when you finally sell.
                                 </p>
-                                <Table className="-mx-4 w-[calc(100%+2rem)]"><THead><tr><Th>Stock</Th><Th>Bought</Th><Th numeric>Sell</Th><Th numeric>Gain</Th></tr></THead>
+                                <Table bleed><THead><tr><Th>Stock</Th><Th>Bought</Th><Th numeric>Sell</Th><Th numeric>Gain</Th></tr></THead>
                                     <TBody>{plan.tax_free_harvest.map(x => (
                                         <Tr key={x.symbol + x.bought}><Td rowHeader>{ticker(x.symbol)}</Td><Td className="tabular-nums">{x.bought}</Td><Td numeric>{x.quantity}</Td><Td numeric>{inr(x.gain)}</Td></Tr>
                                     ))}</TBody></Table>
@@ -121,7 +121,7 @@ export default function TaxHarvest() {
                                         ? <>Selling these losing lots would cut this year's tax by <b>{inr(plan.loss_harvest_saving)}</b>.</>
                                         : <>These lots are at a loss, but there's no taxable gain this year for them to offset. A loss you book can be carried forward 8 years if you file your return on time.</>}
                                 </p>
-                                <Table className="-mx-4 w-[calc(100%+2rem)]"><THead><tr><Th>Stock</Th><Th>Bought</Th><Th numeric>Shares</Th><Th numeric>Loss</Th><Th>Term</Th></tr></THead>
+                                <Table bleed><THead><tr><Th>Stock</Th><Th>Bought</Th><Th numeric>Shares</Th><Th numeric>Loss</Th><Th>Term</Th></tr></THead>
                                     <TBody>{plan.loss_harvest.map(x => (
                                         <Tr key={x.symbol + x.bought}><Td rowHeader>{ticker(x.symbol)}</Td><Td className="tabular-nums">{x.bought}</Td><Td numeric>{x.quantity}</Td><Td numeric>{inr(x.loss)}</Td><Td><Badge variant={x.long_term ? "neutral" : "info"}>{x.long_term ? "Long" : "Short"}</Badge></Td></Tr>
                                     ))}</TBody></Table>
@@ -132,7 +132,7 @@ export default function TaxHarvest() {
 
                     <Section title="3. Wait before selling these">
                         {plan.turning_long_term.length ? (
-                            <Table className="-mx-4 w-[calc(100%+2rem)]"><THead><tr><Th>Stock</Th><Th>Long-term from</Th><Th numeric>Gain</Th><Th numeric>Tax if sold now</Th></tr></THead>
+                            <Table bleed><THead><tr><Th>Stock</Th><Th>Long-term from</Th><Th numeric>Gain</Th><Th numeric>Tax if sold now</Th></tr></THead>
                                 <TBody>{plan.turning_long_term.map(x => (
                                     <Tr key={x.symbol + x.bought}><Td rowHeader>{ticker(x.symbol)}</Td><Td className="tabular-nums">{x.long_term_from}</Td><Td numeric>{inr(x.gain)}</Td><Td numeric>{inr(x.tax_if_sold_now)}</Td></Tr>
                                 ))}</TBody></Table>

@@ -4,9 +4,13 @@ import { cn } from "@/lib/utils"
 
 /** Data tables. Numbers right-aligned in tabular figures; a sticky first column keeps the name in view when a wide
  *  table scrolls sideways; sortable headers announce their order. Wrap the <table> in <Table> for the scroll box. */
-export function Table({ className, children, label, ...props }: React.TableHTMLAttributes<HTMLTableElement> & { label?: string }) {
+export function Table({ className, children, label, bleed, ...props }: React.TableHTMLAttributes<HTMLTableElement> & {
+    label?: string
+    /** Reach the card's edges (the card has 1rem padding). Set on the scroll box, so a pinned first column stays aligned. */
+    bleed?: boolean
+}) {
     return (
-        <div className="max-md:fade-x relative w-full overflow-x-auto" role={label ? "region" : undefined} aria-label={label} tabIndex={label ? 0 : undefined}>
+        <div className={cn("max-md:fade-x relative overflow-x-auto", bleed ? "-mx-4 w-[calc(100%+2rem)]" : "w-full")} role={label ? "region" : undefined} aria-label={label} tabIndex={label ? 0 : undefined}>
             <table className={cn("w-full border-collapse text-sm", className)} {...props}>{children}</table>
         </div>
     )

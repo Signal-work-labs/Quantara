@@ -47,7 +47,7 @@ export default function OtherAssets() {
                 <div className="p-4 space-y-4">
                     {isError && <Notice tone="error" onRetry={() => void refetch()}>Couldn't load your other savings.</Notice>}
                     {assets.length > 0 && (
-                        <Table className="-mx-4 w-[calc(100%+2rem)]">
+                        <Table bleed>
                             <THead><tr><Th>Saving</Th><Th numeric>Value now</Th><Th className="w-20"><span className="sr-only">Actions</span></Th></tr></THead>
                             <TBody>
                                 {assets.map(a => (

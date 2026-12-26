@@ -99,7 +99,7 @@ export default function FundGains({ shares }: { shares: { financial_year: string
                             {sharesSameYear ? "The allowance left is after the share gains in your tradebook above." : "Share gains for the same year use the same ₹1.25 lakh allowance; upload your tradebook above to count them."}
                             {t.otherShort > 0 && " Short-term gains on debt and other non-equity funds are added to your income and taxed at your slab rate."}
                         </p>
-                        <Table className="-mx-4 w-[calc(100%+2rem)]">
+                        <Table bleed>
                             <THead><tr><Th>Fund</Th><Th numeric>Short-term</Th><Th numeric>Long-term</Th></tr></THead>
                             <TBody>{rows.map(r => (
                                 <Tr key={r.fund}><Td rowHeader>{r.fund}<span className="block text-xs text-muted-foreground">{r.equity ? "Equity fund" : "Debt or other fund"}</span></Td>

@@ -26,7 +26,7 @@ export default function LaggardReview() {
                                 : data.keeping_up ? `All ${data.keeping_up} holdings checked keep up with their peers.` : "Nothing could be checked yet."}
                         </p>
                         {laggards.length > 0 && (
-                            <Table className="-mx-4 w-[calc(100%+2rem)]">
+                            <Table bleed>
                                 <THead><tr><Th>Holding</Th><Th numeric>Behind</Th><Th numeric className="hidden sm:table-cell">Value</Th><Th numeric>Gain or loss</Th></tr></THead>
                                 <TBody>
                                     {laggards.map(g => (

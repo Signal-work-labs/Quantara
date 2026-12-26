@@ -46,7 +46,7 @@ export default function DividendIncome() {
                         )}
                         {payers.length > 0 && (
                             <div className="border-t border-border pt-2">
-                                <Table className="-mx-4 w-[calc(100%+2rem)]">
+                                <Table bleed>
                                     <THead><tr><Th>Stock</Th><Th numeric className="hidden sm:table-cell">Per share</Th><Th numeric>Yield</Th><Th numeric>A year</Th></tr></THead>
                                     <TBody>
                                         {payers.map(p => (
