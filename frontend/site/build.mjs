@@ -138,11 +138,12 @@ const { INVESTMENT_CALCULATORS } = await import(pathToFileURL(mathPath).href)
 for (const asset of ["calculator-content.mjs", "calculators-client.mjs"]) copyFileSync(join(here, asset), join(dist, "site", asset.replace(/\.mjs$/, ".js")))
 const calcCard = p => `<li><a class="card" href="${CALCULATOR_BASE}${p.id}/"><span class="card-title">${esc(p.title)}</span><span class="card-text">${esc(p.description)}</span></a></li>`
 const calcList = `<ul class="cards">${PUBLIC_CALCULATORS.map(calcCard).join("")}</ul>`
+const planCta = `<aside class="cta"><h2>Turn an estimate into your investment plan</h2><p>Sign in to work out your monthly investment amount, review your portfolio mix and track your goals privately. These calculator inputs stay here; nothing is saved or carried into your account automatically. Quantara does not place orders.</p><a class="btn" href="/plan">Sign in to plan your investments</a> <a class="btn btn-ghost" href="/learn/">Learn investing</a></aside>`
 write(CALCULATOR_BASE, layout({
     title: "Free investment calculators for India | Quantara by Signalwork Labs",
     description: "Calculate SIP, lumpsum, CAGR, FD, SWP and retirement projections in rupees. Free tools with transparent formulas, no sign-in.",
     path: CALCULATOR_BASE, current: CALCULATOR_BASE,
-    body: `<div class="wrap"><div class="intro"><h1>Investment calculators</h1><p class="lede">Explore six free calculators. Inputs stay in your browser; no account, data upload or API call is required. All projections are illustrative, not investment advice.</p></div>${calcList}<section class="block"><h2>Prefer to learn the concepts first?</h2><p><a href="/learn/">Read our investing guides</a> and check the assumptions before using a result.</p></section></div>`,
+    body: `<div class="wrap"><div class="intro"><h1>Investment calculators</h1><p class="lede">Explore six free calculators. Inputs stay in your browser; no account, data upload or API call is required. All projections are illustrative, not investment advice.</p></div>${calcList}${planCta}<section class="block"><h2>Prefer to learn the concepts first?</h2><p><a href="/learn/">Read our investing guides</a> and check the assumptions before using a result.</p></section></div>`,
 }))
 for (const p of PUBLIC_CALCULATORS) {
     const calc = INVESTMENT_CALCULATORS.find(c => c.id === p.id)
@@ -162,9 +163,10 @@ for (const p of PUBLIC_CALCULATORS) {
         <section class="calc-panel" aria-labelledby="calc-summary"><h2 id="calc-summary">Estimated result</h2><dl class="calc-results" data-results aria-live="polite">${result}</dl><p class="calc-error" role="status" data-error hidden></p><p class="calc-note">Illustrative, not guaranteed. No values are sent to a server.</p></section>
       </div>
     </div>
+    ${planCta}
     <noscript><p>The displayed figures are the default worked example. Enable JavaScript to edit assumptions and recalculate.</p></noscript>
     <article class="prose narrow"><h2>How the calculation works</h2><p>${esc(p.formula)}</p><h2>What the result means</h2><p>${esc(p.explanation)}</p><h2>Worked example</h2><p>${fields.map(f => `${esc(f.label)}: ${f.initial.toLocaleString("en-IN")}`).join("; ")}. Under those assumptions: ${rows.map(r => `${esc(r.label)}: ${esc(r.value)}`).join("; ")}.</p></article>
-    <section class="block" aria-label="Other calculators"><h2>Other investment calculators</h2><ul class="cards">${PUBLIC_CALCULATORS.filter(q => q.id !== p.id).map(calcCard).join("")}</ul></section><aside class="cta"><h2>Go further with Quantara</h2><p>Explore our stock and fund research tools, or read a guide before making decisions.</p><a class="btn" href="/learn/">Learn investing</a> <a class="btn btn-ghost" href="${JOIN.href}">${JOIN.label}</a></aside></div>`
+    <section class="block" aria-label="Other calculators"><h2>Other investment calculators</h2><ul class="cards">${PUBLIC_CALCULATORS.filter(q => q.id !== p.id).map(calcCard).join("")}</ul></section></div>`
     write(`${CALCULATOR_BASE}${p.id}`, layout({ title: `${p.title} India | Quantara by Signalwork Labs`, description: p.description, path: `${CALCULATOR_BASE}${p.id}/`, current: CALCULATOR_BASE, body, script: true }))
 }
 
@@ -183,7 +185,7 @@ const fonts = join(here, "..", "node_modules", "@fontsource")
 for (const [from, to] of [["lato/files/lato-latin-400-normal.woff2", "lato-400.woff2"], ["lato/files/lato-latin-700-normal.woff2", "lato-700.woff2"], ["poppins/files/poppins-latin-600-normal.woff2", "poppins-600.woff2"]])
     copyFileSync(join(fonts, from), join(dist, "site", "fonts", to))
 // Self-check: every link on a public page goes to another public page or to an app address that exists
-const APP = new Set(["/login", "/register"])
+const APP = new Set(["/login", "/register", "/plan"])
 const built = new Set(urls)
 for (const u of urls) {
     const html = readFileSync(join(dist, u, "index.html"), "utf8")
