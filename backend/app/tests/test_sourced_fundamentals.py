@@ -104,6 +104,23 @@ async def test_file_nav_preserves_newer_and_rejects_nonfinite(tmp_path, monkeypa
     assert (fund.nav, fund.prev_nav) == (22.5, 21)
 
 
+@pytest.mark.asyncio
+async def test_file_nav_skips_future_dated_lines_and_keeps_the_rest(tmp_path, monkeypatch):
+    monkeypatch.setattr(mutual_funds, "utcnow", lambda: datetime(2026, 12, 15))
+    held = MutualFund(scheme_code=200001, name="Demo Direct Growth", nav=22, nav_date=TODAY, prev_nav=21)
+    liquid = MutualFund(scheme_code=200002, name="Demo Liquid", nav=1000, nav_date=TODAY, prev_nav=999)
+    db = AsyncMock()
+    db.scalar.return_value = None
+    db.execute.return_value = Mock(**{"scalars.return_value": [held, liquid]})
+    path = tmp_path / "approved.txt"
+    path.write_text("Scheme Code;ISIN Div Payout;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date\n"
+                    "200001;-;-;Demo;Direct;Growth;22.5;15-Dec-2026\n"
+                    "200002;-;-;Demo Liquid;Direct;Growth;1001;17-Dec-2026\n")
+    assert await mutual_funds.refresh_funds(db, provider=mutual_funds.FileNavProvider(path)) == 1
+    assert (held.nav, held.prev_nav) == (22.5, 21)  # same NAV date: the earlier day stays prev_nav
+    assert (liquid.nav, liquid.nav_date) == (1000, TODAY)  # the line dated ahead is skipped, not stored
+
+
 async def test_stock_export_drives_screener_and_verdict(client, db_session, monkeypatch, tmp_path):
     import json
 

@@ -133,8 +133,14 @@ async def refresh_funds(
         logger.warning("NAV input rejected; keeping last known NAVs", error_type=type(exc).__name__)
         return 0
     today = utcnow().date()
-    if not navs or any(row.nav_date > today for row in navs.values()):
-        logger.warning("NAV input empty or future-dated; keeping last known NAVs")
+    # AMFI lists some overnight and liquid funds a day or two ahead over weekends and holidays: skip those lines,
+    # keep the rest (rejecting the whole file left every NAV a day behind)
+    ahead = [code for code, row in navs.items() if row.nav_date > today]
+    if ahead:
+        logger.warning("Skipped future-dated NAVs", count=len(ahead))
+        navs = {code: row for code, row in navs.items() if row.nav_date <= today}
+    if not navs:
+        logger.warning("NAV input empty or all future-dated; keeping last known NAVs")
         return 0
 
     existing = {f.scheme_code: f for f in (await db.execute(select(MutualFund))).scalars()}
