@@ -1202,37 +1202,6 @@
    ],
    "health": [
     {
-     "insurer": "Aditya Birla Health",
-     "claims_handled": 2427651,
-     "paid_pct": 94.09,
-     "repudiated_pct": 3.98,
-     "incurred_claims_ratio_pct": 71.5,
-     "complaints_per10k_policies": 46.7,
-     "solvency_ratio": 1.84,
-     "offices": 225,
-     "three_year": {
-      "paid_pct": 94.3,
-      "repudiated_pct": 4.07,
-      "complaints_per10k_policies": 52.8
-     },
-     "score": 71,
-     "strengths": [
-      {
-       "id": "claimsRejected",
-       "value": 4.07
-      },
-      {
-       "id": "claimsPaid",
-       "value": 94.3
-      }
-     ],
-     "watch_out": {
-      "id": "complaints",
-      "value": 52.8
-     },
-     "rank": 1
-    },
-    {
      "insurer": "Niva Bupa",
      "claims_handled": 1039909,
      "paid_pct": 90.64,
@@ -1251,11 +1220,46 @@
       {
        "id": "solvency",
        "value": 3.03
+      },
+      {
+       "id": "claimsOpen",
+       "value": 2.14
       }
      ],
      "watch_out": {
       "id": "offices",
       "value": 212
+     },
+     "rank": 1
+    },
+    {
+     "insurer": "Aditya Birla Health",
+     "claims_handled": 2427651,
+     "paid_pct": 94.09,
+     "repudiated_pct": 3.98,
+     "incurred_claims_ratio_pct": 71.5,
+     "complaints_per10k_policies": 46.7,
+     "solvency_ratio": 1.84,
+     "offices": 225,
+     "three_year": {
+      "paid_pct": 94.3,
+      "repudiated_pct": 4.07,
+      "complaints_per10k_policies": 52.8
+     },
+     "score": 66,
+     "strengths": [
+      {
+       "id": "claimsRejected",
+       "value": 4.07
+      },
+      {
+       "id": "claimsOpen",
+       "value": 1.63
+      }
+     ],
+     "watch_out": {
+      "id": "complaints",
+      "value": 52.8
      },
      "rank": 2
     },
@@ -1273,7 +1277,7 @@
       "repudiated_pct": 5.7,
       "complaints_per10k_policies": 33.7
      },
-     "score": 65,
+     "score": 63,
      "strengths": [],
      "watch_out": {
       "id": "solvency",
@@ -1296,7 +1300,12 @@
       "complaints_per10k_policies": 43.8
      },
      "score": 51,
-     "strengths": [],
+     "strengths": [
+      {
+       "id": "claimsOpen",
+       "value": 1.17
+      }
+     ],
      "watch_out": {
       "id": "offices",
       "value": 104
@@ -1317,7 +1326,7 @@
       "repudiated_pct": 14.39,
       "complaints_per10k_policies": 21.1
      },
-     "score": 43,
+     "score": 47,
      "strengths": [
       {
        "id": "complaints",
@@ -1340,6 +1349,78 @@
     "parents",
     "smallerCity"
    ],
+   "measures": {
+    "life": [
+     {
+      "id": "claimValuePaid",
+      "weight": 40,
+      "worst": 90,
+      "best": 99
+     },
+     {
+      "id": "claimsPaid",
+      "weight": 10,
+      "worst": 97,
+      "best": 99.5
+     },
+     {
+      "id": "paidWithin30Days",
+      "weight": 20,
+      "worst": 85,
+      "best": 100
+     },
+     {
+      "id": "complaints",
+      "weight": 20,
+      "worst": 20,
+      "best": 3
+     },
+     {
+      "id": "solvency",
+      "weight": 15,
+      "worst": 1.5,
+      "best": 2.0
+     },
+     {
+      "id": "offices",
+      "weight": 10,
+      "worst": 50,
+      "best": 500
+     }
+    ],
+    "health": [
+     {
+      "id": "claimsRejected",
+      "weight": 45,
+      "worst": 15,
+      "best": 3
+     },
+     {
+      "id": "claimsOpen",
+      "weight": 15,
+      "worst": 10,
+      "best": 1
+     },
+     {
+      "id": "complaints",
+      "weight": 25,
+      "worst": 60,
+      "best": 15
+     },
+     {
+      "id": "solvency",
+      "weight": 15,
+      "worst": 1.5,
+      "best": 2.0
+     },
+     {
+      "id": "offices",
+      "weight": 10,
+      "worst": 50,
+      "best": 500
+     }
+    ]
+   },
    "general_health": [
     {
      "insurer": "New India Assurance",

@@ -1,6 +1,6 @@
 import Panel from "@/components/Panel"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
-import type { MeasureValue, PlanOptions } from "@/hooks/useProtection"
+import type { MeasureScale, MeasureValue, PlanOptions } from "@/hooks/useProtection"
 import { cn } from "@/lib/utils"
 
 const MEASURES: Record<string, { label: string; show: (v: number) => string }> = {
@@ -8,15 +8,34 @@ const MEASURES: Record<string, { label: string; show: (v: number) => string }> =
     claimsPaid: { label: "claims paid", show: v => `${v.toFixed(1)}%` },
     paidWithin30Days: { label: "paid within 30 days", show: v => `${v.toFixed(1)}%` },
     claimsRejected: { label: "claims rejected", show: v => `${v.toFixed(1)}%` },
+    claimsOpen: { label: "claims still open at year end", show: v => `${v.toFixed(1)}%` },
     complaints: { label: "complaints per 10,000 policies", show: v => v.toFixed(1) },
     solvency: { label: "solvency ratio", show: v => v.toFixed(2) },
-    offices: { label: "offices", show: v => v.toLocaleString("en-IN") },
+    offices: { label: "branch offices", show: v => v.toLocaleString("en-IN") },
 }
 const ADJUSTMENTS: Record<string, string> = {
     largeCover: "your cover runs past ₹1 Cr, so the share of claim value paid counts more (big claims are the ones most often refused)",
-    parents: "you cover parents, so rejected claims count more",
-    conditions: "you have health conditions, so rejected claims count more",
+    parents: "you cover parents, so rejected health claims count more",
+    conditions: "you have health conditions, so rejected health claims count more",
     smallerCity: "outside a metro, nearby offices count",
+}
+
+/** The scoring, from the server's own scales: what each figure is worth and where it gets full marks. */
+function HowScored({ scales, note }: { scales: MeasureScale[]; note: string }) {
+    const total = scales.reduce((n, m) => n + m.weight, 0)
+    const at = (id: string, v: number) => MEASURES[id]?.show(v) ?? String(v)
+    return (
+        <div className="space-y-2">
+            <p>Each figure scores from 0 to full marks on a fixed scale, and the points add up to a score out of 100:</p>
+            <ul className="space-y-1">
+                {scales.map(m => (
+                    <li key={m.id}><span className="font-semibold text-foreground">{MEASURES[m.id]?.label ?? m.id}</span>,{" "}
+                        {Math.round(m.weight / total * 100)} of 100: none at {at(m.id, m.worst)}, full at {at(m.id, m.best)}{m.best < m.worst ? " or less" : " or more"}</li>
+                ))}
+            </ul>
+            <p>{note} The figures are IRDAI's, averaged over three years; the scales and weights are Quantara's. Strong: up to two figures near full marks. Watch out: the weakest figure, when it's below half marks.</p>
+        </div>
+    )
 }
 
 const measure = (m: MeasureValue) => `${MEASURES[m.id]?.show(m.value) ?? m.value} ${MEASURES[m.id]?.label ?? m.id}`
@@ -43,16 +62,19 @@ function Ranking({ rows, figures }: { rows: { insurer: string; rank: number; sco
 /** Insurers ranked on their official IRDAI claim and service records, weighted for this household. */
 export default function InsurerRanking({ data }: { data: PlanOptions["insurers"] }) {
     const why = data.adjustments.map(a => ADJUSTMENTS[a]).filter(Boolean)
+    const healthWhy = data.adjustments.filter(a => a !== "largeCover").map(a => ADJUSTMENTS[a]).filter(Boolean)
     const basis = `Scored 0-100 on ${data.source.three_year_period} records, ${data.source.publisher}${why.length ? `; for you, ${why.join("; ")}` : ""}.`
     return (
         <div className="space-y-6">
-            <Panel id="insurers-life" info="Each insurer is scored 0 to 100 from IRDAI's published claims paid, claims rejected, complaints and solvency, averaged over three years." title="Life insurers" description={basis}>
+            <Panel id="insurers-life" title="Life insurers" description={basis}
+                info={<HowScored scales={data.measures.life} note="Solvency above 2.0 earns nothing extra: spare capital past that doesn't make a claim likelier to be paid." />}>
                 <Ranking rows={data.life} figures={i => {
                     const r = data.life[i]
                     return `${r.three_year.paid_by_amount_pct.toFixed(1)}% of claim value paid, ${r.three_year.settled_within30_days_pct.toFixed(0)}% within 30 days · ${r.claims_handled.toLocaleString("en-IN")} claims in ${data.source.period}`
                 }} />
             </Panel>
-            <Panel id="insurers-health" title="Standalone health insurers" description="Ranked the same way, on claims paid and rejected, complaints and solvency.">
+            <Panel id="insurers-health" title="Standalone health insurers" description={`Scored on claims rejected and still open, complaints and solvency${healthWhy.length ? `; for you, ${healthWhy.join("; ")}` : ""}.`}
+                info={<HowScored scales={data.measures.health} note="Claims paid isn't scored on its own: paid, rejected and still-open claims add up to 100%, so it would count each rejection twice. The claims ratio is shown but not scored, since a high or low one isn't clearly better for you." />}>
                 <Ranking rows={data.health} figures={i => {
                     const r = data.health[i]
                     return `${r.three_year.paid_pct.toFixed(1)}% of claims paid, ${r.three_year.repudiated_pct.toFixed(1)}% rejected · claims ratio ${r.incurred_claims_ratio_pct.toFixed(0)}%`
