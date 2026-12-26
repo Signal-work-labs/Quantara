@@ -136,6 +136,9 @@ export default function Login() {
                     New here? <Link to="/register" className="text-primary hover:underline">Create an account</Link>
                 </p>
             </form>
+            <p className="mt-4 border-t border-border pt-4 text-center text-sm text-muted-foreground">
+                Just exploring? <a href="/tools/calculators/" className="text-primary hover:underline">Try free investment calculators</a> without signing in.
+            </p>
         </AuthLayout>
     )
 }
