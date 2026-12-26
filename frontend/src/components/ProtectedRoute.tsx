@@ -18,6 +18,12 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
     if (isLoading) return <SigningIn />
 
     if (!token || !user) {
+        // A signed-out visitor to the home address sees the public landing page (a plain file, so a full load);
+        // the dev server doesn't build it, so there it's sign-in as before
+        if (import.meta.env.PROD && location.pathname === "/") {
+            window.location.replace("/welcome/")
+            return <SigningIn />
+        }
         return <Navigate to="/login" state={{ from: location }} replace />
     }
 
