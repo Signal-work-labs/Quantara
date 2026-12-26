@@ -408,8 +408,8 @@ export default function ResearchExplorer() {
                             <section className="space-y-2" aria-labelledby="f-save">
                                 <h3 id="f-save" className="text-sm font-semibold text-foreground">Save this screen</h3>
                                 <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (screenName.trim()) saveScreen.mutate() }}>
-                                    <Input aria-label="Name for this screen" value={screenName} maxLength={60} onChange={e => setScreenName(e.target.value)} placeholder="Name…" className="h-8" />
-                                    <Button type="submit" size="sm" variant="outline" disabled={!screenName.trim()} loading={saveScreen.isPending}>Save</Button>
+                                    <Input aria-label="Name for this screen" value={screenName} maxLength={60} onChange={e => setScreenName(e.target.value)} required placeholder="Name…" className="h-8" />
+                                    <Button type="submit" size="sm" variant="outline" loading={saveScreen.isPending}>Save</Button>
                                 </form>
                                 {saveScreen.isError && <Notice tone="error">Couldn't save this screen.</Notice>}
                             </section>

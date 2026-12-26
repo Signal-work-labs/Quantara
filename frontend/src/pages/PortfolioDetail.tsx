@@ -89,7 +89,7 @@ export default function PortfolioDetail() {
     const navigate = useNavigate()
     const { data: portfolios = [] } = usePortfolios()
     const portfolio = portfolios.find(p => p.id === id)
-    const { data: perf, isLoading, isError } = usePortfolioPerformance(id)
+    const { data: perf, isLoading, isError, refetch } = usePortfolioPerformance(id)
     // Worst first: what's losing money is what needs a look
     const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({ key: "gain", ascending: true })
     const staleFunds = perf?.holdings.filter(h => h.kind === "fund" && staleNav(h.price_date)).length ?? 0
@@ -108,7 +108,7 @@ export default function PortfolioDetail() {
             />
 
             {isLoading ? <Panel id="holdings" title="Holdings"><PanelSkeleton rows={5} /></Panel>
-                : isError ? <Notice tone="error">Couldn't load this portfolio.</Notice>
+                : isError ? <Notice tone="error" onRetry={() => void refetch()}>Couldn't load this portfolio.</Notice>
                 : perf && perf.holdings.length === 0 ? (
                     <Panel id="holdings" title="Holdings">
                         <EmptyState title="No share counts yet" action={<Button asChild variant="outline" size="sm"><Link to="/portfolios">Edit portfolios</Link></Button>}>

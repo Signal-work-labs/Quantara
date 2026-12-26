@@ -6,6 +6,7 @@ import { SkeletonRows } from "@/components/ui/feedback"
 import { Field, Input } from "@/components/ui/field"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { lakhs, useDeleteSnapshot, useSaveSnapshot, useSnapshots, type Snapshot, type Strategy } from "@/hooks/useProtection"
+import { fullDay } from "@/lib/format"
 
 function csv(rows: Snapshot[]): string {
     const cell = (x: string | number) => (typeof x === "string" && /[",\n]/.test(x) ? `"${x.replaceAll('"', '""')}"` : String(x))
@@ -34,9 +35,9 @@ export default function History({ strategy }: { strategy: Strategy }) {
             action={<Button variant="outline" size="sm" onClick={download}><Download aria-hidden="true" />CSV</Button>}>
             <form className="flex flex-wrap items-end gap-2 px-4 pb-3" onSubmit={e => { e.preventDefault(); if (name.trim()) save.mutate(name.trim(), { onSuccess: () => setName("") }) }}>
                 <Field label="Snapshot name" className="min-w-48 flex-1">
-                    <Input value={name} onChange={e => setName(e.target.value)} maxLength={200} placeholder="e.g. Before buying term cover" />
+                    <Input value={name} onChange={e => setName(e.target.value)} maxLength={200} required placeholder="e.g. Before buying term cover" />
                 </Field>
-                <Button type="submit" variant="outline" disabled={!name.trim()} loading={save.isPending}>Save snapshot</Button>
+                <Button type="submit" variant="outline" loading={save.isPending}>Save snapshot</Button>
             </form>
             {isLoading ? <SkeletonRows rows={2} /> : (
                 <Table>
@@ -44,7 +45,7 @@ export default function History({ strategy }: { strategy: Strategy }) {
                     <TBody>
                         {[today, ...snaps].map(s => (
                             <Tr key={s.id}>
-                                <Td rowHeader><span className="font-medium text-foreground">{s.name}</span><span className="block text-xs text-muted-foreground">{s.saved_on}</span></Td>
+                                <Td rowHeader><span className="font-medium text-foreground">{s.name}</span><span className="block whitespace-nowrap text-xs text-muted-foreground">{fullDay(s.saved_on)}</span></Td>
                                 <Td numeric>{s.score} <span className="text-xs text-muted-foreground">{s.rating}</span></Td>
                                 <Td numeric>{s.life_gap ? lakhs(s.life_gap) : "—"}</Td>
                                 <Td numeric>{s.health_gap ? lakhs(s.health_gap) : "—"}</Td>

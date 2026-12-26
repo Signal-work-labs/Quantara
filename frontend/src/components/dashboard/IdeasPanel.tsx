@@ -21,7 +21,7 @@ const SIGNAL = { up: 1, neutral: 0, down: -1 } as Record<string, number>
 
 /** Stocks that score best for the user's risk profile. */
 export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
-    const { data: ideas = [], isLoading, isError } = useRecommendations()
+    const { data: ideas = [], isLoading, isError, refetch } = useRecommendations()
     const { rows, header } = useSort(ideas, (o, k: Key) => (k === "signal" ? SIGNAL[o.signal] ?? 0 : o[k]))
     const preferred = usePreferredSectors()
     // A tag on every row tells you nothing: show it only when it picks some out
@@ -30,7 +30,7 @@ export default function IdeasPanel({ riskLevel }: { riskLevel: string }) {
         <Panel id="ideas" title={`Ideas for ${investor(riskLevel)}`} info="Under each, what it means given what you already own. Match is a weighted score of research quality, recent signals, how the stock's risk fits your profile, and sector fit. Open a row's rank to see each part and its weight."
             description="A starting point, not a buy list: ranked on research, signals and fit with your risk.">
             <AdviceNotice className="px-4 pt-2" />
-            {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load ideas.</PanelMessage> : ideas.length === 0 ? (
+            {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert onRetry={() => void refetch()}>Couldn't load ideas.</PanelMessage> : ideas.length === 0 ? (
                 <PanelMessage>No ideas yet. They appear once enough stocks have research reports.</PanelMessage>
             ) : (
                 <Table label="Ideas">

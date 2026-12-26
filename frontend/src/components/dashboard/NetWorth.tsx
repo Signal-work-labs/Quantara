@@ -22,7 +22,7 @@ const isoDay = (daysAhead: number) => new Date(Date.now() + daysAhead * 864e5).t
 /** The dashboard's headline: what all your portfolios are worth now, today's move, the gain so far, and the asset mix
  *  against your target. */
 export default function NetWorth() {
-    const { data: portfolios, isLoading, isError } = usePortfolioUpdates()
+    const { data: portfolios, isLoading, isError, refetch } = usePortfolioUpdates()
     const { data: balance } = usePortfolioBalance("all")
     const totals = sumTotals((portfolios ?? []).map(p => p.performance.totals))
         .sort((a, b) => (a.currency === "INR" ? -1 : b.currency === "INR" ? 1 : 0))
@@ -46,7 +46,7 @@ export default function NetWorth() {
         <Panel id="net-worth" info="Every portfolio at the latest prices, plus the other savings you have entered." title={`Your money${portfolios && portfolios.length > 1 ? ` · ${portfolios.length} portfolios` : ""}`} className="h-full"
             action={<Button asChild variant="link" size="xs"><Link to="/portfolios">All portfolios</Link></Button>}>
             {isLoading ? <PanelSkeleton rows={3} />
-                : isError ? <PanelMessage alert>Couldn't load your portfolios.</PanelMessage>
+                : isError ? <PanelMessage alert onRetry={() => void refetch()}>Couldn't load your portfolios.</PanelMessage>
                 : !main ? (
                     <EmptyState icon={Wallet} title="Nothing valued yet" action={<Button asChild size="sm"><Link to="/portfolios">Add a portfolio</Link></Button>}>
                         Import your holdings from Kite, Coin or Groww to see what they're worth and what to do each month.

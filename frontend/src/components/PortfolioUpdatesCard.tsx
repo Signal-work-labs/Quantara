@@ -114,13 +114,13 @@ function PortfolioBlock({ p }: { p: PortfolioUpdates }) {
 
 /** Dashboard section: each portfolio's value today and what's new on every holding. */
 export default function PortfolioUpdatesCard() {
-    const { data: portfolios, isLoading, isError } = usePortfolioUpdates()
+    const { data: portfolios, isLoading, isError, refetch } = usePortfolioUpdates()
     if (!isLoading && !isError && portfolios?.length === 0) return null  // nothing saved yet: keep the dashboard as it was
 
     return (
         <Panel id="portfolio-updates" info="News covers signals, results, call transcripts and verdict changes; what's due covers upcoming events such as results dates." title="Your holdings" description="Each portfolio's holdings with news from the last 7 days and what's due in the next 14"
             action={<Button asChild variant="link" size="xs"><Link to="/portfolios">Manage portfolios</Link></Button>}>
-            {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert>Couldn't load portfolio updates.</PanelMessage> : (
+            {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert onRetry={() => void refetch()}>Couldn't load portfolio updates.</PanelMessage> : (
                 <>
                     {portfolios?.map(p => <PortfolioBlock key={p.portfolio_id} p={p} />)}
                 </>

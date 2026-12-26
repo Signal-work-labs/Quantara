@@ -251,8 +251,8 @@ export default function Simulation() {
                             </ul>
                             <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void handleAddTicker() }}>
                                 <Input value={newTickerInput} onChange={e => setNewTickerInput(e.target.value)} placeholder="Add a stock, e.g. ITC"
-                                    aria-label="Add a stock" className="min-w-0 flex-1" />
-                                <Button type="submit" size="sm" disabled={!newTickerInput.trim()}><Plus aria-hidden="true" />Add</Button>
+                                    aria-label="Add a stock" required className="min-w-0 flex-1" />
+                                <Button type="submit" size="sm"><Plus aria-hidden="true" />Add</Button>
                             </form>
                             {quickTickers.some(t => !holdings.some(h => h.ticker === t)) && (
                                 <div className="flex flex-wrap gap-1.5">
@@ -305,8 +305,8 @@ export default function Simulation() {
                             ) : (
                                 <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void handleSavePortfolio(true) }}>
                                     <Input autoFocus value={saveName} maxLength={100} onChange={e => setSaveName(e.target.value)} placeholder="Portfolio name"
-                                        aria-label="Portfolio name" className="min-w-0 flex-1" />
-                                    <Button type="submit" size="sm" disabled={!saveName.trim() || savePortfolio.isPending}>Save</Button>
+                                        aria-label="Portfolio name" required className="min-w-0 flex-1" />
+                                    <Button type="submit" size="sm" disabled={savePortfolio.isPending}>Save</Button>
                                     <Button type="button" size="sm" variant="ghost" onClick={() => setSaveName(null)}>Cancel</Button>
                                 </form>
                             )}

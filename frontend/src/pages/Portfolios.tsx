@@ -389,7 +389,7 @@ function PortfolioCard({ portfolio, totals, onEdit }: { portfolio: Portfolio; to
 }
 
 export default function Portfolios() {
-    const { data: portfolios = [], isLoading, isError } = usePortfolios()
+    const { data: portfolios = [], isLoading, isError, refetch } = usePortfolios()
     const { data: values } = usePortfolioUpdates()  // the dashboard's query: value, today and gain or loss per portfolio
     const totalsOf = (id: number) => values?.find(v => v.portfolio_id === id)?.performance.totals
     const valued = (values ?? []).filter(v => v.performance.totals.length > 0)
@@ -414,7 +414,7 @@ export default function Portfolios() {
             {valued.length > 1 && <ValueHistoryCard />}
 
             {isLoading ? <Panel id="portfolio-list" title="Portfolios"><PanelSkeleton /></Panel>
-                : isError ? <Notice tone="error">Couldn't load portfolios.</Notice>
+                : isError ? <Notice tone="error" onRetry={() => void refetch()}>Couldn't load portfolios.</Notice>
                 : portfolios.length === 0 && !editing ? (
                     <Panel id="portfolio-list" title="Portfolios">
                         <EmptyState icon={Wallet} title="No portfolios yet" action={newButton}>

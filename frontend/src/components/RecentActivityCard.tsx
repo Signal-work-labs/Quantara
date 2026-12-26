@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import Panel from "@/components/Panel"
+import Panel, { PanelSkeleton } from "@/components/Panel"
 import api from "@/lib/api"
 import { parseUtc } from "@/lib/utils"
 
@@ -32,7 +32,7 @@ export default function RecentActivityCard() {
     return (
         <Panel id="recent-activity" title="Recent activity" description={"Sign-ins and account changes, newest first."}>
             <div>
-                {isLoading && <p className="p-4 text-xs text-muted-foreground">Loading...</p>}
+                {isLoading && <PanelSkeleton rows={4} />}
                 {isError && <p className="p-4 text-xs text-q-risk-high">Could not load activity.</p>}
                 {!isLoading && !isError && logs.length === 0 && (
                     <p className="p-4 text-xs text-muted-foreground">No activity recorded yet.</p>

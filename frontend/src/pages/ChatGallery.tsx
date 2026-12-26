@@ -43,7 +43,7 @@ function ChatCard({ c, onDelete }: { c: GalleryItem; onDelete?: () => void }) {
 /** Every chat the viewer has had (saved automatically, private unless shared), then chats other users shared. */
 export default function ChatGallery() {
     const queryClient = useQueryClient()
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ["chatGallery"],
         queryFn: async () => (await apiClient.get<GalleryItem[]>("/chat/gallery")).data,
         refetchInterval: 5 * 60_000,
@@ -59,7 +59,7 @@ export default function ChatGallery() {
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
             <PageHeader info="Each chat is saved as you go. Sharing makes a read-only copy visible only to other signed-in Quantara users, never the public." title="Chats" description="Your chats with the assistant, private unless you share one." />
             {isLoading && <Panel id="my-chats-loading" title="Your chats"><PanelSkeleton rows={3} /></Panel>}
-            {isError && <Panel id="my-chats-error" title="Your chats"><PanelMessage alert>Couldn't load your chats.</PanelMessage></Panel>}
+            {isError && <Panel id="my-chats-error" title="Your chats"><PanelMessage alert onRetry={() => void refetch()}>Couldn't load your chats.</PanelMessage></Panel>}
             {remove.isError && <p role="alert" className="text-sm text-q-risk-high">Couldn't delete that chat. Please try again.</p>}
             {data && (
                 <>

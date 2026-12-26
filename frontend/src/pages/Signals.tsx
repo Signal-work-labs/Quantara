@@ -40,7 +40,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "n
 export default function Signals() {
     const [kind, setKind] = useState<string | null>(null)
     const [mineOnly, setMineOnly] = useState(false)
-    const { data: signals = [], isLoading, isError } = useQuery({
+    const { data: signals = [], isLoading, isError, refetch } = useQuery({
         queryKey: ["signals", "page"],
         queryFn: async () => (await apiClient.get<{ signals: ApiSignal[] }>("/signals", { params: { limit: 200 } })).data.signals ?? [],
         refetchInterval: 5 * 60_000, // the server collects signals hourly
@@ -71,7 +71,7 @@ export default function Signals() {
 
             <Panel id="signal-list" title={isLoading ? "Signals" : `${shown.length} signal${shown.length === 1 ? "" : "s"}`}
                 description="Positive or negative is how the event usually reads for the stock, not a prediction">
-                {isLoading ? <PanelSkeleton rows={6} /> : isError ? <div className="p-4"><Notice tone="error">Couldn't load signals.</Notice></div> : shown.length === 0 ? (
+                {isLoading ? <PanelSkeleton rows={6} /> : isError ? <div className="p-4"><Notice tone="error" onRetry={() => void refetch()}>Couldn't load signals.</Notice></div> : shown.length === 0 ? (
                     <EmptyState title={mineOnly ? "Nothing recent on your stocks" : "No signals yet"}>
                         {mineOnly ? "No deals, pledges or stake changes on the stocks you hold or watch lately." : "Signals are collected hourly from NSE."}
                     </EmptyState>

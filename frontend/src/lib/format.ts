@@ -17,6 +17,12 @@ export const shortDay = (iso: string) => {
     return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
 }
 
+/** "26 Dec 2026" from "2026-12-26" or a full timestamp, read as a calendar day (no time-zone shift). */
+export const fullDay = (iso: string) => {
+    const [y, m, d] = iso.slice(0, 10).split("-").map(Number)
+    return new Date(y, m - 1, d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+}
+
 /** Today's date in India as "YYYY-MM-DD", the form NAV dates come in. */
 export const todayInIndia = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
 

@@ -573,7 +573,7 @@ test('savings outside the portfolios can be added, and only FDs, PPF and EPF ask
   await form.getByRole('button', { name: 'Add' }).click();
   await expect(card.getByRole('row', { name: /Example FD/ })).toContainText('₹1,07,000');
   expect(saved[0]).toMatchObject({ kind: 'fd', name: 'Example FD', amount: 100000, rate_pct: 7, matures_on: '2027-03-01' });
-  await expect(card.getByRole('row', { name: /Example FD/ })).toContainText('matures 2027-03-01');
+  await expect(card.getByRole('row', { name: /Example FD/ })).toContainText('matures 1 Mar 2027');
   await expect(card.getByRole('row', { name: /Example coins/ })).toContainText("at today's gold price");
   await card.getByLabel('Kind').click();
   await page.getByRole('option', { name: 'Cash' }).click();

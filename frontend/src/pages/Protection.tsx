@@ -118,15 +118,15 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"]
 const NEEDS_DETAILS: Tab[] = ["plans", "insurers", "family", "history"]
 
-function Loading({ id, isLoading, isError, children }: { id: string; isLoading: boolean; isError: boolean; children: React.ReactNode }) {
+function Loading({ id, isLoading, isError, onRetry, children }: { id: string; isLoading: boolean; isError: boolean; onRetry: () => void; children: React.ReactNode }) {
     if (isLoading) return <Panel id={id} title="Loading"><PanelSkeleton rows={5} /></Panel>
-    if (isError) return <Panel id={id} title="Couldn't load"><div className="p-4"><Notice tone="error">Couldn't load this. Try again in a moment.</Notice></div></Panel>
+    if (isError) return <Panel id={id} title="Couldn't load"><div className="p-4"><Notice tone="error" onRetry={onRetry}>Couldn't load this.</Notice></div></Panel>
     return <>{children}</>
 }
 
 /** Insurance cover: what the household needs, what it holds, what the gaps cost, and what to fix first. */
 export default function Protection() {
-    const { data, isLoading, isError } = useProtection()
+    const { data, isLoading, isError, refetch } = useProtection()
     const save = useSaveProtection()
     const [editing, setEditing] = useState(false)
     const strategy = data?.strategy
@@ -139,10 +139,10 @@ export default function Protection() {
 
     const body = (
             isLoading ? <Panel id="cover" title="Your cover"><PanelSkeleton rows={5} /></Panel>
-                : isError || !data ? <Notice tone="error">Couldn't load your cover plan.</Notice>
-                : tab === "plans" ? <Loading id="plans" isLoading={options.isLoading} isError={options.isError}>{options.data && <PlanOptions data={options.data} />}</Loading>
-                : tab === "insurers" ? <Loading id="insurers" isLoading={options.isLoading} isError={options.isError}>{options.data && <InsurerRanking data={options.data.insurers} />}</Loading>
-                : tab === "family" ? <Loading id="family" isLoading={family.isLoading} isError={family.isError}>{family.data && <FamilyPlan data={family.data} />}</Loading>
+                : isError || !data ? <Notice tone="error" onRetry={() => void refetch()}>Couldn't load your cover plan.</Notice>
+                : tab === "plans" ? <Loading id="plans" isLoading={options.isLoading} isError={options.isError} onRetry={() => void options.refetch()}>{options.data && <PlanOptions data={options.data} />}</Loading>
+                : tab === "insurers" ? <Loading id="insurers" isLoading={options.isLoading} isError={options.isError} onRetry={() => void options.refetch()}>{options.data && <InsurerRanking data={options.data.insurers} />}</Loading>
+                : tab === "family" ? <Loading id="family" isLoading={family.isLoading} isError={family.isError} onRetry={() => void family.refetch()}>{family.data && <FamilyPlan data={family.data} />}</Loading>
                 : tab === "calculators" ? <Calculators profile={data.profile} />
                 : tab === "policy" ? <PolicyCheck />
                 : tab === "history" && strategy ? <History strategy={strategy} />

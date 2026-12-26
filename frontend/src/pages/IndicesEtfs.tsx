@@ -39,13 +39,13 @@ const crore = (n: number | null) => (n === null ? "—" : `₹${(n / 1e7).toLoca
 const Unavailable = ({ what }: { what: string }) => <div className="p-4"><Notice tone="warning">{what} unavailable from NSE right now.</Notice></div>
 
 function Constituents({ name }: { name: string }) {
-    const { data, isLoading, isError } = useQuery({
+    const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ["index", name],
         queryFn: async () => (await apiClient.get<{ members: IndexMember[] | null }>(`/market/indices/${encodeURIComponent(name)}`)).data,
         staleTime: 5 * 60 * 1000,
     })
     if (isLoading) return <SkeletonRows rows={3} className="p-0" />
-    if (isError) return <Notice tone="error">Couldn't load constituents.</Notice>
+    if (isError) return <Notice tone="error" onRetry={() => void refetch()}>Couldn't load constituents.</Notice>
     if (!data?.members) return <p className="text-sm text-muted-foreground">The list of stocks in this index isn't available right now.</p>
     const moves = data.members.map(m => m.change_pct).filter((c): c is number => c !== null)
     const up = moves.filter(c => c > 0).length

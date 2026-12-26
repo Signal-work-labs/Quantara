@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react"
 import { BrowserRouter as Router, Routes, Route, Navigate, Link } from "react-router-dom"
-import { EmptyState } from "@/components/ui/feedback"
+import { EmptyState, Skeleton } from "@/components/ui/feedback"
 import { ThemeProvider } from "@/context/ThemeProvider"
 import { AuthProvider } from "@/context/AuthContext"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -61,6 +61,17 @@ function NotFound() {
   )
 }
 
+/** While a page's code loads: its header and a couple of sections as grey shapes, so nothing jumps when it arrives */
+function PageSkeleton() {
+  return (
+    <div className="mx-auto w-full max-w-[1400px] space-y-6 p-4 md:p-6" aria-busy="true" aria-label="Loading">
+      <div className="space-y-2"><Skeleton className="h-8 w-56" /><Skeleton className="h-4 w-80 max-w-full" /></div>
+      <Skeleton className="h-40" />
+      <Skeleton className="h-64" />
+    </div>
+  )
+}
+
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -69,7 +80,7 @@ function App() {
           <Router>
             <MainLayout>
               <RouteErrorBoundary>
-              <Suspense fallback={<div className="flex-1 flex items-center justify-center bg-background text-muted-foreground text-sm">Loading…</div>}>
+              <Suspense fallback={<PageSkeleton />}>
                 <Routes>
                   <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                   <Route path="/research" element={<ProtectedRoute><StockDetail /></ProtectedRoute>} />
