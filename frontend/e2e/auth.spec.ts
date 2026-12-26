@@ -207,3 +207,26 @@ test('Google sign-in: button only when the server has it, and finishing it signs
   await page.goto('/login?google=done');
   await expect(page).not.toHaveURL(/\/login/);
 });
+
+test('Google sign-in on a two-factor account asks for the code, then signs in', async ({ page }) => {
+  await page.route('**/api/v1/auth/google/enabled', route => route.fulfill({ json: { enabled: true } }));
+  let sent: unknown = null;
+  await page.route('**/api/v1/auth/google/verify', route => {
+    sent = route.request().postDataJSON();
+    return (sent as { code: string }).code === '000000'
+      ? route.fulfill({ status: 401, json: { detail: 'Invalid two-factor code' } })
+      : route.fulfill({ json: { access_token: 'tok' } });
+  });
+  await page.route('**/api/v1/users/me', route =>
+    route.fulfill({ json: { id: 1, email: 'friend@example.com', risk_level: 'moderate' } }));
+  await page.goto('/login?google=code');
+  await expect(page.getByRole('heading', { name: 'One more step' })).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveCount(0);
+  await page.getByLabel('Two-factor code').fill('000000');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByText('Invalid two-factor code')).toBeVisible();
+  await page.getByLabel('Two-factor code').fill('123456');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect.poll(() => sent).toEqual({ code: '123456' });
+  await expect(page).not.toHaveURL(/\/login/);
+});

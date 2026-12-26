@@ -10,7 +10,6 @@ import type { User } from "@/types"
 // Why Google sign-in came back without a session (the server's ?google= value)
 const GOOGLE_ERRORS: Record<string, string> = {
     not_allowed: "This Google account doesn't have access to Quantara.",
-    two_factor: "This account uses two-factor login. Sign in with your password and code instead.",
     expired: "That Google sign-in expired. Try again.",
     cancelled: "Google sign-in was cancelled.",
     unavailable: "Google sign-in isn't set up on this server.",
@@ -25,10 +24,12 @@ export default function Login() {
     const [password, setPassword] = useState("")
     // Shown once the server says this account needs a two-factor code
     const [needsCode, setNeedsCode] = useState(false)
+    // Google signed them in, but the account has two-factor login on: the code finishes it
+    const [googleCode, setGoogleCode] = useState(google === "code")
     const [totpCode, setTotpCode] = useState("")
     const [isLoading, setIsLoading] = useState(google === "done")
     const [error, setError] = useState<string | null>(
-        google && google !== "done" ? GOOGLE_ERRORS[google] ?? GOOGLE_ERRORS.failed : null)
+        google && google !== "done" && google !== "code" ? GOOGLE_ERRORS[google] ?? GOOGLE_ERRORS.failed : null)
     const [googleEnabled, setGoogleEnabled] = useState(false)
 
     const completeSignIn = async (token: string) => {
@@ -70,11 +71,13 @@ export default function Login() {
         setError(null)
 
         try {
-            const { data } = await api.post<{ access_token: string }>("/auth/login", {
-                email,
-                password,
-                ...(needsCode ? { totp_code: totpCode } : {}),
-            })
+            const { data } = googleCode
+                ? await api.post<{ access_token: string }>("/auth/google/verify", { code: totpCode })
+                : await api.post<{ access_token: string }>("/auth/login", {
+                    email,
+                    password,
+                    ...(needsCode ? { totp_code: totpCode } : {}),
+                })
 
             await completeSignIn(data.access_token)
         } catch (err) {
@@ -88,6 +91,26 @@ export default function Login() {
         }
     }
 
+    const codeField = (
+        <AuthField id="totp-code" label="Two-factor code" autoComplete="one-time-code" inputMode="numeric" placeholder="123456" autoFocus
+            hint={<>The 6-digit code from your authenticator app, or a recovery code.</>}
+            value={totpCode} onChange={e => setTotpCode(e.target.value)} required />
+    )
+
+    if (googleCode) return (
+        <AuthLayout title="One more step" description="Google confirmed your account. Enter your two-factor code to finish signing in.">
+            <form onSubmit={handleLogin} className="space-y-4">
+                {codeField}
+                {error && <AuthError>{error}</AuthError>}
+                <Button type="submit" className="w-full" disabled={isLoading}>{isLoading ? "Signing in…" : "Sign in"}</Button>
+                <Button type="button" variant="ghost" className="w-full" disabled={isLoading}
+                    onClick={() => { setGoogleCode(false); setTotpCode(""); setError(null) }}>
+                    Use email and password instead
+                </Button>
+            </form>
+        </AuthLayout>
+    )
+
     return (
         <AuthLayout title="Sign in" description="Your stock research, portfolios and alerts.">
             <form onSubmit={handleLogin} className="space-y-4">
@@ -96,11 +119,7 @@ export default function Login() {
                 <AuthField id="password" label="Password" type="password" autoComplete="current-password"
                     aside={<Link className="text-xs text-primary hover:underline" to="/reset-password">Forgot password?</Link>}
                     value={password} onChange={e => setPassword(e.target.value)} required />
-                {needsCode && (
-                    <AuthField id="totp-code" label="Two-factor code" autoComplete="one-time-code" inputMode="numeric" placeholder="123456" autoFocus
-                        hint={<>The 6-digit code from your authenticator app, or a recovery code.</>}
-                        value={totpCode} onChange={e => setTotpCode(e.target.value)} required />
-                )}
+                {needsCode && codeField}
                 {needsCode && passkeySupported() && (
                     <Button type="button" variant="outline" className="w-full" onClick={() => void signInWithDevice()}
                         disabled={isLoading || !email || !password}>Use a device passkey</Button>
