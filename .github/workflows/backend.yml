@@ -60,4 +60,6 @@ jobs:
       - run: createdb -h localhost -U quantara quantara_test
       - name: Verify guarded release and rollback
         run: python3 deploy/test_release.py
+      - name: Verify database ownership and authentication boundaries
+        run: uv run pytest -q app/tests/test_request_rls.py
       - run: uv run pytest -q

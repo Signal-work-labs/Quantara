@@ -166,6 +166,9 @@ async def _token_user(request: Request, db: DBSession) -> tuple[ApiToken, User]:
     )).first()
     if not found or not found[1].is_active or (found[0].expires_at and found[0].expires_at <= utcnow()):
         raise _unauthorized()
+    from app.core.request_scope import bind_request_user
+
+    await bind_request_user(db, found[1].id)
     return found[0], found[1]
 
 

@@ -69,7 +69,8 @@ To save typing: `alias dc='docker compose -f docker-compose.yml -f docker-compos
 ## Moving your local data over (optional)
 
 The `db-backup` service writes a daily dump to `backend/backups/`. Copy the newest one up and
-restore it into the empty database before you register:
+restore it into the empty database before you register. For dumps at schema 0052 or newer,
+provision the cluster role first as described in Database row isolation below:
 
 ```bash
 scp backend/backups/quantara-<newest>.dump <vm>:Quantara/backend/backups/
@@ -81,6 +82,51 @@ dc restart backend
 With a new `SECRET_KEY`, everyone signs in again. Stored broker credentials need the same
 `CREDENTIAL_ENCRYPTION_KEY` as before (or, if you never set one, your old `SECRET_KEY`) or they
 can't be read; re-enter them otherwise.
+
+## Database row isolation (revision 20261227_0052)
+
+The API uses a transaction-local, non-login PostgreSQL role `quantara_api_request`.
+A verified browser JWT or MCP token binds the account ID for each transaction.
+PostgreSQL filters portfolios (including positions, funds, trades and value history),
+other assets, watchlists, saved screens, price alerts, recommendations and private
+chats. Listed chats intentionally remain readable by signed-in users; only their
+owners may modify them. Anonymous requests have no actor and see none of these rows.
+Existing application authorization checks still apply.
+
+This layer catches missing ownership predicates, not arbitrary SQL injection or
+a compromised service/DB owner. The current service credential still owns tables
+and runs scheduled jobs. User profiles, credentials, goals stored on the user
+row, API-token lookup and audit logs remain protected by application authorization;
+they are not row-policy protected in this revision. Separating web and worker
+credentials/processes is a subsequent hardening step.
+
+**Rollout:** the guarded updater deliberately holds schema-changing releases.
+Do not bypass it or auto-merge to deploy. Rehearse the upgrade from 0051 in a
+disposable PostgreSQL database, including login, refresh, owner CRUD, exports,
+MCP, scheduled work and account removal. Verify a fresh encrypted backup and an
+exact old-image rollback before the separately reviewed migration. Apply the
+migration as the existing database owner with role-creation authority, before
+starting the candidate. On rollback, restore the old application first and use
+the reviewed downgrade only if needed; the old owner-based app remains compatible
+with the additive policies. Never downgrade while the scoped application is live.
+
+A per-database dump does not contain cluster roles. When restoring a dump at or
+after 0052 to a fresh cluster, create the non-login role **before** restoring it
+with ACLs retained, using the database administrator (skip creation if the role
+is already present and independently verified to have these exact attributes
+and no inherited memberships):
+
+```sql
+CREATE ROLE quantara_api_request NOLOGIN NOINHERIT NOSUPERUSER NOBYPASSRLS
+    NOCREATEDB NOCREATEROLE NOREPLICATION;
+GRANT quantara_api_request TO quantara;
+```
+
+Restore as the intended database owner with `pg_restore --exit-on-error --no-owner`
+(do not strip ACLs). Verify the role, grants, policies and synthetic request tests
+before reopening traffic. No application secret belongs in the role definition.
+The revision is reversible without deleting application data; downgrade retains
+the cluster role and its membership because other databases may use it.
 
 ## Inviting someone
 

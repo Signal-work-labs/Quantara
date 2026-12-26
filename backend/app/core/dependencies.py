@@ -12,6 +12,7 @@ from app.core.browser_session import matches_browser
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.logging import get_logger
+from app.core.request_scope import bind_request_user
 from app.core.security import decrypt_credential, verify_token
 
 logger = get_logger(__name__)
@@ -68,6 +69,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    await bind_request_user(db, user.id)
     return user_dict(user)
 
 
