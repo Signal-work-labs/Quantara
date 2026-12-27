@@ -59,7 +59,7 @@ function layout({ title, description, path, body, current, script = false }) {
 <link rel="preload" href="/site/fonts/lato-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site/site.css">
 </head>
-<body>
+<body${path === "/welcome/" ? ' class="home-page"' : ""}>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap top-row">
@@ -207,7 +207,7 @@ for (const p of RESEARCH_TOOLS) {
 }
 
 const home = readPage(join(here, "welcome.html"))
-write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--learn-->", `<section class="block"><h2>Free investment calculators</h2><p>Try public tools without signing in.</p>${calcList}</section><section class="block"><h2>Free research tools</h2>${researchList}</section>` + lists).replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>`).replace("<!--join-note-->", JOIN.note) }))
+write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>`).replace("<!--home-join-note-->", SIGNUP_OPEN ? "Free to sign up. No broker account needed." : "Early access by invitation. Use your invite link to join.") }))
 
 const urls = ["/welcome/", "/learn/", ...pages.map((p) => `/learn/${p.slug}/`), CALCULATOR_BASE, ...PUBLIC_CALCULATORS.map(p => `${CALCULATOR_BASE}${p.id}/`), RESEARCH_BASE, ...RESEARCH_TOOLS.map(p => `${RESEARCH_BASE}${p.id}/`)]
 if (origin) {
