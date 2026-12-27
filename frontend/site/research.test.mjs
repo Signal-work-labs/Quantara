@@ -56,3 +56,64 @@ test("static research pages have exact canonical, sourced educational copy and s
         }
     }
 })
+
+test("every canonical public page has truthful branded social and structured metadata", () => {
+    const xml = readFileSync("dist/sitemap.xml", "utf8")
+    const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url))
+    assert.equal(urls.length, 22)
+    const origin = urls[0].origin
+    const titles = new Set(), descriptions = new Set()
+    const image = origin + "/site/media/quantara-share.jpg"
+    for (const url of urls) {
+        const path = url.pathname
+        assert.match(path, /^\/(welcome\/|learn\/(?:[a-z0-9-]+\/)?|tools\/(?:calculators|research)\/(?:[a-z0-9-]+\/)?)$/)
+        const html = readFileSync(join("dist", path, "index.html"), "utf8")
+        const content = (kind, key) => html.match(new RegExp(`<meta ${kind}="${key}" content="([^"]+)"`))?.[1]
+        const title = html.match(/<title>([^<]+)<\/title>/)[1]
+        const description = content("name", "description")
+        assert.equal(html.match(/<link rel="canonical" href="([^"]+)"/)[1], url.href)
+        assert.equal((html.match(/<h1[ >]/g) || []).length, 1)
+        assert.ok(!titles.has(title) && !descriptions.has(description) && description)
+        titles.add(title); descriptions.add(description)
+        assert.equal(content("property", "og:site_name"), "Quantara by Signalwork Labs")
+        assert.equal(content("property", "og:url"), url.href)
+        assert.equal(content("property", "og:title"), title)
+        assert.equal(content("property", "og:description"), description)
+        assert.equal(content("property", "og:image"), image)
+        assert.equal(content("property", "og:image:type"), "image/jpeg")
+        assert.equal(content("property", "og:image:width"), "1200")
+        assert.equal(content("property", "og:image:height"), "630")
+        assert.match(content("property", "og:image:alt"), /fictional sample data/)
+        assert.equal(content("name", "twitter:card"), "summary_large_image")
+        assert.equal(content("name", "twitter:image"), image)
+        assert.equal(content("name", "twitter:title"), title)
+        assert.equal(content("name", "twitter:description"), description)
+        const json = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])
+        assert.equal(json["@context"], "https://schema.org")
+        const graph = Object.fromEntries(json["@graph"].map(node => [node["@type"], node]))
+        assert.equal(graph.Organization.name, "Signalwork Labs")
+        assert.equal(graph.Organization.url, "https://signalworklabs.dev/")
+        assert.equal(graph.WebSite.url, origin + "/welcome/")
+        assert.equal(graph.WebSite.name, "Quantara by Signalwork Labs")
+        assert.deepEqual(graph.WebPage.isPartOf, {"@id": graph.WebSite["@id"]})
+        assert.equal(graph.WebPage.url, url.href)
+        assert.deepEqual(graph.WebPage.publisher, {"@id": graph.Organization["@id"]})
+        const article = path.startsWith("/learn/") && path !== "/learn/"
+        assert.equal(!!graph.Article, article)
+        assert.equal(content("property", "og:type"), article ? "article" : "website")
+        if (article) {
+            assert.equal(graph.Article.headline, graph.WebPage.name.replace(/ \| Quantara$/, ""))
+            assert.deepEqual(graph.Article.mainEntityOfPage, {"@id": graph.WebPage["@id"]})
+        }
+        assert.doesNotMatch(JSON.stringify(json), /aggregateRating|reviewRating|priceCurrency|datePublished|dateModified|author|SoftwareApplication/)
+        assert.doesNotMatch(html, /<meta[^>]*content="[^"]*noindex/i)
+    }
+    assert.match(readFileSync("dist/welcome/index.html", "utf8"), /<title>Quantara by Signalwork Labs/)
+    const share = readFileSync("dist/site/media/quantara-share.jpg")
+    assert.deepEqual(share.subarray(0,3), Buffer.from([0xff, 0xd8, 0xff]))
+    assert.ok(share.length < 150_000)
+    // The static publisher must never make the signed-in SPA an indexable page.
+    const privateShell = readFileSync("dist/index.html", "utf8")
+    assert.match(privateShell, /<meta name="robots" content="noindex"/)
+    assert.doesNotMatch(privateShell, /application\/ld\+json|property="og:/)
+})
