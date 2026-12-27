@@ -11,6 +11,7 @@ import { Notice } from "@/components/ui/feedback"
 import { StackedBar } from "@/components/ui/meter"
 import { cn } from "@/lib/utils"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
+import { Term } from "@/components/ui/info"
 import { cleanTickerDisplay } from "@/lib/currency"
 import { indexLevel } from "@/lib/format"
 import { useSessionLabel } from "@/hooks/useDataHealth"
@@ -216,7 +217,7 @@ export default function Markets() {
                         <Panel id="sectors" title="Sectors" description="Average of tracked stocks in each sector" info="A simple average of today's change across the stocks Quantara tracks in each sector, so it can differ from NSE's sector indices.">
                             {data.sectors.length === 0 ? <PanelMessage>No sector data yet.</PanelMessage> : (
                                 <Table>
-                                    <THead><tr><Th>Sector</Th><Th numeric>Stocks</Th><Th numeric>Avg P/E</Th><Th numeric>{day}</Th></tr></THead>
+                                    <THead><tr><Th>Sector</Th><Th numeric>Stocks</Th><Th numeric>Avg <Term name="pe" /></Th><Th numeric>{day}</Th></tr></THead>
                                     <TBody>
                                         {data.sectors.map(x => (
                                             <Tr key={x.sector}>

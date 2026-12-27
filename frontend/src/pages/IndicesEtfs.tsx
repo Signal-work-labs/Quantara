@@ -15,6 +15,7 @@ import { EmptyState, Notice, SkeletonRows } from "@/components/ui/feedback"
 import { SearchInput } from "@/components/ui/field"
 import { Select } from "@/components/ui/select"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
+import { Term } from "@/components/ui/info"
 import { Chips, TabPanel, Tabs } from "@/components/ui/tabs"
 import { Tip } from "@/components/ui/tooltip"
 
@@ -53,7 +54,7 @@ function Constituents({ name }: { name: string }) {
         <div className="space-y-2">
             <p className="text-xs text-muted-foreground">{data.members.length} stock{data.members.length === 1 ? "" : "s"}, largest first. {up} up and {moves.length - up} down today, among those with prices.</p>
             <Table>
-                <THead><tr><Th>Stock</Th><Th>Sector</Th><Th numeric>Price</Th><Th numeric>Today</Th><Th numeric>P/E</Th><Th numeric>1Y</Th></tr></THead>
+                <THead><tr><Th>Stock</Th><Th>Sector</Th><Th numeric>Price</Th><Th numeric>Today</Th><Th numeric><Term name="pe" /></Th><Th numeric>1Y</Th></tr></THead>
                 <TBody>
                     {data.members.map(m => (
                         <Tr key={m.ticker}>
@@ -91,8 +92,8 @@ function Indices() {
             <Panel id="index-list" info="Price returns: dividends are not included." title={`${rows.length} ind${rows.length === 1 ? "ex" : "ices"}`} description={valued ? "Open an index to see its stocks. 1M and 1Y are price returns." : "1M and 1Y are price returns. Valuation and breadth aren't available right now."}>
                 <Table label="Indices">
                     <THead><tr>
-                        <Th sticky>Index</Th><Th numeric>Level</Th><Th numeric>Today</Th><Th numeric>1M</Th><Th numeric>1Y</Th>
-                        {valued && <><Th numeric>P/E</Th><Th numeric>P/B</Th><Th numeric>Div. yield</Th><Th numeric>Adv / Dec</Th></>}
+                        <Th sticky><Term name="index" /></Th><Th numeric>Level</Th><Th numeric>Today</Th><Th numeric>1M</Th><Th numeric>1Y</Th>
+                        {valued && <><Th numeric><Term name="pe" /></Th><Th numeric><Term name="pb" /></Th><Th numeric><Term name="dividendYield">Div. yield</Term></Th><Th numeric>Adv / Dec</Th></>}
                     </tr></THead>
                     <TBody>
                         {rows.map(i => (
@@ -165,7 +166,7 @@ function Etfs() {
                 description={<>"vs NAV" is the price against the fund's last published net asset value; a gap of 1% or more is highlighted, since buying at a premium costs you that gap.{rows.length > 300 ? " Showing the first 300." : ""}</>}>
                 <Table label="ETFs">
                     <THead><tr>
-                        <Th sticky>ETF</Th><Th numeric>Price</Th><Th numeric>Today</Th>
+                        <Th sticky><Term name="etf" /></Th><Th numeric>Price</Th><Th numeric>Today</Th>
                         <Th numeric><Tip label="Price vs the fund's net asset value; negative is a discount"><span className="underline decoration-dotted underline-offset-4">vs NAV</span></Tip></Th>
                         {traded && <Th numeric>Traded</Th>}<Th numeric>1M</Th><Th numeric>1Y</Th>
                     </tr></THead>

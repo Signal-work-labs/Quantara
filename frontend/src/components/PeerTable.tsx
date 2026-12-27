@@ -1,7 +1,9 @@
+import type { ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router-dom"
 import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
+import { Term } from "@/components/ui/info"
 import api from "@/lib/api"
 import { cleanTickerDisplay, isIndianAsset } from "@/lib/currency"
 
@@ -21,12 +23,12 @@ interface PeerTableData {
     total: number
 }
 
-const COLUMNS: { field: Field; label: string; pct: boolean }[] = [
-    { field: "pe_ratio", label: "P/E", pct: false },
-    { field: "roe_pct", label: "ROE", pct: true },
+const COLUMNS: { field: Field; label: ReactNode; pct: boolean }[] = [
+    { field: "pe_ratio", label: <Term name="pe" />, pct: false },
+    { field: "roe_pct", label: <Term name="roe" />, pct: true },
     { field: "revenue_cagr_3y_pct", label: "Sales growth 3Y", pct: true },
     { field: "profit_margin_pct", label: "Net margin", pct: true },
-    { field: "dividend_yield_pct", label: "Div. yield", pct: true },
+    { field: "dividend_yield_pct", label: <Term name="dividendYield">Div. yield</Term>, pct: true },
 ]
 
 const figure = (v: number | null | undefined, pct: boolean) => (v == null ? "—" : `${v.toFixed(1)}${pct ? "%" : ""}`)
@@ -57,7 +59,7 @@ export default function PeerTable({ ticker }: { ticker: string }) {
                     <THead>
                         <tr>
                             <Th sticky>Company</Th>
-                            <Th numeric>Market cap</Th>
+                            <Th numeric><Term name="marketCap" /></Th>
                             {COLUMNS.map(c => <Th key={c.field} numeric>{c.label}</Th>)}
                         </tr>
                     </THead>

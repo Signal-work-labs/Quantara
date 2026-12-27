@@ -21,6 +21,7 @@ import { Field, Input, SearchInput } from "@/components/ui/field"
 import { Select } from "@/components/ui/select"
 import { Slider } from "@/components/ui/slider"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
+import { Term } from "@/components/ui/info"
 import { Segmented } from "@/components/ui/tabs"
 import { Tip } from "@/components/ui/tooltip"
 import WatchlistButton from "@/components/WatchlistButton"
@@ -536,12 +537,12 @@ export default function ResearchExplorer() {
                                         <Checkbox aria-label="Select all on this page" checked={results.length > 0 && selectedTickers.length === results.length} onCheckedChange={handleSelectAll} />Stock
                                     </span>
                                 </Th>
-                                <Th numeric>Price</Th><Th numeric>Market cap</Th>
+                                <Th numeric>Price</Th><Th numeric><Term name="marketCap" /></Th>
                                 <Th><Tip label="Buy, Hold or Weak numbers, from the stock's numbers; open the stock for the full call"><span className="underline decoration-dotted underline-offset-4">Verdict</span></Tip></Th>
-                                <Th numeric>ROE</Th><Th numeric>ROCE</Th>
+                                <Th numeric><Term name="roe" /></Th><Th numeric><Term name="roce" /></Th>
                                 <Th numeric><Tip label="Change in promoter holding from the previous quarter"><span className="underline decoration-dotted underline-offset-4">Promoter Δ</span></Tip></Th>
                                 <Th numeric>1Y return</Th>
-                                <Th numeric><Tip label="14-day RSI: above 70 overbought, below 30 oversold"><span className="underline decoration-dotted underline-offset-4">RSI</span></Tip></Th>
+                                <Th numeric><Term name="rsi" /></Th>
                                 <Th numeric>From 52w high</Th>
                                 <Th numeric><Tip label="Traded value in the last session"><span className="underline decoration-dotted underline-offset-4">Traded</span></Tip></Th>
                                 <Th>Risk</Th><Th>Research</Th><Th>Sector</Th>

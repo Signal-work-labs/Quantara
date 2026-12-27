@@ -2,6 +2,7 @@ import { useState } from "react"
 import Panel, { PanelSkeleton } from "@/components/Panel"
 import { Button, FileButton } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
+import { Term } from "@/components/ui/info"
 import { useSaveTradebook, useTradebook } from "@/hooks/usePortfolios"
 import { apiErrorDetail } from "@/lib/api"
 import { shortDay } from "@/lib/format"
@@ -50,7 +51,7 @@ export default function TradebookPanel({ id }: { id: number }) {
                         <>
                             <dl className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                                 <div>
-                                    <dt className="text-xs text-muted-foreground">Annual return (XIRR)</dt>
+                                    <dt className="text-xs text-muted-foreground">Annual return (<Term name="xirr" />)</dt>
                                     <dd className={cn("text-lg font-semibold tabular-nums", tone(data.xirr))}>{data.xirr === null ? "—" : pct(data.xirr)}</dd>
                                 </div>
                                 <div>
