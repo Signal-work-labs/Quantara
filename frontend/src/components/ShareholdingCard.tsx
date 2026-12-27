@@ -1,6 +1,8 @@
+import type { ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { cn } from "@/lib/utils"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
+import { Term } from "@/components/ui/info"
 import apiClient from "@/lib/api"
 
 interface Quarter {
@@ -9,8 +11,8 @@ interface Quarter {
 }
 type Key = "promoter_pct" | "fii_pct" | "dii_pct" | "mf_pct" | "retail_pct"
 
-const ROWS: [Key, string][] = [
-    ["promoter_pct", "Promoters"], ["fii_pct", "Foreign institutions (FII)"], ["dii_pct", "Domestic institutions (DII)"],
+const ROWS: [Key, ReactNode][] = [
+    ["promoter_pct", <Term name="promoters" />], ["fii_pct", <>Foreign institutions (<Term name="fii" />)</>], ["dii_pct", <>Domestic institutions (<Term name="dii" />)</>],
     ["mf_pct", "of which mutual funds"], ["retail_pct", "Retail & others"],
 ]
 const label = (q: string) => new Date(`${q}T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "2-digit" })

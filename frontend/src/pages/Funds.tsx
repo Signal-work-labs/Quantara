@@ -9,6 +9,7 @@ import { EmptyState, Notice } from "@/components/ui/feedback"
 import { SearchInput } from "@/components/ui/field"
 import { Select } from "@/components/ui/select"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
+import { Term } from "@/components/ui/info"
 import { Chips, Segmented } from "@/components/ui/tabs"
 
 interface FundRow {
@@ -67,7 +68,7 @@ export default function Funds() {
                     <>
                         <Table>
                             <THead><tr>
-                                <Th>Fund</Th><Th>Group</Th><Th numeric>NAV</Th><Th numeric>Today</Th>
+                                <Th>Fund</Th><Th>Group</Th><Th numeric><Term name="nav" /></Th><Th numeric>Today</Th>
                                 <Th numeric>1 year</Th><Th numeric>3 years</Th><Th numeric>5 years</Th><Th numeric>vs peers</Th>
                             </tr></THead>
                             <TBody>

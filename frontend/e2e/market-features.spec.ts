@@ -400,6 +400,10 @@ test('indices open their constituents and ETFs filter by category', async ({ pag
   await page.getByRole('button', { name: /^Broad market/ }).click();
   await expect(page.getByText('SILVERBEES')).toHaveCount(0);
   await expect(page.getByText('NIFTYBEES')).toBeVisible();
+
+  // Jargon in a column header explains itself in plain words, by tap as well as hover
+  await page.getByRole('columnheader', { name: 'ETF' }).getByRole('button', { name: 'ETF' }).click();
+  await expect(page.getByRole('dialog')).toContainText('a basket of stocks, bonds or gold');
 });
 
 test('technical presets send their filters and the table shows RSI and traded value', async ({ page }) => {
