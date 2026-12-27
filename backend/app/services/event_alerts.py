@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from redis.asyncio import Redis
-from sqlalchemy import select, union
+from sqlalchemy import select, union, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import sleep_wall, utcnow
@@ -290,6 +290,34 @@ async def send_daily_digest_if_due(now: datetime | None = None) -> bool:
     return sent > 0
 
 
+async def send_due_reminders(db: AsyncSession, now: datetime) -> int:
+    """Event reminders fall due the afternoon before (at the digest hour, IST), or at once if set later than that.
+
+    Each is claimed once (UPDATE ... WHERE sent_at IS NULL), so two workers never send it twice; it then shows in
+    the bell. shortcut: a Slack/email send that fails isn't retried; the bell still has it.
+    """
+    from app.models.event_reminder import EventReminder, reminder_link
+
+    cutoff = now.date() + timedelta(days=1) if now.hour >= DIGEST_HOUR_IST else now.date()
+    due = (await db.execute(
+        update(EventReminder).where(EventReminder.sent_at.is_(None), EventReminder.event_date <= cutoff)
+        .values(sent_at=utcnow()).returning(EventReminder)
+    )).scalars().all()
+    await db.commit()
+    for r in due:
+        when = "today" if r.event_date <= now.date() else f"tomorrow, {r.event_date:%a %d %b}"
+        url = settings.frontend_url.rstrip("/") + reminder_link(r.kind, r.ticker)
+        await notify_user(db, r.user_id, f"Reminder: {r.label}", f":bell: *Reminder:* {r.label}, {when}. <{url}|Open in Quantara>")
+    return len(due)
+
+
+async def _send_due_reminders() -> None:
+    from app.core.database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        await send_due_reminders(db, datetime.now(IST))
+
+
 async def run_periodic_daily_digest(interval_seconds: int = DIGEST_CHECK_SECONDS) -> None:
     """Background loop: checks every few minutes whether today's digest, or Monday's weekly one, is due."""
     import sentry_sdk
@@ -297,7 +325,7 @@ async def run_periodic_daily_digest(interval_seconds: int = DIGEST_CHECK_SECONDS
     from app.services.weekly_digest import send_weekly_digest_if_due
 
     while True:
-        for send in (send_daily_digest_if_due, send_weekly_digest_if_due):  # one failing doesn't hold up the other
+        for send in (send_daily_digest_if_due, send_weekly_digest_if_due, _send_due_reminders):  # one failing doesn't hold up the others
             try:
                 await send()
             except asyncio.CancelledError:

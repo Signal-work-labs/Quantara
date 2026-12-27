@@ -39,6 +39,8 @@ const Funds = lazy(() => import("@/pages/Funds"))
 const Concalls = lazy(() => import("@/pages/Concalls"))
 const Deals = lazy(() => import("@/pages/Deals"))
 const Events = lazy(() => import("@/pages/Events"))
+const Ipos = lazy(() => import("@/pages/Ipos"))
+const IpoDetail = lazy(() => import("@/pages/IpoDetail"))
 const Calculators = lazy(() => import("@/pages/Calculators"))
 const Plan = lazy(() => import("@/pages/Plan"))
 const Protection = lazy(() => import("@/pages/Protection"))
@@ -97,6 +99,8 @@ function App() {
                   <Route path="/compare" element={<ProtectedRoute><Compare /></ProtectedRoute>} />
                   <Route path="/markets" element={<ProtectedRoute><Markets /></ProtectedRoute>} />
                   <Route path="/events" element={<ProtectedRoute><Events /></ProtectedRoute>} />
+                  <Route path="/ipos" element={<ProtectedRoute><Ipos /></ProtectedRoute>} />
+                  <Route path="/ipos/:symbol" element={<ProtectedRoute><IpoDetail /></ProtectedRoute>} />
                   <Route path="/filings" element={<ProtectedRoute><Filings /></ProtectedRoute>} />
                   <Route path="/gallery" element={<ProtectedRoute><ChatGallery /></ProtectedRoute>} />
                   <Route path="/indices" element={<ProtectedRoute><IndicesEtfs /></ProtectedRoute>} />

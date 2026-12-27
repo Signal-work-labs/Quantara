@@ -11,6 +11,7 @@ async function signedIn(page: Page) {
   await page.route('**/api/v1/stocks/search**', route => route.fulfill({ json: { stocks: [], total_count: 0 } }));
   await page.route('**/api/v1/audit/logs**', route => route.fulfill({ json: { logs: [], total_count: 0 } }));
   await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/alerts/reminders/**', route => route.fulfill({ json: [] }));
 }
 
 test('price alert form creates an alert for the ticker', async ({ page }) => {

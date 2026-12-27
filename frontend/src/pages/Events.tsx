@@ -1,59 +1,103 @@
-import { Fragment, useState } from "react"
-import { useQuery } from "@tanstack/react-query"
-import { Link, useSearchParams } from "react-router-dom"
-import apiClient from "@/lib/api"
+import { useState } from "react"
+import { Link, Navigate, useSearchParams } from "react-router-dom"
 import { useWatchlist } from "@/hooks/useWatchlist"
+import { usePortfolios } from "@/hooks/usePortfolios"
+import { useMarketEvents, type CorporateAction, type Earnings } from "@/hooks/useMarketEvents"
+import type { ReminderInput } from "@/hooks/useReminders"
 import { cleanTickerDisplay } from "@/lib/currency"
+import { day } from "@/lib/format"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
+import ReminderButton from "@/components/ReminderButton"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { SearchInput } from "@/components/ui/field"
 import { Notice } from "@/components/ui/feedback"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { Segmented } from "@/components/ui/tabs"
-import IpoAnalysisPanel from "@/components/IpoAnalysisPanel"
 import DeclaredResults from "@/components/DeclaredResults"
 
-interface Earnings { ticker: string; company: string | null; date: string; detail: string | null }
-interface Action { ticker: string; company: string | null; subject: string | null; kind: string; ex_date: string | null; record_date: string | null }
-interface Ipo { symbol: string | null; company: string | null; status: string; start_date: string | null; end_date: string | null; listing_date: string | null; price: string | null; segment: string | null; subscribed_times: number | null; document_url?: string | null; analysable?: boolean }
-interface MarketEvents { earnings: Earnings[] | null; corporate_actions: Action[] | null; ipos: Ipo[] | null }
-
-const TABS = ["Upcoming results", "Declared results", "Corporate actions", "IPOs"] as const
-const day = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—")
-const Stock = ({ ticker }: { ticker: string }) => <Link to={`/research/${ticker}`} className="font-medium text-foreground hover:text-primary">{cleanTickerDisplay(ticker)}</Link>
-const Empty = ({ text }: { text: string }) => <PanelMessage>{text}</PanelMessage>
+const TABS = ["Upcoming results", "Declared results", "Corporate actions"] as const
 const DESCRIPTION: Record<(typeof TABS)[number], string> = {
     "Upcoming results": "Results dates, soonest first: announced board meetings, and expected dates where none is announced yet",
     "Declared results": "Quarterly results filed recently, with growth on last year",
     "Corporate actions": "Dividends, splits, bonuses and buybacks by ex-date (buy before it to qualify)",
-    IPOs: "Upcoming issues and new NSE listings. Where NSE's issue details are available, Analyze reads the offer document",
 }
 const UNAVAILABLE = "Unavailable from NSE right now."
+const name = (r: { ticker: string; company: string | null }) => r.company ?? cleanTickerDisplay(r.ticker)
+const resultsReminder = (e: Earnings): ReminderInput => ({ ticker: e.ticker, kind: "results", event_date: e.date, label: `${name(e)}: results board meeting` })
+const actionReminder = (a: CorporateAction): ReminderInput | null =>
+    a.ex_date ? { ticker: a.ticker, kind: "corporate_action", event_date: a.ex_date, label: `${name(a)}: ex-date for ${a.subject ?? a.kind}` } : null
+
+/** Ticker link with the company's full name under it. */
+function Stock({ ticker, company }: { ticker: string; company: string | null }) {
+    return (
+        <>
+            <Link to={`/research/${ticker}`} className="font-medium text-foreground hover:text-primary">{cleanTickerDisplay(ticker)}</Link>
+            {company && <span className="block max-w-[260px] truncate text-xs text-muted-foreground">{company}</span>}
+        </>
+    )
+}
+
+/** Results dates and ex-dates for what you hold, soonest first. */
+function YourHoldings({ earnings, actions }: { earnings: Earnings[]; actions: CorporateAction[] }) {
+    const rows = [
+        ...earnings.map(e => ({ date: e.date, ticker: e.ticker, company: e.company, what: "Results", detail: e.detail, reminder: resultsReminder(e) })),
+        ...actions.map(a => ({ date: a.ex_date ?? "", ticker: a.ticker, company: a.company, what: a.kind, detail: a.subject, reminder: actionReminder(a) })),
+    ].sort((a, b) => a.date.localeCompare(b.date))
+    return (
+        <Panel id="your-holdings" title="Your holdings" description="Upcoming results and corporate actions for stocks in your portfolios">
+            {rows.length === 0 ? <PanelMessage>No upcoming results or corporate actions for your holdings.</PanelMessage> : (
+                <Table label="Events for your holdings">
+                    <THead><tr><Th>Date</Th><Th>Stock</Th><Th>Event</Th><Th>Details</Th><Th><span className="sr-only">Reminder</span></Th></tr></THead>
+                    <TBody>{rows.map((r, i) => (
+                        <Tr key={`${r.ticker}${r.what}${i}`}>
+                            <Td className="whitespace-nowrap text-muted-foreground">{day(r.date)}</Td>
+                            <Td><Stock ticker={r.ticker} company={r.company} /></Td>
+                            <Td><Badge>{r.what}</Badge></Td>
+                            <Td className="text-muted-foreground">{r.detail}</Td>
+                            <Td><ReminderButton event={r.reminder} /></Td>
+                        </Tr>
+                    ))}</TBody>
+                </Table>
+            )}
+        </Panel>
+    )
+}
 
 export default function Events() {
     const [params] = useSearchParams()
-    const [tab, setTab] = useState<(typeof TABS)[number]>(params.get("tab") === "ipos" ? "IPOs" : "Upcoming results")
+    const [tab, setTab] = useState<(typeof TABS)[number]>("Upcoming results")
     const [mineOnly, setMineOnly] = useState(false)
-    const [openIpo, setOpenIpo] = useState<string | null>(null)
+    const [query, setQuery] = useState("")
     const { data: watchlist = [] } = useWatchlist()
-    const { data, isLoading, isError, refetch } = useQuery({
-        queryKey: ["market", "events"],
-        queryFn: async () => (await apiClient.get<MarketEvents>("/market/events")).data,
-        staleTime: 10 * 60 * 1000,
-    })
-    const watched = new Set(watchlist.map(w => w.ticker))
-    const mine = <T extends { ticker: string }>(rows: T[]) => (mineOnly ? rows.filter(r => watched.has(r.ticker)) : rows)
-    const earnings = mine(data?.earnings ?? [])
-    const actions = mine(data?.corporate_actions ?? [])
+    const { data: portfolios = [] } = usePortfolios()
+    const { data, isLoading, isError, refetch } = useMarketEvents()
+    if (params.get("tab") === "ipos") return <Navigate to="/ipos" replace />  // old links; IPOs moved under Markets
+
+    const held = new Set(portfolios.flatMap(p => p.positions ?? []).filter(p => (p.shares ?? 0) > 0).map(p => p.ticker))
+    const mine = new Set([...held, ...watchlist.map(w => w.ticker)])
+    const q = query.trim().toLowerCase()
+    const shown = <T extends { ticker: string; company: string | null }>(rows: T[]) => rows.filter(r =>
+        (!mineOnly || mine.has(r.ticker)) && (!q || r.ticker.toLowerCase().includes(q) || (r.company ?? "").toLowerCase().includes(q)))
+    const earnings = shown(data?.earnings ?? [])
+    const actions = shown(data?.corporate_actions ?? [])
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="Dates and figures as NSE publishes them. Companies sometimes move a results date, so check close to the day." title="Events" description="Results dates, declared results, corporate actions and IPOs, from NSE." />
+            <PageHeader info="Dates and figures as NSE publishes them. Companies sometimes move a results date, so check close to the day. A reminder arrives the afternoon before, in the bell (and by Slack or email if you turned those on)."
+                title="Events" description="Results dates, declared results and corporate actions, from NSE."
+                actions={<Button asChild variant="outline" size="sm"><Link to="/ipos">IPOs</Link></Button>} />
+            {data && held.size > 0 && (
+                <YourHoldings earnings={(data.earnings ?? []).filter(e => held.has(e.ticker))} actions={(data.corporate_actions ?? []).filter(a => held.has(a.ticker))} />
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <Segmented label="Event type" value={tab} onValueChange={setTab} items={TABS.filter(t => t !== "IPOs" || data?.ipos != null).map(t => ({ value: t, label: t }))} className="flex-wrap" />
-                {tab !== "IPOs" && <Checkbox checked={mineOnly} onCheckedChange={setMineOnly} label="Watchlist only" />}
+                <Segmented label="Event type" value={tab} onValueChange={setTab} items={TABS.map(t => ({ value: t, label: t }))} className="flex-wrap" />
+                <div className="flex flex-wrap items-center gap-3">
+                    <SearchInput aria-label="Search events by stock or company" value={query} onValueChange={setQuery} placeholder="Search a stock or company…" className="w-full sm:w-64" />
+                    <Checkbox checked={mineOnly} onCheckedChange={setMineOnly} label="Holdings and watchlist only" />
+                </div>
             </div>
             {isLoading && <Panel id="events" title={tab}><PanelSkeleton rows={6} /></Panel>}
             {isError && !data && (
@@ -64,58 +108,33 @@ export default function Events() {
             {data && (
                 <Panel id="events" title={tab} description={DESCRIPTION[tab]}>
                 <div>
-                    {tab === "Declared results" && <DeclaredResults only={mineOnly ? watched : null} />}
-                    {tab === "Upcoming results" && (data.earnings === null ? <Empty text={UNAVAILABLE} /> : earnings.length === 0 ? <Empty text="No upcoming results." /> : (
+                    {tab === "Declared results" && <DeclaredResults only={mineOnly ? mine : null} query={query} />}
+                    {tab === "Upcoming results" && (data.earnings === null ? <PanelMessage>{UNAVAILABLE}</PanelMessage> : earnings.length === 0 ? <PanelMessage>{q ? "No upcoming results match that search." : "No upcoming results."}</PanelMessage> : (
                         <Table>
-                            <THead><tr><Th>Date</Th><Th>Stock</Th><Th>Company</Th></tr></THead>
+                            <THead><tr><Th>Date</Th><Th>Stock</Th><Th>Company</Th><Th><span className="sr-only">Reminder</span></Th></tr></THead>
                             <TBody>{earnings.map(e => (
                                 <Tr key={`${e.ticker}${e.date}`}>
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(e.date)}</Td>
-                                    <Td><Stock ticker={e.ticker} /></Td>
+                                    <Td><Link to={`/research/${e.ticker}`} className="font-medium text-foreground hover:text-primary">{cleanTickerDisplay(e.ticker)}</Link>{held.has(e.ticker) && <Badge className="ml-2">You hold</Badge>}</Td>
                                     <Td className="text-muted-foreground">{e.company}</Td>
+                                    <Td><ReminderButton event={resultsReminder(e)} /></Td>
                                 </Tr>
                             ))}</TBody>
                         </Table>
                     ))}
-                    {tab === "Corporate actions" && (data.corporate_actions === null ? <Empty text={UNAVAILABLE} /> : actions.length === 0 ? <Empty text="No upcoming corporate actions." /> : (
+                    {tab === "Corporate actions" && (data.corporate_actions === null ? <PanelMessage>{UNAVAILABLE}</PanelMessage> : actions.length === 0 ? <PanelMessage>{q ? "No corporate actions match that search." : "No upcoming corporate actions."}</PanelMessage> : (
                         <Table>
-                            <THead><tr><Th>Ex-date</Th><Th>Stock</Th><Th>Type</Th><Th>Details</Th></tr></THead>
+                            <THead><tr><Th>Ex-date</Th><Th>Stock</Th><Th>Company</Th><Th>Type</Th><Th>Details</Th><Th><span className="sr-only">Reminder</span></Th></tr></THead>
                             <TBody>{actions.map((a, i) => (
                                 <Tr key={`${a.ticker}${i}`}>
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(a.ex_date)}</Td>
-                                    <Td><Stock ticker={a.ticker} /></Td>
+                                    <Td><Link to={`/research/${a.ticker}`} className="font-medium text-foreground hover:text-primary">{cleanTickerDisplay(a.ticker)}</Link>{held.has(a.ticker) && <Badge className="ml-2">You hold</Badge>}</Td>
+                                    <Td className="text-muted-foreground">{a.company ?? "—"}</Td>
                                     <Td><Badge>{a.kind}</Badge></Td>
                                     <Td className="text-muted-foreground">{a.subject}</Td>
+                                    <Td><ReminderButton event={actionReminder(a)} /></Td>
                                 </Tr>
                             ))}</TBody>
-                        </Table>
-                    ))}
-                    {tab === "IPOs" && (data.ipos === null ? <Empty text={UNAVAILABLE} /> : data.ipos.length === 0 ? <Empty text="No IPOs to show." /> : (
-                        <Table>
-                            <THead><tr><Th>Company</Th><Th>Status</Th><Th>Open</Th><Th>Close</Th><Th>Listed</Th><Th>Price</Th><Th>Segment</Th><Th><span className="sr-only">Analysis</span></Th></tr></THead>
-                            <TBody>{data.ipos.map((o, i) => {
-                                const key = `${o.symbol}${i}`
-                                const series = (o.segment ?? "").toUpperCase().includes("SME") ? "SME" : "EQ"
-                                return (<Fragment key={key}>
-                                <Tr>
-                                    <Td className="text-foreground">{o.document_url ? <a href={o.document_url} target="_blank" rel="noreferrer" className="hover:text-primary hover:underline">{o.company}</a> : o.company}</Td>
-                                    <Td className="text-muted-foreground">{o.status}{o.subscribed_times !== null && ` (${o.subscribed_times}x)`}</Td>
-                                    <Td className="whitespace-nowrap text-muted-foreground">{day(o.start_date)}</Td>
-                                    <Td className="whitespace-nowrap text-muted-foreground">{day(o.end_date)}</Td>
-                                    <Td className="whitespace-nowrap text-muted-foreground">{day(o.listing_date)}</Td>
-                                    <Td className="whitespace-nowrap text-muted-foreground">{o.price ?? "—"}</Td>
-                                    <Td className="text-muted-foreground">{o.segment ?? "—"}</Td>
-                                    <Td>{o.symbol && o.analysable !== false && (
-                                        <Button variant="outline" size="xs" aria-expanded={openIpo === key} onClick={() => setOpenIpo(openIpo === key ? null : key)}>
-                                            {openIpo === key ? "Hide" : "Analyze"}
-                                        </Button>
-                                    )}</Td>
-                                </Tr>
-                                {openIpo === key && o.symbol && o.analysable !== false && (
-                                    <tr className="bg-background/40"><td colSpan={8} className="p-4"><IpoAnalysisPanel symbol={o.symbol} series={series} /></td></tr>
-                                )}
-                                </Fragment>)
-                            })}</TBody>
                         </Table>
                     ))}
                 </div>

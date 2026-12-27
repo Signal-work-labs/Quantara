@@ -47,7 +47,8 @@ test('holdings page shows value, P&L and separate currency totals', async ({ pag
   const aapl = page.getByRole('row', { name: /AAPL/ });
   await expect(aapl).toContainText('$2,000.00');
   await expect(aapl).toContainText('+$500.00');
-  await expect(page.getByRole('row', { name: /TCS\.NS/ })).toContainText('-₹200.00');
+  await expect(page.getByRole('row', { name: /TCS · IT/ })).toContainText('-₹200.00');  // ticker without .NS under the name
+  await expect(aapl.getByRole('link', { name: 'Apple' })).toHaveAttribute('href', '/research/AAPL');  // company name first
   await expect(page.getByText("GLD has no share count, so it isn't valued. Edit the portfolio to add one.")).toBeVisible();
   // A fund: named, not linked to a stock page, valued at NAV
   const fund = page.getByRole('row', { name: /Example Flexi Cap Fund/ });
@@ -58,7 +59,7 @@ test('holdings page shows value, P&L and separate currency totals', async ({ pag
 
   // Worst performer first; clicking the header flips the order
   const firstHolding = () => page.getByRole('rowheader').first();
-  await expect(firstHolding()).toContainText('TCS.NS');  // +14.29%, below the fund (+25%) and AAPL (+33.33%)
+  await expect(firstHolding()).toContainText('TCS · IT');  // +14.29%, below the fund (+25%) and AAPL (+33.33%)
   await page.getByRole('button', { name: 'Gain or loss' }).click();
   await expect(firstHolding()).toContainText('AAPL');
   await expect(page.getByRole('columnheader', { name: 'Gain or loss' })).toHaveAttribute('aria-sort', 'descending');

@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
 from app.core.security import verify_password
 from app.models.audit import AuditLog
+from app.models.event_reminder import EventReminder
 from app.models.portfolio import Portfolio, PortfolioPosition
 from app.models.price_alert import PriceAlert
 from app.models.recommendation import Recommendation
@@ -327,6 +328,7 @@ async def export_my_data(current_user: CurrentUser, db: DBSession) -> JSONRespon
     watchlist = (await db.execute(select(WatchlistItem).where(WatchlistItem.user_id == user_id))).scalars().all()
     alerts = (await db.execute(select(PriceAlert).where(PriceAlert.user_id == user_id))).scalars().all()
     recs = (await db.execute(select(Recommendation).where(Recommendation.user_id == user_id))).scalars().all()
+    reminders = (await db.execute(select(EventReminder).where(EventReminder.user_id == user_id))).scalars().all()
     logs = (await db.execute(select(AuditLog).where(AuditLog.user_id == user_id))).scalars().all()
 
     payload = {
@@ -367,6 +369,11 @@ async def export_my_data(current_user: CurrentUser, db: DBSession) -> JSONRespon
              "created_at": _iso(a.created_at), "triggered_at": _iso(a.triggered_at),
              "triggered_price": a.triggered_price}
             for a in alerts
+        ],
+        "event_reminders": [
+            {"ticker": r.ticker, "kind": r.kind, "event_date": r.event_date.isoformat(), "label": r.label,
+             "created_at": _iso(r.created_at), "sent_at": _iso(r.sent_at)}
+            for r in reminders
         ],
         "recommendations": [
             {"ticker": r.ticker, "final_score": r.final_score, "created_at": _iso(r.created_at)}

@@ -35,3 +35,7 @@ export const fundName = (name: string) => name.replace(/\s*-\s*(direct|regular|g
 
 /** What to buy for each asset class when you hold nothing in it. */
 export const WHERE = { equity: "stocks or an equity fund", debt: "a debt fund or bond ETF", cash: "a liquid fund or liquid ETF", gold: "a gold ETF or gold fund" }
+
+/** "12 Jan 2027" for an ISO date (YYYY-MM-DD), or "—". */
+export const day = (iso: string | null | undefined) =>
+    iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"

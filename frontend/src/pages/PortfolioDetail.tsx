@@ -12,6 +12,7 @@ import BalanceCheck from "@/components/BalanceCheck"
 import TradebookPanel from "@/components/TradebookPanel"
 import ValueHistoryCard from "@/components/ValueHistoryCard"
 import { staleNav } from "@/lib/format"
+import { cleanTickerDisplay } from "@/lib/currency"
 import { usePortfolioPerformance, usePortfolios, type CurrencyTotals, type HoldingPerformance } from "@/hooks/usePortfolios"
 import { dayPct, money, price, pct, tone } from "@/lib/money"
 import { useSessionLabel } from "@/hooks/useDataHealth"
@@ -67,7 +68,7 @@ type SortKey = "name" | "value" | "today" | "gain"
 const COLUMNS: [string, SortKey | null][] = [["Holding", "name"], ["Shares / units", null], ["Avg cost", null], ["Price / NAV", null],
     ["Value", "value"], ["Weight", null], ["Today", "today"], ["Gain or loss", "gain"]]
 const SORT_VALUE: Record<SortKey, (h: HoldingPerformance) => number | string | null> = {
-    name: h => (h.kind === "fund" ? h.name : h.ticker),
+    name: h => h.name || h.ticker,
     value: h => h.market_value,
     today: h => dayPct(h.market_value, h.day_change),
     gain: h => h.unrealized_pnl_pct,
@@ -141,10 +142,10 @@ export default function PortfolioDetail() {
                                                 {h.kind === "fund" ? (
                                                     <span className="font-display font-semibold text-foreground">{h.name}</span>
                                                 ) : (
-                                                    <Link to={`/research/${h.ticker}`} className="font-display font-semibold text-foreground hover:text-primary">{h.ticker}</Link>
+                                                    <Link to={`/research/${h.ticker}`} className="font-display font-semibold text-foreground hover:text-primary">{h.name || cleanTickerDisplay(h.ticker)}</Link>
                                                 )}
                                                 <span className="block tabular-nums text-xs text-muted-foreground">
-                                                    {h.kind === "fund" ? `AMFI · Mutual fund${h.sector ? ` · ${h.sector}` : ""}` : `${h.name}${h.sector ? ` · ${h.sector}` : ""}`}
+                                                    {h.kind === "fund" ? `AMFI · Mutual fund${h.sector ? ` · ${h.sector}` : ""}` : `${cleanTickerDisplay(h.ticker)}${h.sector ? ` · ${h.sector}` : ""}`}
                                                 </span>
                                             </Td>
                                             <Td numeric>{h.shares.toLocaleString()}</Td>

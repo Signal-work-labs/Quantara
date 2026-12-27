@@ -119,7 +119,8 @@ export default function Markets() {
         <div className="mx-auto max-w-[1400px] space-y-6 p-4 md:p-6">
             <PageHeader info="Index levels, breadth, flows and sector indices come from NSE. Movers, sectors and themes come from the prices Quantara tracks." title="Markets overview" description="The Indian market today."
                 actions={<nav aria-label="More on markets" className="flex gap-4 text-sm font-bold">
-                    <Link to="/events" className="text-primary hover:underline">Events & IPOs</Link>
+                    <Link to="/events" className="text-primary hover:underline">Events</Link>
+                    <Link to="/ipos" className="text-primary hover:underline">IPOs</Link>
                     <Link to="/filings" className="text-primary hover:underline">Filings</Link>
                     <Link to="/deals" className="text-primary hover:underline">Bulk & block deals</Link>
                 </nav>} />
