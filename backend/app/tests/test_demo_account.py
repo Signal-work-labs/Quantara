@@ -20,7 +20,8 @@ DEMO = "demo@example.com"
 @pytest.fixture
 async def demo(db_session, monkeypatch):
     monkeypatch.setattr(settings, "demo_email", DEMO)
-    db_session.add_all([Stock(ticker="TCS.NS", name="Example IT"), Stock(ticker="ITC.NS", name="Example FMCG"),
+    db_session.add_all([Stock(ticker="TCS.NS", name="Example IT", price=4000), Stock(ticker="ITC.NS", name="Example FMCG", price=400),
+                        Stock(ticker="INFY.NS", name="Example unpriced"),
                         MutualFund(scheme_code=990001, name="Example Nifty 50 Index Fund - Direct Plan - Growth", nav=200, nav_date=date.today())])
     await db_session.commit()
     return await seed_demo(db_session, DEMO)
@@ -45,6 +46,7 @@ async def test_seed_is_repeatable_and_skips_untracked_names(db_session, demo):
     core = next(p for p in portfolios if p.name == "Long-term core")
     assert len(portfolios) == 2 and sorted(p.ticker for p in core.positions) == ["ITC.NS", "TCS.NS"]
     assert abs(sum(p.weight for p in core.positions) - 1) < 1e-9
+    assert {p.ticker: p.cost_basis for p in core.positions} == {"TCS.NS": 4240, "ITC.NS": 340}  # from today's price
 
 
 @pytest.mark.asyncio
