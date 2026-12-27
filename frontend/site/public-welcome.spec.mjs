@@ -124,3 +124,25 @@ test("scroll-led product graphics reveal with scrolling and remain visible witho
             .toHaveAttribute("href","/site/media/quantara-portfolio-example.jpg")
     }
 })
+
+test("share image is a public decodable asset and schema matches visible public content", async ({ browser }) => {
+    const context = await browser.newContext({javaScriptEnabled: false})
+    try {
+        const page = await context.newPage()
+        const unexpected = []
+        page.on("request", request => {
+            if (new URL(request.url()).hostname !== "127.0.0.1") unexpected.push(request.url())
+        })
+        await page.goto("/welcome/")
+        const imageUrl = new URL(await page.locator('meta[property="og:image"]').getAttribute("content"))
+        expect(imageUrl.pathname).toBe("/site/media/quantara-share.jpg")
+        await expect(page).toHaveTitle("Quantara by Signalwork Labs | Stock and Fund Research")
+        const json = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent())
+        expect(json["@graph"].find(node => node["@type"] === "WebPage").url).toBe(await page.locator('link[rel="canonical"]').getAttribute("href"))
+        const response = await page.goto(imageUrl.pathname)
+        expect(response.ok()).toBe(true)
+        expect(response.headers()["content-type"]).toContain("image/jpeg")
+        await expect.poll(() => page.locator("img").evaluate(image => [image.naturalWidth, image.naturalHeight])).toEqual([1200, 630])
+        expect(unexpected).toEqual([])
+    } finally { await context.close() }
+})

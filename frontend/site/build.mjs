@@ -10,6 +10,10 @@ import { RESEARCH_BASE, RESEARCH_TOOLS, validateResearch } from "./research-cont
 const here = dirname(fileURLToPath(import.meta.url))
 const dist = join(here, "..", "dist")
 const BRAND = "Quantara"
+const PUBLIC_BRAND = "Quantara by Signalwork Labs"
+const PUBLISHER = { "@type": "Organization", "@id": "https://signalworklabs.dev/#organization", name: "Signalwork Labs", url: "https://signalworklabs.dev/" }
+const SHARE_IMAGE = "/site/media/quantara-share.jpg"
+const SHARE_ALT = "Quantara by Signalwork Labs, with an illustrative monthly plan using fictional sample data."
 // Matches the backend's INVITE_ONLY: while sign-up needs an invite, the pages offer sign-in instead of a dead "Start free"
 const SIGNUP_OPEN = false
 const JOIN = SIGNUP_OPEN
@@ -18,7 +22,11 @@ const JOIN = SIGNUP_OPEN
 // The site's own address comes from the build (release.sh passes the server's DOMAIN), so none is written in the repo.
 // Without it, canonical links stay relative and there's no sitemap, which needs full addresses.
 const origin = (process.env.PUBLIC_SITE_URL || "").replace(/\/$/, "")
-if (origin && !/^https?:\/\/[^/]+$/.test(origin)) throw new Error(`PUBLIC_SITE_URL should be like https://example.com, got ${origin}`)
+if (origin) {
+    const parsed = new URL(origin)
+    if (!["https:", "http:"].includes(parsed.protocol) || parsed.origin !== origin)
+        throw new Error("PUBLIC_SITE_URL must be an HTTP(S) origin without credentials, path, query or fragment")
+}
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
 
@@ -37,7 +45,56 @@ function readPage(file) {
 
 const LOGO = `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>`
 
-function layout({ title, description, path, body, current, script = false }) {
+// All metadata is derived from the public page's existing copy. Only real Learn articles
+// get Article markup; worksheets, hubs and the welcome page have no ratings, prices or claims.
+function publicMetadata({ title, description, path, articleTitle }) {
+    const url = origin + path
+    const type = articleTitle ? "article" : "website"
+    const sharing = [
+        `<meta property="og:type" content="${type}">`,
+        `<meta property="og:site_name" content="${PUBLIC_BRAND}">`,
+        `<meta property="og:title" content="${esc(title)}">`,
+        `<meta property="og:description" content="${esc(description)}">`,
+        `<meta property="og:url" content="${esc(url)}">`,
+    ]
+    // Local builds intentionally stay relative and do not publish a sitemap or absolute social
+    // metadata. Production builds receive PUBLIC_SITE_URL from the release configuration.
+    if (!origin) return sharing.join("\n")
+    sharing.push(
+        `<meta property="og:image" content="${esc(origin + SHARE_IMAGE)}">`,
+        '<meta property="og:image:type" content="image/jpeg">',
+        '<meta property="og:image:width" content="1200">',
+        '<meta property="og:image:height" content="630">',
+        `<meta property="og:image:alt" content="${esc(SHARE_ALT)}">`,
+        '<meta name="twitter:card" content="summary_large_image">',
+        `<meta name="twitter:title" content="${esc(title)}">`,
+        `<meta name="twitter:description" content="${esc(description)}">`,
+        `<meta name="twitter:image" content="${esc(origin + SHARE_IMAGE)}">`,
+        `<meta name="twitter:image:alt" content="${esc(SHARE_ALT)}">`,
+    )
+    const site = {
+        "@type": "WebSite", "@id": origin + "/#website", url: origin + "/welcome/",
+        name: PUBLIC_BRAND, alternateName: BRAND, publisher: { "@id": PUBLISHER["@id"] }, inLanguage: "en",
+    }
+    const page = {
+        "@type": "WebPage", "@id": url + "#webpage", url, name: title, description,
+        isPartOf: { "@id": site["@id"] }, publisher: { "@id": PUBLISHER["@id"] }, inLanguage: "en",
+    }
+    const graph = [PUBLISHER, site, page]
+    if (articleTitle) {
+        const article = {
+            "@type": "Article", "@id": url + "#article", headline: articleTitle, description,
+            mainEntityOfPage: { "@id": page["@id"] }, publisher: { "@id": PUBLISHER["@id"] }, inLanguage: "en",
+        }
+        page.mainEntity = { "@id": article["@id"] }
+        graph.push(article)
+    }
+    const json = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</g, "\\u003c")
+    sharing.push(`<script type="application/ld+json">${json}</script>`)
+    return sharing.join("\n")
+}
+
+function layout({ title, description, path, body, current, script = false, articleTitle }) {
     const url = origin + path
     const nav = (href, label) => `<a href="${href}"${current === href ? ' aria-current="page"' : ""}>${label}</a>`
     return `<!doctype html>
@@ -47,12 +104,8 @@ function layout({ title, description, path, body, current, script = false }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<link rel="canonical" href="${url}">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="${BRAND}">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(description)}">
-<meta property="og:url" content="${url}">
+<link rel="canonical" href="${esc(url)}">
+${publicMetadata({ title, description, path, articleTitle })}
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f4f7">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f0f10">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -118,11 +171,11 @@ ${p.body}
 ${cta}
 ${related.length ? `<section class="block"><h2>Read next</h2><ul class="cards">${related.map(card).join("")}</ul></section>` : ""}
 </div>`
-    write(`learn/${p.slug}`, layout({ title: `${p.title} | ${BRAND}`, description: p.description, path: `/learn/${p.slug}/`, body, current: "/learn/" }))
+    write(`learn/${p.slug}`, layout({ title: `${p.title} | ${BRAND}`, description: p.description, path: `/learn/${p.slug}/`, body, current: "/learn/", articleTitle: p.title }))
 }
 
 write("learn", layout({
-    title: `Learn investing: guides and terms for beginners | ${BRAND}`,
+    title: `Learn investing: guides and terms | ${PUBLIC_BRAND}`,
     description: "Short, plain-English guides to starting out in the Indian stock market, and the terms you'll meet on a stock page.",
     path: "/learn/", current: "/learn/",
     body: `<div class="wrap"><div class="intro"><h1>Learn investing</h1><p class="lede">Short guides in plain English. Each one takes a few minutes and ends with where to see the idea on real stocks.</p></div>\n${lists}\n</div>`,
