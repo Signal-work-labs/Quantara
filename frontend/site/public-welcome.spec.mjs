@@ -1,0 +1,52 @@
+import { test, expect } from "@playwright/test"
+
+test("welcome is concise, responsive and independent of private app data", async ({ page }) => {
+    const unexpected = []
+    const errors = []
+    page.on("request", request => {
+        const url = new URL(request.url())
+        if (url.hostname !== "127.0.0.1" || /\/api\/|\/assets\//.test(url.pathname)) unexpected.push(request.url())
+    })
+    page.on("pageerror", error => errors.push(error.message))
+    for (const colorScheme of ["light", "dark"]) {
+        await page.emulateMedia({colorScheme})
+        for (const width of [320, 390, 768, 1440]) {
+            await page.setViewportSize({width, height: 900})
+            await page.goto("/welcome/")
+            await expect(page.getByRole("heading", {level:1})).toHaveText("Understand what you invest in.")
+            await expect(page.locator(".home-actions a[href='/login']")).toBeVisible()
+            await expect(page.locator("video")).toHaveAttribute("preload", "none")
+            await expect(page.locator("video")).not.toHaveAttribute("autoplay")
+            await expect(page.getByText("Sample data", {exact:false})).toBeVisible()
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+            expect(await page.locator("main").innerText().then(text => text.trim().split(/\s+/).length)).toBeLessThanOrEqual(160)
+        }
+    }
+    await page.getByRole("link", {name:"Explore free tools"}).click()
+    await expect(page.getByRole("heading", {name:"Start without an account."})).toBeVisible()
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, ""])
+    expect(unexpected).toEqual([])
+    expect(errors).toEqual([])
+})
+
+test("all indexed public pages remain reachable through the three hubs without JavaScript", async ({ browser }) => {
+    const context = await browser.newContext({javaScriptEnabled: false})
+    try {
+        const page = await context.newPage()
+        const response = await page.request.get("http://127.0.0.1:5180/sitemap.xml")
+        expect(response.ok()).toBe(true)
+        const publicPaths = new Set([...((await response.text()).matchAll(/<loc>([^<]+)<\/loc>/g))].map(([, url]) => new URL(url).pathname))
+        expect(publicPaths.size).toBeGreaterThanOrEqual(22)
+        await page.goto("http://127.0.0.1:5180/welcome/")
+        const reachable = new Set(["/welcome/"])
+        const links = async () => page.locator("main a[href]").evaluateAll(elements => elements.map(a => new URL(a.href).pathname))
+        for (const path of await links()) if (publicPaths.has(path)) reachable.add(path)
+        for (const hub of ["/tools/calculators/", "/tools/research/", "/learn/"]) {
+            expect(reachable.has(hub)).toBe(true)
+            await page.goto("http://127.0.0.1:5180" + hub)
+            await expect(page.locator("h1")).toBeVisible()
+            for (const path of await links()) if (publicPaths.has(path)) reachable.add(path)
+        }
+        expect([...publicPaths].filter(path => !reachable.has(path))).toEqual([])
+    } finally { await context.close() }
+})
