@@ -19,7 +19,7 @@ test("welcome is concise, responsive and independent of private app data", async
             await expect(page.locator("video")).not.toHaveAttribute("autoplay")
             await expect(page.getByText("Sample data", {exact:false})).toBeVisible()
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-            expect(await page.locator("main").innerText().then(text => text.trim().split(/\s+/).length)).toBeLessThanOrEqual(160)
+            expect(await page.locator("main").innerText().then(text => text.trim().split(/\s+/).length)).toBeLessThanOrEqual(185)
         }
     }
     await page.getByRole("link", {name:"Explore free tools"}).click()
@@ -86,5 +86,41 @@ test("landing illustrations are decorative and motion respects reduced-motion pr
         }
         await page.getByRole("link", {name:"Explore free tools"}).click()
         await expect(page).toHaveURL(/#free-tools$/)
+    }
+})
+
+test("scroll-led product graphics reveal with scrolling and remain visible without motion", async ({page}) => {
+    await page.setViewportSize({width:390,height:844})
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+        await page.emulateMedia({reducedMotion})
+        await page.goto("/welcome/")
+        await expect(page.locator(".story-chapter")).toHaveCount(3)
+        const frames = await page.locator(".story-frame").all()
+        const supported = await page.evaluate(() => CSS.supports("animation-timeline", "view()"))
+        for (const frame of frames) {
+            const animated = reducedMotion === "no-preference" && supported
+            expect(await frame.evaluate(el => getComputedStyle(el).animationName))
+                .toBe(animated ? "story-screen-reveal" : "none")
+            await frame.evaluate(el => {
+                const top = el.getBoundingClientRect().top + window.scrollY
+                window.scrollTo({top: top - innerHeight + 6, behavior:"instant"})
+            })
+            if (animated) {
+                await expect.poll(() => frame.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(.9)
+            } else {
+                expect(await frame.evaluate(el => Number(getComputedStyle(el).opacity))).toBe(1)
+            }
+            await frame.evaluate(el => {
+                const top = el.getBoundingClientRect().top + window.scrollY
+                window.scrollTo({top: top - 80, behavior:"instant"})
+            })
+            await expect.poll(() => frame.evaluate(el => Number(getComputedStyle(el).opacity))).toBeGreaterThan(.98)
+            const img = frame.locator("img")
+            await img.evaluate(async el => { await el.decode() })
+            expect(await img.evaluate(el => el.naturalWidth > 0)).toBe(true)
+            expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+        }
+        await expect(page.getByRole("link",{name:"Enlarge fictional portfolio example"}))
+            .toHaveAttribute("href","/site/media/quantara-portfolio-example.jpg")
     }
 })

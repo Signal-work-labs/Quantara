@@ -93,6 +93,68 @@ main { padding-bottom: 4rem; }
 }
 .home-demo figcaption strong { color: hsl(var(--foreground)); font-weight: 700; }
 
+/* Scroll-led product chapters. The actual fictional-data screens do the explaining. */
+.home-scroll-cue {
+  display: flex; justify-content: center; align-items: center; gap: .55rem;
+  min-height: 2.75rem; color: hsl(var(--primary)); text-decoration: none; font-weight: 700;
+  margin: 0 auto 1.25rem; width: fit-content;
+}
+.home-scroll-cue svg { width: 1.125rem; height: 1.125rem; }
+.home-scroll-cue:hover { text-decoration: underline; text-underline-offset: .2em; }
+.home-story { scroll-margin-top: 1rem; }
+.story-chapter {
+  display: grid; align-items: center; gap: clamp(1.25rem, 4vw, 4rem);
+  border-top: 1px solid hsl(var(--border)); padding-block: clamp(2.5rem, 6vw, 5rem);
+}
+.story-copy { min-width: 0; }
+.story-copy h2 {
+  font-size: clamp(1.875rem, 3.5vw, 2.875rem); line-height: 1.2;
+  letter-spacing: -.025em; text-wrap: balance; max-width: 17ch;
+}
+.story-copy p { color: hsl(var(--muted-foreground)); font-size: 1.0625rem; margin: .875rem 0 0; max-width: 36ch; }
+.story-link { display: inline-flex; align-items: center; min-height: 2.75rem; gap: .4rem; margin-top: .5rem; font-weight: 700; text-underline-offset: .2em; }
+.story-link svg { width: 1rem; height: 1rem; flex: none; }
+.story-visual { margin: 0; min-width: 0; }
+.story-visual figcaption {
+  color: hsl(var(--muted-foreground)); font-weight: 700; font-size: .8125rem;
+  margin: 0 0 .625rem; line-height: 1.45;
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .75rem;
+}
+.story-visual figcaption a { min-height: 2.75rem; display: inline-flex; align-items: center; text-underline-offset: .2em; }
+.story-frame {
+  padding: clamp(.375rem, 1vw, .75rem); border: 1px solid hsl(var(--primary) / .2);
+  background: hsl(var(--accent)); border-radius: 1rem; overflow: hidden;
+}
+.story-frame img { display: block; width: 100%; height: auto; border-radius: .5rem; }
+/* The graphic enters with its chapter as the reader scrolls. No scroll timers,
+   no clipped copy, and an ordinary fully visible layout if unsupported. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-scroll-cue svg, .story-link svg { transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
+  .home-scroll-cue:is(:hover, :focus-visible) svg { transform: translateY(3px); }
+  .story-link:is(:hover, :focus-visible) svg { transform: translateX(3px); }
+  @supports (animation-timeline: view()) {
+    .story-frame {
+      animation: story-screen-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+  }
+}
+@keyframes story-screen-reveal {
+  from { clip-path: inset(10% 0 8% 0 round 1rem); transform: translateY(24px); opacity: .35; }
+  to { clip-path: inset(0 0 0 0 round 1rem); transform: translateY(0); opacity: 1; }
+}
+@media (min-width: 52rem) {
+  .home-hero { min-height: min(44rem, calc(100svh - 6rem)); }
+  .story-research { gap: 2rem; }
+  .story-research .story-copy { display: flex; align-items: end; justify-content: space-between; gap: 2rem; }
+  .story-research .story-copy p { margin-top: 0; }
+  .story-portfolio { grid-template-columns: minmax(0, 1.55fr) minmax(0, .8fr); }
+  .story-portfolio .story-copy { grid-column: 2; grid-row: 1; }
+  .story-portfolio .story-visual { grid-column: 1; grid-row: 1; }
+  .story-plan { grid-template-columns: minmax(0, .8fr) minmax(0, 1.55fr); }
+}
+
 .home-tools { border-top: 1px solid hsl(var(--border)); padding-top: 1.75rem; scroll-margin-top: 1rem; }
 .home-tools-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem 1.25rem; justify-content: space-between; }
 .home-tools h2 { font-size: clamp(1.375rem, 2.6vw, 1.75rem); letter-spacing: -.02em; }
