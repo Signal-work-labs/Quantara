@@ -76,6 +76,9 @@ main { padding-bottom: 4rem; }
   color: hsl(var(--muted-foreground)); max-width: 36ch;
 }
 .home-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-top: 1.5rem; }
+.home-actions .btn-ghost:is(:hover, :focus-visible) {
+  background: hsl(var(--accent)); border-color: hsl(var(--primary) / .4); filter: none;
+}
 .home-note { margin: .75rem 0 0; font-size: .875rem; color: hsl(var(--muted-foreground)); }
 .home-demo { margin: 0; min-width: 0; }
 .home-demo-frame {
@@ -123,16 +126,33 @@ main { padding-bottom: 4rem; }
 .home-page .foot { background: hsl(var(--background)); padding-block: 1.25rem; }
 .home-page .foot p { max-width: 72rem; }
 .home-page ::selection { background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
-/* The product preview opens like a research sheet. The page is visible by default;
-   only the preview moves, once, and reduced-motion visitors see the settled view. */
+/* A single coordinated arrival: the headline's brand color settles as the
+   product preview opens like a research sheet. Never hide content or loop.
+   Interactive feedback follows the link, not the pointer target itself. */
 @media (prefers-reduced-motion: no-preference) {
-  .home-demo-frame { animation: home-preview-reveal .68s cubic-bezier(.16, 1, .3, 1) both; }
-  .home-tool h3 a svg, .home-art .art-detail { transition: transform .18s cubic-bezier(.16, 1, .3, 1); }
-  .home-tool h3 a:hover svg, .home-tool h3 a:focus-visible svg { transform: translateX(3px); }
-  .home-tool:has(h3 a:hover) .art-detail, .home-tool:has(h3 a:focus-visible) .art-detail { transform: translateY(-2px); }
+  html:has(.home-page) { scroll-behavior: smooth; }
+  .home-title-accent { animation: home-accent-settle .6s cubic-bezier(.16, 1, .3, 1) both; }
+  .home-demo-frame { animation: home-preview-reveal .6s cubic-bezier(.16, 1, .3, 1) both; }
+  .home-actions .btn { transition: background-color .18s, border-color .18s, filter .18s; }
+  .home-tool li a { transition: text-underline-offset .18s cubic-bezier(.16, 1, .3, 1); }
+  .home-tool li a:is(:hover, :focus-visible) { text-underline-offset: .28em; }
+  .home-tool h3 a svg, .home-art .art-detail { transition: transform .22s cubic-bezier(.16, 1, .3, 1); }
+  .home-tool h3 a:is(:hover, :focus-visible, :active) svg { transform: translateX(3px); }
+  /* The calculator receipt lifts, the research lens tracks across the sheet,
+     and the bookmark settles into the page. Each response has a meaning. */
+  .home-tool[aria-labelledby="home-calculators"] { --detail-x: 0px; --detail-y: -3px; }
+  .home-tool[aria-labelledby="home-research"] { --detail-x: 3px; --detail-y: 0px; }
+  .home-tool[aria-labelledby="home-learn"] { --detail-x: 0px; --detail-y: 3px; }
+  .home-tool:has(h3 a:is(:hover, :focus-visible, :active)) .art-detail {
+    transform: translate(var(--detail-x, 0px), var(--detail-y, 0px));
+  }
+}
+@keyframes home-accent-settle {
+  from { color: hsl(var(--foreground)); }
+  to { color: hsl(var(--primary)); }
 }
 @keyframes home-preview-reveal {
-  from { clip-path: inset(0 7% 0 0 round .875rem); transform: translateX(8px); opacity: .8; }
+  from { clip-path: inset(0 4% 0 0 round .875rem); transform: translateX(5px); opacity: .9; }
   to { clip-path: inset(0 0 0 0 round .875rem); transform: translateX(0); opacity: 1; }
 }
 @media (min-width: 52rem) {

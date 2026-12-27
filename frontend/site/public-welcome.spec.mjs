@@ -65,10 +65,26 @@ test("landing illustrations are decorative and motion respects reduced-motion pr
         if (reducedMotion === "no-preference") {
             expect(await frame.evaluate(el => getComputedStyle(el).animationIterationCount)).toBe("1")
         }
-        const link = page.locator("#home-calculators a")
-        await link.focus()
-        await expect(link).toBeFocused()
-        await expect.poll(() => link.locator("svg").evaluate(el => getComputedStyle(el).transform))
-            .toBe(reducedMotion === "reduce" ? "none" : "matrix(1, 0, 0, 1, 3, 0)")
+        const titleAnimation = await page.locator(".home-title-accent").evaluate(el => getComputedStyle(el).animationName)
+        expect(titleAnimation).toBe(reducedMotion === "reduce" ? "none" : "home-accent-settle")
+        expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior))
+            .toBe(reducedMotion === "reduce" ? "auto" : "smooth")
+        const cases = [
+            ["home-calculators", "matrix(1, 0, 0, 1, 0, -3)"],
+            ["home-research", "matrix(1, 0, 0, 1, 3, 0)"],
+            ["home-learn", "matrix(1, 0, 0, 1, 0, 3)"],
+        ]
+        for (const [id, expectedMotion] of cases) {
+            const section = page.locator(`section[aria-labelledby="${id}"]`)
+            const link = section.locator("h3 a")
+            await link.focus()
+            await expect(link).toBeFocused()
+            await expect.poll(() => link.locator("svg").evaluate(el => getComputedStyle(el).transform))
+                .toBe(reducedMotion === "reduce" ? "none" : "matrix(1, 0, 0, 1, 3, 0)")
+            await expect.poll(() => section.locator(".art-detail").evaluate(el => getComputedStyle(el).transform))
+                .toBe(reducedMotion === "reduce" ? "none" : expectedMotion)
+        }
+        await page.getByRole("link", {name:"Explore free tools"}).click()
+        await expect(page).toHaveURL(/#free-tools$/)
     }
 })
