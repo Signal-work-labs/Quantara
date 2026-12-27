@@ -42,7 +42,7 @@ function NotListed() {
                 </DialogHeader>
                 <DialogFooter className="gap-2">
                     <Button variant="outline" onClick={leave}>Go back</Button>
-                    <Button asChild><Link to="/events?tab=ipos" replace>Explore Upcoming IPOs</Link></Button>
+                    <Button asChild><Link to="/ipos" replace>Explore Upcoming IPOs</Link></Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

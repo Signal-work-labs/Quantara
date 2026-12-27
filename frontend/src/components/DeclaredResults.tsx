@@ -37,7 +37,7 @@ function Leaders({ title, rows }: { title: string; rows: Result[] }) {
 }
 
 /** Results declared this season: leaderboards, sectors and every company's growth. */
-export default function DeclaredResults({ only }: { only: Set<string> | null }) {
+export default function DeclaredResults({ only, query = "" }: { only: Set<string> | null; query?: string }) {
     const { data, isLoading, isError } = useQuery({
         queryKey: ["market", "earnings"],
         queryFn: async () => (await apiClient.get<Result[]>("/market/earnings")).data,
@@ -46,7 +46,8 @@ export default function DeclaredResults({ only }: { only: Set<string> | null }) 
     if (isLoading) return <p className="p-4 text-sm text-muted-foreground">Loading declared results…</p>
     if (isError || !data) return <p role="alert" className="p-4 text-sm text-muted-foreground">Could not load declared results.</p>
 
-    const rows = only ? data.filter(r => only.has(r.ticker)) : data
+    const q = query.trim().toLowerCase()
+    const rows = data.filter(r => (!only || only.has(r.ticker)) && (!q || r.ticker.toLowerCase().includes(q) || (r.name ?? "").toLowerCase().includes(q)))
     const ranked = rows.filter(r => r.profit_yoy_pct !== null && (r.profit ?? 0) >= MIN_LEADER_PROFIT)
         .sort((a, b) => (b.profit_yoy_pct ?? 0) - (a.profit_yoy_pct ?? 0))
     const sectors = new Map<string, { n: number; up: number; growth: number[] }>()

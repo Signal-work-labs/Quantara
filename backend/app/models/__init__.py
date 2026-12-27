@@ -4,6 +4,7 @@ from app.models.api_token import ApiToken, OAuthClient
 from app.models.audit import AuditLog
 from app.models.concall_summary import ConcallRecord
 from app.models.document_chunk import DocumentChunk
+from app.models.event_reminder import EventReminder
 from app.models.exchange_filing import ExchangeFiling
 from app.models.large_deal import LargeDeal
 from app.models.listed_security import ListedSecurity
@@ -30,6 +31,7 @@ from app.models.verdict_snapshot import VerdictSnapshot
 from app.models.watchlist import WatchlistItem
 
 __all__ = [
+    "EventReminder",
     "User",
     "Stock",
     "Signal",

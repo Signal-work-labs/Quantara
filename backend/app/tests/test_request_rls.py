@@ -17,6 +17,7 @@ from app.core.config import settings
 from app.core.request_scope import RequestSession, bind_request_user
 from app.core.security import get_password_hash
 from app.main import app
+from app.models.event_reminder import EventReminder
 from app.models.mutual_fund import MutualFund
 from app.models.other_asset import OtherAsset
 from app.models.portfolio import (
@@ -41,9 +42,11 @@ def _install(conn):
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
-    script = ScriptDirectory.from_config(Config("alembic.ini")).get_revision("20261227_0052")
+    scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     with Operations.context(MigrationContext.configure(conn)):
-        script.module.upgrade()
+        scripts.get_revision("20261227_0052").module.upgrade()
+    for statement in scripts.get_revision("20261227_0053").module.POLICY:  # the table itself comes from the models
+        conn.exec_driver_sql(statement)
 
 
 @pytest.fixture
@@ -113,6 +116,9 @@ async def _seed(db):
                 PriceAlert(
                     user_id=user.id, ticker=stock.ticker, direction="above", target_price=12
                 ),
+                EventReminder(
+                    user_id=user.id, ticker=stock.ticker, kind="results", event_date=date.today(), label=label
+                ),
                 Recommendation(
                     user_id=user.id,
                     ticker=stock.ticker,
@@ -137,7 +143,7 @@ async def test_database_enforces_ownership_even_without_application_filters(
     scoped_sessions, db_session
 ):
     first, second = await _seed(db_session)
-    models = (Portfolio, OtherAsset, SavedScreen, WatchlistItem, PriceAlert, Recommendation)
+    models = (Portfolio, OtherAsset, SavedScreen, WatchlistItem, PriceAlert, EventReminder, Recommendation)
     children = (PortfolioPosition, PortfolioFund, PortfolioTrade, PortfolioValue)
     covered = {m.__tablename__ for m in (*models, *children, SharedChat)}
     # Future account/portfolio-owned tables require explicit classification.

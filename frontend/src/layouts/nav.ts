@@ -21,7 +21,7 @@ export const SECTIONS: NavSection[] = [
     { name: "Home", href: "/", icon: LayoutDashboard, pages: [], tab: true, group: "Market" },
     {
         name: "Markets", href: "/markets", icon: Globe, tab: true, group: "Market", pages: [
-            { name: "Overview", href: "/markets" }, { name: "Events", href: "/events" }, { name: "Indices & ETFs", href: "/indices" },
+            { name: "Overview", href: "/markets" }, { name: "Events", href: "/events" }, { name: "IPOs", href: "/ipos" }, { name: "Indices & ETFs", href: "/indices" },
             { name: "Filings", href: "/filings" }, { name: "Earnings calls", href: "/concalls" }, { name: "Bulk & block deals", href: "/deals" },
         ],
     },

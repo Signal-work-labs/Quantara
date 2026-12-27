@@ -9,6 +9,7 @@ from sqlalchemy import select
 from app.api.v1.research import StockSearchItem, to_search_item
 from app.core.clock import utcnow
 from app.core.dependencies import CurrentUser, DBSession
+from app.models.event_reminder import EventReminder, reminder_link
 from app.models.price_alert import PriceAlert
 from app.models.signal import Signal
 from app.models.stock import Stock
@@ -38,13 +39,14 @@ class WatchlistAlert(BaseModel):
     """A signal on a watched ticker, or a triggered price alert."""
 
     id: int
-    kind: str = "signal"  # signal | price
+    kind: str = "signal"  # signal | price | reminder
     ticker: str
     signal_type: str
     strength: float
     detected_at: datetime
     unread: bool
     message: str | None = None
+    link: str | None = None  # where the bell entry opens; the stock's page when None
 
 
 class WatchlistAlertsResponse(BaseModel):
@@ -166,6 +168,17 @@ async def get_watchlist_alerts(current_user: CurrentUser, db: DBSession) -> Watc
                 ),
             )
         )
+    # Event reminders the user set, once due
+    reminders = (await db.execute(select(EventReminder).where(
+        EventReminder.user_id == user_id, EventReminder.sent_at >= utcnow() - ALERT_WINDOW,
+    ).limit(50))).scalars().all()
+    for r in reminders:
+        assert r.sent_at is not None  # filtered above
+        alerts.append(WatchlistAlert(
+            id=r.id, kind="reminder", ticker=r.ticker, signal_type="reminder", strength=0.0, detected_at=r.sent_at,
+            unread=seen_at is None or r.sent_at > seen_at, message=f"{r.label}, {r.event_date:%d %b}",
+            link=reminder_link(r.kind, r.ticker),
+        ))
     alerts.sort(key=lambda a: a.detected_at, reverse=True)
     return WatchlistAlertsResponse(alerts=alerts, unread_count=sum(a.unread for a in alerts))
 

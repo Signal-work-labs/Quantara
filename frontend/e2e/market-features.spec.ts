@@ -10,6 +10,7 @@ async function signedIn(page: Page) {
   );
   await page.route('**/api/v1/stocks/search**', route => route.fulfill({ json: { stocks: [], total_count: 0 } }));
   await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/alerts/reminders/**', route => route.fulfill({ json: [] }));
 }
 
 test('markets shows live sections and says when a feed is down', async ({ page }) => {
@@ -45,14 +46,50 @@ test('events filter to the watchlist and switch tabs', async ({ page }) => {
     ipos: null,
   } }));
   await page.goto('/events');
-  await expect(page.getByText('Xyz Ltd')).toBeVisible();
-  await page.getByLabel('Watchlist only').check();
-  await expect(page.getByText('Xyz Ltd')).toHaveCount(0);
-  await expect(page.getByText('Tata Consultancy')).toBeVisible();
-  await page.getByLabel('Watchlist only').uncheck();
+  const events = page.getByRole('region', { name: 'Upcoming results' });
+  await expect(events.getByText('Xyz Ltd')).toBeVisible();
+  await page.getByLabel('Holdings and watchlist only').check();
+  await expect(events.getByText('Xyz Ltd')).toHaveCount(0);
+  await expect(events.getByText('Tata Consultancy')).toBeVisible();
+  await page.getByLabel('Holdings and watchlist only').uncheck();
+  await page.getByLabel('Search events by stock or company').fill('xyz');  // by company name or ticker
+  await expect(events.getByText('Tata Consultancy')).toHaveCount(0);
+  await expect(events.getByText('Xyz Ltd')).toBeVisible();
+  await page.getByLabel('Search events by stock or company').fill('');
   await page.getByRole('button', { name: 'Corporate actions' }).click();
-  await expect(page.getByText('Dividend - Rs 5')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'IPOs' })).toHaveCount(0);  // no IPO source: no tab
+  const actions = page.getByRole('region', { name: 'Corporate actions' });
+  await expect(actions.getByRole('row', { name: /Dividend - Rs 5/ })).toContainText('ITC');
+  await expect(page.getByRole('button', { name: 'IPOs' })).toHaveCount(0);  // IPOs moved to their own page
+});
+
+test('events put your holdings first and set a reminder the afternoon before', async ({ page }) => {
+  await signedIn(page);
+  const soon = new Date(Date.now() + 5 * 86400e3).toISOString().slice(0, 10);
+  await page.route('**/api/v1/portfolio/', route => route.fulfill({ json: { portfolios: [
+    { id: 1, name: 'Main', positions: [{ ticker: 'EXAMPLE.NS', shares: 10, weight: 1, cost_basis: 100 }] },
+  ] } }));
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: {
+    earnings: [
+      { ticker: 'EXAMPLE.NS', company: 'Example Industries Limited', date: soon, detail: null },
+      { ticker: 'OTHER.NS', company: 'Other Co', date: soon, detail: null },
+    ],
+    corporate_actions: [], ipos: [],
+  } }));
+  const reminders: unknown[] = [];
+  await page.route('**/api/v1/alerts/reminders/**', async route => {
+    if (route.request().method() === 'POST') {
+      reminders.push({ id: 5, sent_at: null, ...route.request().postDataJSON() });
+      return route.fulfill({ status: 201, json: reminders[0] });
+    }
+    return route.fulfill({ json: reminders });
+  });
+  await page.goto('/events');
+  const mine = page.getByRole('region', { name: 'Your holdings' });
+  await expect(mine.getByRole('row', { name: /EXAMPLE/ })).toContainText('Example Industries Limited');
+  await expect(mine.getByText('Other Co')).toHaveCount(0);
+  await mine.getByRole('button', { name: /Set reminder: Example Industries Limited: results board meeting/ }).click();
+  await expect(mine.getByRole('button', { name: /Remove reminder/ })).toHaveText('Reminder set');
+  expect(reminders[0]).toMatchObject({ ticker: 'EXAMPLE.NS', kind: 'results', event_date: soon });
 });
 
 test('calculators compute known values and reject bad input', async ({ page }) => {
@@ -217,9 +254,13 @@ test('an IPO can be analysed with a clear call, pros and cons', async ({ page })
     pros: ['Institutions bid 35.5x their quota'], cons: ['Cyclical demand'],
     recommendation: 'Apply', reasoning: 'Cheaper than peers with strong demand.', confidence: 72, read_prospectus: true,
   } }); });
-  await page.goto('/events');
-  await page.getByRole('button', { name: 'IPOs' }).click();
-  await page.getByRole('button', { name: 'Analyze' }).click();
+  await page.goto('/events?tab=ipos');  // old link: IPOs moved under Markets
+  await expect(page).toHaveURL(/\/ipos$/);
+  await page.getByLabel('Search IPOs').fill('steel');
+  await page.getByRole('link', { name: 'Steel Co Limited' }).click();
+  await expect(page).toHaveURL(/\/ipos\/STEEL\?series=EQ$/);
+  await expect(page.getByRole('heading', { name: 'Steel Co Limited' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'The issue' })).toContainText('subscribed 3.2x');
   await expect(page.getByText('Cheaper than peers with strong demand.')).toBeVisible();
   await expect(page.getByText('Institutions bid 35.5x their quota')).toBeVisible();
   await expect(page.getByText('Qualified', { exact: false })).toHaveCount(0);
@@ -621,15 +662,14 @@ test('without NSE, indices and ETFs hide the figures only NSE has', async ({ pag
   await expect(etfs.getByRole('row').nth(1)).toContainText('HIGHRET');  // best 1-year return first when there's no traded value
 });
 
-test('events hide the IPOs tab when there is no IPO source', async ({ page }) => {
+test('the IPOs page says when there is no IPO source', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/market/events', route => route.fulfill({ json: {
     earnings: [{ ticker: 'EXLABS.NS', company: 'Example Labs', date: '2027-01-11', detail: 'Expected date (from Yahoo)' }],
     corporate_actions: [], ipos: null,
   } }));
-  await page.goto('/events');
-  await expect(page.getByRole('row', { name: /EXLABS/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'IPOs' })).toHaveCount(0);
+  await page.goto('/ipos');
+  await expect(page.getByText('Unavailable from NSE right now.')).toBeVisible();
 });
 
 test('IPOs from SEBI prospectuses link to the filing and offer no analysis', async ({ page }) => {
@@ -643,11 +683,11 @@ test('IPOs from SEBI prospectuses link to the filing and offer no analysis', asy
         price: null, segment: 'EQ', subscribed_times: null, document_url: null, analysable: false },
     ],
   } }));
-  await page.goto('/events');
-  await page.getByRole('button', { name: 'IPOs' }).click();
+  await page.goto('/ipos');
   await expect(page.getByRole('link', { name: 'Example Forgings Limited' })).toHaveAttribute('href', /sebi\.gov\.in/);
   await expect(page.getByRole('row', { name: /New Co Limited/ })).toContainText('New listing');
-  await expect(page.getByRole('button', { name: 'Analyze' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'New Co Limited' }).click();
+  await expect(page.getByText("NSE hasn't published this issue's details yet")).toBeVisible();
 });
 
 test('the fund explorer searches, filters by peer group and plan, and asks with the chosen sort', async ({ page }) => {
@@ -753,6 +793,6 @@ test('a name no exchange lists shows "not listed yet" and leads to upcoming IPOs
   await expect(popup).toContainText("This stock isn't listed on the market yet.");
   await expect(page.getByRole('heading', { name: 'EXAMPLEPRIVATE' })).toHaveCount(0);
   await popup.getByRole('link', { name: 'Explore Upcoming IPOs' }).click();
-  await expect(page).toHaveURL(/\/events\?tab=ipos$/);
+  await expect(page).toHaveURL(/\/ipos$/);
   await expect(page.getByText('Steel Co Limited')).toBeVisible();
 });
