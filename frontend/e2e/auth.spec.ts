@@ -230,3 +230,31 @@ test('Google sign-in on a two-factor account asks for the code, then signs in', 
   await expect.poll(() => sent).toEqual({ code: '123456' });
   await expect(page).not.toHaveURL(/\/login/);
 });
+
+test.describe('Demo account', () => {
+  const demoApi = async (page: import('@playwright/test').Page, opened: string[]) => {
+    await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
+    await page.route('**/api/v1/alerts/reminders/**', route => route.fulfill({ json: [] }));
+    await page.route('**/api/v1/auth/refresh', route => route.fulfill({ status: 401, json: { detail: 'no session' } }));
+    await page.route('**/api/v1/auth/demo', route => { opened.push('demo'); return route.fulfill({ json: { access_token: 'demo-token', token_type: 'bearer' } }); });
+    await page.route('**/api/v1/users/me', route => route.fulfill({ json: { id: 9, email: 'demo@example.com', risk_level: 'Moderate', is_demo: true } }));
+  };
+
+  test('opens from the sign-in page without a password and says changes are off', async ({ page }) => {
+    const opened: string[] = [];
+    await demoApi(page, opened);
+    await page.goto('/login');
+    await page.getByRole('button', { name: 'Try the demo, no account needed' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'You’re looking at the demo' })).toContainText('Changes are turned off');
+    expect(opened).toEqual(['demo']);
+    await expect(page.getByRole('button', { name: 'Sign in to use your own' })).toBeVisible();
+  });
+
+  test('the /welcome/ link (/login?demo) opens it straight away', async ({ page }) => {
+    const opened: string[] = [];
+    await demoApi(page, opened);
+    await page.goto('/login?demo');
+    await expect(page.getByText('You’re looking at the demo')).toBeVisible();
+    expect(opened).toEqual(['demo']);
+  });
+});

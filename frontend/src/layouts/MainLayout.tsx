@@ -226,6 +226,14 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                     </div>
                 </header>
 
+                {user?.is_demo && (
+                    <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-border bg-primary/10 px-4 py-2 text-center text-sm">
+                        <span>You’re looking at the demo: a made-up investor with sample holdings. Changes are turned off.</span>
+                        <button type="button" className="font-medium text-primary hover:underline" onClick={() => { logout(); navigate("/login") }}>
+                            Sign in to use your own
+                        </button>
+                    </div>
+                )}
                 <StaleDataBanner />
                 <SectionLinks section={sectionOf(path)} path={path} />
 

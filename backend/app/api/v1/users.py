@@ -12,7 +12,7 @@ from sqlalchemy import delete, select
 from app.api.v1.audit import create_audit_log
 from app.core.clock import utcnow
 from app.core.config import settings
-from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
+from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit, is_demo
 from app.core.security import verify_password
 from app.models.audit import AuditLog
 from app.models.event_reminder import EventReminder
@@ -66,6 +66,7 @@ class UserResponse(BaseModel):
     recovery_codes_left: int = 0
     email_alerts: bool = False
     email_available: bool = False  # the server can send email (SMTP set)
+    is_demo: bool = False  # the shared, read-only demo account
 
 
 class EmailAlertsUpdate(BaseModel):
@@ -108,6 +109,7 @@ async def get_current_user_profile(
     return UserResponse(
         id=user.id,
         email=user.email,
+        is_demo=is_demo(user.email),
         risk_level=user.risk_level,
         volatility_tolerance=user.volatility_tolerance,
         investment_horizon=user.investment_horizon,
@@ -182,6 +184,7 @@ async def update_risk_profile(
     return UserResponse(
         id=user.id,
         email=user.email,
+        is_demo=is_demo(user.email),
         risk_level=user.risk_level,
         volatility_tolerance=user.volatility_tolerance,
         investment_horizon=user.investment_horizon,

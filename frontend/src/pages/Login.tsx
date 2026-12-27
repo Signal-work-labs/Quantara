@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { AFTER_SIGN_IN } from "@/components/ProtectedRoute"
 import AuthLayout, { AuthError, AuthField } from "@/components/AuthLayout"
@@ -30,7 +30,7 @@ export default function Login() {
     // Google signed them in, but the account has two-factor login on: the code finishes it
     const [googleCode, setGoogleCode] = useState(google === "code")
     const [totpCode, setTotpCode] = useState("")
-    const [isLoading, setIsLoading] = useState(google === "done")
+    const [isLoading, setIsLoading] = useState(google === "done" || params.has("demo"))
     const [error, setError] = useState<string | null>(
         google && google !== "done" && google !== "code" ? GOOGLE_ERRORS[google] ?? GOOGLE_ERRORS.failed : null)
     const [googleEnabled, setGoogleEnabled] = useState(false)
@@ -57,6 +57,22 @@ export default function Login() {
         refreshAccessToken().then(completeSignIn)
             .catch(() => setError(GOOGLE_ERRORS.failed))
             .finally(() => setIsLoading(false))
+    }, [])  // eslint-disable-line react-hooks/exhaustive-deps -- once, on arrival
+
+    // The shared demo: no password, sample data, read-only. /login?demo opens it straight away (the /welcome/ button)
+    const startDemo = () => api.post<{ access_token: string }>("/auth/demo")
+        .then(r => completeSignIn(r.data.access_token))
+        .catch(err => setError(apiErrorDetail(err) ?? "The demo didn’t open. Try again."))
+        .finally(() => setIsLoading(false))
+    const openDemo = () => {
+        setIsLoading(true)
+        setError(null)
+        void startDemo()
+    }
+
+    const demoStarted = useRef(false)  // React's dev double-run of effects would open it twice
+    useEffect(() => {
+        if (params.has("demo") && !demoStarted.current) { demoStarted.current = true; void startDemo() }
     }, [])  // eslint-disable-line react-hooks/exhaustive-deps -- once, on arrival
 
     const signInWithDevice = async () => {
@@ -143,6 +159,9 @@ export default function Login() {
                         Continue with Google
                     </Button>
                 )}
+                <Button type="button" variant="ghost" className="w-full" disabled={isLoading} onClick={() => void openDemo()}>
+                    Try the demo, no account needed
+                </Button>
                 <p className="text-center text-sm text-muted-foreground">
                     New here? <Link to="/register" className="text-primary hover:underline">Create an account</Link>
                 </p>

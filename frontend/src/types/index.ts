@@ -54,6 +54,7 @@ export interface User {
     volatility_tolerance?: number | null
     investment_horizon?: number | null
     sector_preferences?: Record<string, number> | null
+    is_demo?: boolean  // the shared, read-only demo account
 }
 
 export interface AuthState {

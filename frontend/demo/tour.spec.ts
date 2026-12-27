@@ -1,8 +1,17 @@
 /**
  * Records the product walkthrough on /welcome/: a scripted tour of the app on made-up sample data (no real user,
  * holdings or API). Run `node_modules/.bin/playwright test -c demo/playwright.config.ts`, then copy the video it prints.
+ * The Product Hunt cut (spoken captions, 1920x1080 MP4): `demo/launch-video.sh`.
  */
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { test, type Locator, type Page } from '@playwright/test'
+
+// LAUNCH=1: each caption is also spoken (macOS `say`); its start time goes to out/voice/cues.json for launch-video.sh
+const LAUNCH = !!process.env.LAUNCH
+const VOICE = process.env.VOICE || 'Rishi'
+const cues: { at: number, file: string }[] = []
+let started = 0
 import cover from '../e2e/fixtures/protection.json' with { type: 'json' }
 
 const now = new Date().toISOString()
@@ -89,7 +98,7 @@ async function sampleData(page: Page) {
     })
 }
 
-// A caption bar and a cursor dot: the video has no sound, and recordings don't show the pointer
+// A caption bar and a cursor dot: captions carry the story with the sound off, and recordings don't show the pointer
 async function overlay(page: Page) {
     await page.addInitScript(() => {
         addEventListener('DOMContentLoaded', () => {
@@ -116,6 +125,13 @@ async function caption(page: Page, text: string, hold = 2600) {
         if (!el) { el = Object.assign(document.createElement('div'), { id: 'demo-caption' }); document.body.append(el) }
         el.textContent = t
     }, text)
+    if (LAUNCH) {
+        const file = `demo/out/voice/${String(shot + 1).padStart(2, '0')}.aiff`
+        execFileSync('say', ['-v', VOICE, '-r', '170', '-o', file, text])
+        const seconds = Number(/estimated duration: ([\d.]+)/.exec(execFileSync('afinfo', [file]).toString())?.[1] ?? 0)
+        cues.push({ at: Date.now() - started, file })
+        hold = Math.max(hold, seconds * 1000 + 700)  // let the line finish, then a breath
+    }
     await page.waitForTimeout(600)
     await page.screenshot({ path: `demo/out/stills/${String(++shot).padStart(2, '0')}.png` })  // to check the cut without a video player
     await page.waitForTimeout(Math.max(0, hold - 600))
@@ -134,7 +150,9 @@ async function scroll(page: Page, by: number) {
 }
 
 test('product walkthrough', async ({ page }) => {
-    test.setTimeout(180_000)
+    test.setTimeout(300_000)
+    started = Date.now()  // the video starts with the page, just before this
+    if (LAUNCH) mkdirSync('demo/out/voice', { recursive: true })
     await sampleData(page)
     await overlay(page)
     const nav = page.getByRole('navigation', { name: 'Main' })
@@ -148,6 +166,7 @@ test('product walkthrough', async ({ page }) => {
     await caption(page, 'Follow stocks, and see all your money in one view')
 
     await click(page, nav.getByRole('link', { name: 'Research', exact: true }))
+    await page.getByText('Example Industries').first().waitFor()
     await caption(page, 'Research: screen Indian and US stocks by quality, value and risk', 2200)
     await page.goto('/research/EXAMPLE.NS')
     await page.getByText('Example Industries').first().waitFor()
@@ -178,5 +197,7 @@ test('product walkthrough', async ({ page }) => {
     await click(page, page.getByRole('link', { name: 'Insurance cover' }).first())
     await caption(page, 'Insurance cover: what your family needs, and the gaps to close', 3200)
 
-    await caption(page, 'Research and learning, not financial advice. Sign in to start.', 3500)
+    await caption(page, LAUNCH ? 'Try the demo on our home page, no sign-up needed. Research and learning, not financial advice.'
+        : 'Research and learning, not financial advice. Sign in to start.', 3500)
+    if (LAUNCH) writeFileSync('demo/out/voice/cues.json', JSON.stringify(cues))
 })

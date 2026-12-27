@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
 from app.api.v1.audit import create_audit_log
 from app.core.browser_session import (
@@ -17,7 +17,7 @@ from app.core.browser_session import (
     proof_digest,
 )
 from app.core.config import settings
-from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
+from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit, is_demo
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -223,6 +223,18 @@ async def login(
         detail="Incorrect email or password",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+@router.post("/demo", response_model=TokenResponse)
+async def demo_login(db: DBSession, redis: RedisClient, http_request: Request, response: Response) -> TokenResponse:
+    """Open the shared, read-only demo account (no password); 404 when the server runs no demo."""
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    await enforce_rate_limit(redis, f"demo:{client_ip}", settings.login_rate_limit_per_minute, 60, fail_closed=True)
+    user = (await db.execute(select(User).where(func.lower(User.email) == settings.demo_email.lower()))).scalar_one_or_none() \
+        if settings.demo_email else None
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The demo isn't available right now")
+    return _issue_tokens(user, response)
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -563,7 +575,7 @@ async def logout(request: Request, response: Response, db: DBSession) -> None:
                            httponly=True, samesite="strict")
     clear_browser_cookie(response)
     user = await _user_from_refresh_cookie(request, db)
-    if user is None:
+    if user is None or is_demo(user.email):  # one visitor leaving the demo mustn't sign out everyone else on it
         return
     user.token_version += 1
     await db.commit()

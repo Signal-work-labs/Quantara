@@ -71,6 +71,9 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:5173"
     # Sign-up needs a single-use invite link (python -m app.services.invites); false lets anyone register
     invite_only: bool = True
+    # The shared, read-only demo account anyone can open from /welcome/ (seed it: python -m app.services.demo).
+    # Empty turns the demo off.
+    demo_email: str = ""
     # Sign in with Google: OAuth client from Google Cloud (Web application). Only GOOGLE_ALLOWED_EMAILS
     # (comma-separated) may use it, and it creates their account on first sign-in. Any of the three unset: off.
     google_client_id: str | None = None
