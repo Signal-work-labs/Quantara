@@ -128,6 +128,23 @@ before reopening traffic. No application secret belongs in the role definition.
 The revision is reversible without deleting application data; downgrade retains
 the cluster role and its membership because other databases may use it.
 
+## The demo account
+
+"Try the demo" (on /welcome/ and the sign-in page) opens one shared account with made-up sample holdings, no
+password. Everyone who opens it is the same user, so it is read-only: anything that would save a change gets
+"changes are turned off", Kosh can't propose changes, and it sees no one else's shared chats. Kosh answers still
+count against that one account's hourly limit, which caps what the demo can spend.
+
+To turn it on, set `DEMO_EMAIL` in `.env` to an address nobody uses (it is never emailed), restart the backend,
+then create the account and its sample data (run it again any time to reset them):
+
+```bash
+cd ~/Quantara/backend
+docker compose -f docker-compose.yml -f docker-compose.prod.yml exec backend /app/.venv/bin/python -m app.services.demo
+```
+
+Empty `DEMO_EMAIL` turns it off (the button then says the demo isn't available).
+
 ## Inviting someone
 
 Sign-up is invite-only (`INVITE_ONLY`, on by default). Create a single-use link, valid for 7 days:

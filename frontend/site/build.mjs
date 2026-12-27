@@ -229,7 +229,7 @@ const built = new Set(urls)
 for (const u of urls) {
     const html = readFileSync(join(dist, u, "index.html"), "utf8")
     for (const [, href] of html.matchAll(/href="(\/[^"#]*)"/g))
-        if (!built.has(href) && !APP.has(href) && !/^\/(site|fonts)\/|^\/favicon\.svg$/.test(href)) throw new Error(`${u} links to ${href}, which isn't built`)
+        if (!built.has(href) && !APP.has(href.split("?")[0]) && !/^\/(site|fonts)\/|^\/favicon\.svg$/.test(href)) throw new Error(`${u} links to ${href}, which isn't built`)
     if ((html.match(/<h1[ >]/g) || []).length !== 1) throw new Error(`${u} should have exactly one h1`)
 }
 console.log(`public pages: ${urls.length} written${origin ? ` for ${origin}` : " (no PUBLIC_SITE_URL: relative links, no sitemap)"}`)

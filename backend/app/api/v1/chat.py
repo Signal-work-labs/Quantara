@@ -278,6 +278,8 @@ async def _run_tool(name: str, args: dict, user: dict, db: Any, redis: Any, turn
         return await protection.my_cover(user, db)
     if name == "fund_options":
         return await chat_actions.fund_options(user, db, str(args.get("asset_class") or ""))
+    if name in ("propose_change", "apply_change") and user.get("is_demo"):
+        return {"error": "This is the shared demo account, so changes are off. Tell the user that signing in lets them make it."}
     if name == "propose_change":
         return await chat_actions.propose_change(args, user, db, redis, turn)
     if name == "apply_change":
@@ -433,7 +435,8 @@ async def share_chat(
 async def read_shared_chat(token: str, current_user: CurrentUser, db: DBSession) -> SharedChatResponse:
     """A chat its owner can always read, and other signed-in users only while it's shared."""
     shared = await db.get(SharedChat, token)
-    if shared is None or not (shared.listed or shared.user_id == int(current_user["id"])):
+    own = shared is not None and shared.user_id == int(current_user["id"])
+    if shared is None or not (own or (shared.listed and not current_user["is_demo"])):  # the demo sees no one's chats
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="This shared chat doesn't exist or was removed")
     return SharedChatResponse(token=shared.token, messages=shared.messages, created_at=shared.created_at, listed=shared.listed,
                               mine=shared.user_id == int(current_user["id"]))
@@ -479,7 +482,7 @@ async def chat_gallery(current_user: CurrentUser, db: DBSession) -> list[Gallery
     mine = (await db.execute(
         select(SharedChat).where(SharedChat.user_id == user_id).order_by(newest).limit(GALLERY_SIZE)
     )).scalars().all()
-    others = (await db.execute(
+    others = [] if current_user["is_demo"] else (await db.execute(  # strangers on the demo see no one's chats
         select(SharedChat).where(SharedChat.listed.is_(True), SharedChat.user_id != user_id).order_by(newest).limit(GALLERY_SIZE)
     )).scalars().all()
     return [_gallery_item(c, user_id) for c in [*mine, *others]]

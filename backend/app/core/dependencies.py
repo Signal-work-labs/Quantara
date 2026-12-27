@@ -70,7 +70,19 @@ async def get_current_user(
         )
 
     await bind_request_user(db, user.id)
-    return user_dict(user)
+    current = user_dict(user)
+    if current["is_demo"] and request.method not in ("GET", "HEAD", "OPTIONS") and request.url.path not in DEMO_WRITES:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=DEMO_READ_ONLY)
+    return current
+
+
+# The demo is shared by everyone who opens it, so nothing it does may change its data; these change nothing lasting
+DEMO_WRITES = frozenset({"/api/v1/chat/", "/api/v1/chat/stream", "/api/v1/watchlist/alerts/seen"})
+DEMO_READ_ONLY = "This is the demo, with sample data, so changes are turned off. Sign in to use your own."
+
+
+def is_demo(email: str) -> bool:
+    return bool(settings.demo_email) and email.lower() == settings.demo_email.lower()
 
 
 def user_dict(user: Any) -> dict:
@@ -85,6 +97,7 @@ def user_dict(user: Any) -> dict:
         "is_active": user.is_active,
         "openai_api_key": decrypt_credential(user.openai_api_key),
         "sec_user_agent": user.sec_user_agent,
+        "is_demo": is_demo(user.email),
     }
 
 
