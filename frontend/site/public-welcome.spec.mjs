@@ -50,3 +50,25 @@ test("all indexed public pages remain reachable through the three hubs without J
         expect([...publicPaths].filter(path => !reachable.has(path))).toEqual([])
     } finally { await context.close() }
 })
+
+test("landing illustrations are decorative and motion respects reduced-motion preferences", async ({page}) => {
+    for (const reducedMotion of ["no-preference", "reduce"]) {
+        await page.emulateMedia({reducedMotion})
+        await page.goto("/welcome/")
+        await expect(page.locator(".home-art")).toHaveCount(3)
+        expect(await page.locator(".home-art").evaluateAll(art => art.every(svg =>
+            svg.getAttribute("aria-hidden") === "true" && svg.getAttribute("focusable") === "false"
+        ))).toBe(true)
+        const frame = page.locator(".home-demo-frame")
+        const animation = await frame.evaluate(el => getComputedStyle(el).animationName)
+        expect(animation).toBe(reducedMotion === "reduce" ? "none" : "home-preview-reveal")
+        if (reducedMotion === "no-preference") {
+            expect(await frame.evaluate(el => getComputedStyle(el).animationIterationCount)).toBe("1")
+        }
+        const link = page.locator("#home-calculators a")
+        await link.focus()
+        await expect(link).toBeFocused()
+        await expect.poll(() => link.locator("svg").evaluate(el => getComputedStyle(el).transform))
+            .toBe(reducedMotion === "reduce" ? "none" : "matrix(1, 0, 0, 1, 3, 0)")
+    }
+})
