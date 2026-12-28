@@ -60,14 +60,16 @@ export default function Register() {
         <AuthLayout title="Create an account" description={invite ? "Everything you save stays private to your account."
             : "Sign-up is by invitation: open the invite link you were sent."}>
             <form onSubmit={handleRegister} className="space-y-4">
-                <AuthField id="email" name="email" label="Email" type="email" autoComplete="email" placeholder="you@example.com"
-                    value={formData.email} onChange={handleChange} required />
-                <AuthField id="password" name="password" label="Password" type="password" autoComplete="new-password" minLength={8}
-                    hint="At least 8 characters." value={formData.password} onChange={handleChange} required />
-                <AuthField id="confirmPassword" name="confirmPassword" label="Confirm password" type="password" autoComplete="new-password"
-                    value={formData.confirmPassword} onChange={handleChange} required />
-                {error && <AuthError>{error}</AuthError>}
-                <Button type="submit" className="w-full" disabled={isLoading}>{isLoading ? "Creating account…" : "Create account"}</Button>
+                <fieldset disabled={!invite || isLoading} className="space-y-4">
+                    <AuthField id="email" name="email" label="Email" type="email" autoComplete="email" placeholder="you@example.com"
+                        value={formData.email} onChange={handleChange} required />
+                    <AuthField id="password" name="password" label="Password" type="password" autoComplete="new-password" minLength={8}
+                        hint="At least 8 characters." value={formData.password} onChange={handleChange} required />
+                    <AuthField id="confirmPassword" name="confirmPassword" label="Confirm password" type="password" autoComplete="new-password"
+                        value={formData.confirmPassword} onChange={handleChange} required />
+                    {error && <AuthError>{error}</AuthError>}
+                    <Button type="submit" className="w-full" loading={isLoading}>{isLoading ? "Creating account…" : "Create account"}</Button>
+                </fieldset>
                 <p className="text-center text-sm text-muted-foreground">
                     Already have an account? <Link to="/login" className="text-primary hover:underline">Sign in</Link>
                 </p>
