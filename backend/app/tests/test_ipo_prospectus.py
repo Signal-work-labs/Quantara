@@ -135,3 +135,12 @@ async def test_filing_endpoint_reads_once_and_checks_the_listing_date(client, mo
     finally:
         await redis.delete("ipo-prospectus:v1:106001")
         await redis.aclose()
+
+
+def test_placeholders_are_blank_not_dropped_and_units_dont_break_the_sums():
+    model = {"offer": {"fresh": {"shares": "[●]", "amount": "5000.00 million"}, "offer_for_sale": {"amount": "null"},
+                       "total": {"amount": "5,000.00"}}, "lead_managers": ["Example Capital\nAdvisors Limited"]}
+    tables, kept, dropped = ground(model, "Fresh Issue of ₹5,000.00 million Example Capital Advisors Limited")
+    assert tables["offer"]["fresh"] == {"shares": None, "amount": "5000.00"} and (kept, dropped) == (2, 0)
+    assert tables["lead_managers"] == ["Example Capital Advisors Limited"]
+    assert checks({"timeline": []}, tables | {"reservation": [], "financials": {"rows": []}}, kept, dropped)[0]["ok"] is True

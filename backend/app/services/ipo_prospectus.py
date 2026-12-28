@@ -133,13 +133,18 @@ SECTIONS = {
     "Basis for the price": r"BASIS (?:FOR|OF) (?:THE )?(?:OFFER|ISSUE) PRICE",
     "Offer structure": r"^\s*(?:OFFER|ISSUE) STRUCTURE\s*$",
 }
-SECTION_PAGES = 4
-SECTION_CHARS = 12_000
+SECTION_PAGES = 6  # a summary's profit table can sit 5 pages in, after the balance sheet
+SECTION_CHARS = 16_000
+# The cover's table of intermediaries: lead managers, then the registrar
+LEAD_MANAGERS = re.compile(r"BOOK RUNNING LEAD MANAGERS?(.{20,3000}?)REGISTRAR TO THE (?:OFFER|ISSUE)", re.S)
 
 
 def table_sections(pages: list[str]) -> str:
     """The sections holding the tables, skipping the contents page (it lists every heading in the first pages)."""
     chunks = []
+    cover = _flat(" ".join(pages[:4]))
+    if m := LEAD_MANAGERS.search(cover):
+        chunks.append(f"## Lead managers (from the cover)\n{m.group(1)[:3000]}")
     for title, pattern in SECTIONS.items():
         start = next((i for i, text in enumerate(pages) if i > 5 and re.search(pattern, text[:400], re.M)), None)
         if start is not None:
@@ -163,17 +168,17 @@ def _norm(value: str) -> str:
 def ground(extracted: dict, source: str) -> tuple[dict, int, int]:
     """Keep only figures and names that appear in `source`; returns (kept, figures kept, figures dropped)."""
     numbers = {_norm(n) for n in _NUMBER.findall(source)}
-    text = source.lower()
+    text = _flat(source).lower()  # a name in a table cell can wrap across lines
     kept = dropped = 0
 
     def figure(value: Any) -> str | None:
         nonlocal kept, dropped
-        if value is None or not str(value).strip():
-            return None
-        found = _NUMBER.search(str(value))
-        if found and _norm(found.group(0)) in numbers:
+        found = _NUMBER.search(str(value)) if value is not None else None
+        if found is None:
+            return None  # blank, "[●]" or "null": the prospectus leaves it open, nothing to check
+        if _norm(found.group(0)) in numbers:
             kept += 1
-            return str(value).strip()
+            return found.group(0)  # the number as printed; its unit is amount_unit (or the column)
         dropped += 1
         return None
 
@@ -206,6 +211,10 @@ def ground(extracted: dict, source: str) -> tuple[dict, int, int]:
     return out, kept, dropped
 
 
+def _float(v: str) -> float:
+    return float(_norm(v))
+
+
 def _pct(text: str | None) -> float | None:
     m = re.search(r"(\d+(?:\.\d+)?)\s*%", text or "")
     return float(m.group(1)) if m else None
@@ -218,7 +227,7 @@ def checks(facts: dict, tables: dict, kept: int, dropped: int) -> list[dict]:
     for field in ("shares", "amount"):  # an issue states its parts in shares, or in rupees with the shares left [●]
         parts = [tables["offer"][p][field] for p in ("fresh", "offer_for_sale", "total")]
         if parts[2] and (parts[0] or parts[1]):
-            fresh, ofs, total = (float(_norm(v)) if v else 0.0 for v in parts)
+            fresh, ofs, total = (_float(v) if v else 0.0 for v in parts)
             sizes = abs(fresh + ofs - total) <= max(0.01, total * 1e-6)
             break
     out.append({"name": "Fresh issue plus offer for sale equals the total offer", "ok": sizes})
@@ -231,7 +240,7 @@ def checks(facts: dict, tables: dict, kept: int, dropped: int) -> list[dict]:
     rows = {r["name"].lower(): r["values"] for r in tables["financials"]["rows"]}
     revenue = next((v for k, v in rows.items() if k.startswith("revenue")), None)
     profit = next((v for k, v in rows.items() if "profit" in k), None)
-    pairs = [(float(_norm(r)), float(_norm(p))) for r, p in zip(revenue or [], profit or [], strict=False) if r and p]
+    pairs = [(_float(r), _float(p)) for r, p in zip(revenue or [], profit or [], strict=False) if r and p]
     out.append({"name": "Profit is below revenue in every year", "ok": all(p < r for r, p in pairs) if pairs else None})
     out.append({"name": f"Figures read from tables found in the prospectus: {kept} of {kept + dropped}",
                 "ok": dropped == 0 if kept + dropped else None})
