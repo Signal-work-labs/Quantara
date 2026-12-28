@@ -60,11 +60,12 @@ export default function RiskProfileForm({ profile, onSaved, submitLabel = "Save 
                 <span className="flex items-center gap-1 text-sm font-medium">Risk level{chosen && `: ${chosen.level}`}
                     {chosen && (
                         <InfoTip about={`${chosen.level} risk level`}>
-                            {chosen.meaning} {chosen.fits} Balance check starts at {chosen.mix}.
+                            {chosen.fits} Balance check starts at {chosen.mix}.
                         </InfoTip>
                     )}
                 </span>
                 <Segmented label="Risk level" value={riskLevel} onValueChange={setRiskLevel} items={RISK_LEVELS.map(r => ({ value: r.level, label: r.level }))} />
+                {chosen && <p className="text-xs text-muted-foreground" aria-live="polite">{chosen.meaning}</p>}
             </div>
             <div className="space-y-1.5 max-w-md">
                 <div className="flex justify-between text-sm">
