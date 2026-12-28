@@ -756,6 +756,41 @@ test('goals beyond retirement: add one, see the monthly amount it needs, and ret
   await expect(page.getByRole('region', { name: 'Your progress' })).toContainText('leaving out ₹6,00,000 set aside for your other goals');
 });
 
+test('a goal by kind suggests where to keep the money and the best funds for the time left', async ({ page }) => {
+  await signedIn(page);
+  const inSixMonths = new Date(Date.now() + 182 * 86400000).toISOString().slice(0, 10);
+  const inTenYears = new Date(Date.now() + 3653 * 86400000).toISOString().slice(0, 10);
+  const goals = [
+    { kind: 'emergency', name: 'Rainy day', target: 300000, by: inSixMonths, inflation: 0, return_pct: 6, set_aside: 0, monthly_now: 0 },
+    { kind: 'child', name: 'College', target: 2000000, by: inTenYears, inflation: 6, return_pct: 12, set_aside: 0, monthly_now: 0 },
+  ];
+  await page.route('**/api/v1/portfolio/goals', route => route.fulfill({ json: { goals } }));
+  await page.route('**/api/v1/portfolio/retirement-goal', route => route.fulfill({ json: { goal: null, invested: 0, set_aside: 0 } }));
+  const asked: string[] = [];
+  await page.route('**/api/v1/funds?*', route => {
+    const group = new URL(route.request().url()).searchParams.get('group') ?? '';
+    asked.push(group);
+    return route.fulfill({ json: { total: 1, groups: [], with_returns: 1, funds: [
+      { scheme_code: asked.length, name: `Example ${group} Fund - Direct Plan - Growth`, return_3y_pct: 7.25, return_1y_pct: 7 }] } });
+  });
+  await page.goto('/calculators?tab=goals');
+  const panel = page.getByRole('region', { name: 'Your goals' });
+  await expect(panel).toContainText('Rainy day');
+  expect(asked).toEqual([]);  // funds load only when a goal is opened
+
+  await panel.getByRole('button', { name: 'Where to invest for it' }).first().click();
+  await expect(panel).toContainText('Example liquid Fund');
+  await expect(panel).toContainText('7.3% a year, 3y');
+  await expect(panel).toContainText('Savings account or sweep-in FD');
+  expect(asked).toEqual(['liquid']);
+
+  await panel.getByRole('button', { name: 'Where to invest for it' }).nth(1).click();
+  await expect(panel).toContainText('Mostly shares');
+  await expect(panel).toContainText('Example nifty 50 index Fund');
+  await expect(panel).toContainText('Sukanya Samriddhi Yojana');
+  await expect(panel.getByRole('link', { name: 'Compare all funds' }).first()).toHaveAttribute('href', '/funds');
+});
+
 test('a screener formula is sent on Apply and a mistake is explained', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/stocks/formula-fields', route => route.fulfill({ json: { roe: 'return on equity %', pe: 'price / earnings' } }));

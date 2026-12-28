@@ -3,6 +3,7 @@
 import statistics
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 import pandas as pd
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
@@ -477,8 +478,12 @@ class RetirementProgress(BaseModel):
     set_aside: float = Field(0, description="set aside for your other goals, so not counted here")
 
 
+GoalKind = Literal["emergency", "house", "education", "child", "car", "wedding", "travel", "business", "other"]
+
+
 class Goal(BaseModel):
     """A savings goal other than retirement: a target in today's rupees by a date."""
+    kind: GoalKind = Field("other", description="what it's for; picks where the app suggests keeping the money")
     name: str = Field(..., min_length=1, max_length=60)
     target: float = Field(..., gt=0, le=1e10, description="cost in today's rupees")
     by: date
@@ -493,6 +498,7 @@ class Goals(BaseModel):
 
 
 class GoalStatus(BaseModel):
+    kind: GoalKind = "other"
     name: str
     by: date
     cost: float = Field(..., description="what it will cost by then, after price rises")
@@ -509,7 +515,7 @@ def goal_status(g: Goal, today: date) -> GoalStatus:
     grown = g.set_aside * (1 + rate) ** months
     per_rupee = months if rate == 0 else ((1 + rate) ** months - 1) / rate * (1 + rate)
     needed = 0.0 if grown >= cost else (cost - grown) / per_rupee if per_rupee > 0 else None
-    return GoalStatus(name=g.name, by=g.by, cost=round(cost), monthly_now=g.monthly_now,
+    return GoalStatus(kind=g.kind, name=g.name, by=g.by, cost=round(cost), monthly_now=g.monthly_now,
                       monthly_needed=None if needed is None else round(needed),
                       on_track=grown + g.monthly_now * per_rupee >= cost)
 

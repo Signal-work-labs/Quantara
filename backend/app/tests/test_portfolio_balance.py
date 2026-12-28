@@ -304,6 +304,11 @@ async def test_retirement_goal_saves_ages_and_counts_what_you_hold(client: Async
     house = {"name": "House", "target": 1500000, "by": (date.today() + timedelta(days=1830)).isoformat(), "set_aside": 1500}
     put = await client.put(goals_url, headers=headers, json={"goals": [house, {**house, "name": "Car", "set_aside": 2000}]})
     assert put.status_code == 200 and put.json()["goals"][0]["inflation"] == 6
+    assert put.json()["goals"][0]["kind"] == "other"  # goals saved before kinds read back as "other"
+    kinded = await client.put(goals_url, headers=headers, json={"goals": [{**house, "kind": "emergency"}]})
+    assert kinded.json()["goals"][0]["kind"] == "emergency"
+    assert (await client.put(goals_url, headers=headers, json={"goals": [{**house, "kind": "yacht"}]})).status_code == 422
+    await client.put(goals_url, headers=headers, json={"goals": [house, {**house, "name": "Car", "set_aside": 2000}]})
     body = (await client.get(url, headers=headers)).json()
     assert body["set_aside"] == 3500 and body["invested"] == 0  # never below zero
     await client.put(goals_url, headers=headers, json={"goals": [house]})
