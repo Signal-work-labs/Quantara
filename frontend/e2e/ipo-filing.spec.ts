@@ -1,0 +1,70 @@
+import { test, expect, type Page } from '@playwright/test';
+
+async function signedIn(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('quantara_user', JSON.stringify({ id: '1', email: 'analyst@example.com' })));
+  await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
+  await page.route('**/api/v1/watchlist/**', route => route.fulfill({ json: route.request().url().includes('alerts') ? { alerts: [], unread_count: 0 } : { items: [] } }));
+  await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
+  await page.route('**/api/v1/alerts/reminders/**', route => route.fulfill({ json: [] }));
+}
+
+const filing = {
+  company: 'Example Foods Limited', document_url: 'https://www.sebi.gov.in/filings/public-issues/dec-2026/example_106001.html',
+  filed: 'Prospectus filed 19 Dec', pages: 480, listed: null, sources: {},
+  timeline: [
+    { key: 'opens', label: 'Bidding opens', date: '2026-12-28', page: 1 },
+    { key: 'listing', label: 'Listing', date: '2027-01-04', page: 406 },
+  ],
+  face_value: 10, exchanges: ['BSE', 'NSE'], sme: false, promoters: ['Asha Example'], lead_managers: ['Example Capital Advisors'],
+  registrar: { name: 'MUFG Intime', allotment_url: 'https://in.mpms.mufg.com/Initial_Offer/public-issues.html' },
+  amount_unit: '₹ in lakhs',
+  offer: { fresh: { shares: '2,12,00,000', amount: null }, offer_for_sale: { shares: '52,00,000', amount: null }, total: { shares: '2,64,00,000', amount: null } },
+  objects: [{ purpose: 'Repay borrowings', amount: '4,500.00' }],
+  financials: { periods: ['Fiscal 2026', 'Fiscal 2025'], rows: [{ name: 'Revenue from operations', values: ['12,345.60', null] }] },
+  kpis: [], peers: [{ name: 'Example Peer Limited', eps: '12.40', pe: '31.5', ronw: null, nav: null }],
+  reservation: [{ category: 'QIB', share: 'Not more than 50% of the Net Offer' }],
+  promoter_holding: { pre_offer_pct: '98.10', post_offer_pct: null },
+  checks: [{ name: 'Fresh issue plus offer for sale equals the total offer', ok: true }, { name: 'Profit is below revenue in every year', ok: null }],
+};
+
+test('a prospectus-only IPO opens its own page with dates, offer, peers, lots and checks', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [
+    { symbol: null, company: 'Example Foods Limited', status: 'Prospectus filed 19 Dec', start_date: null, end_date: null, listing_date: null,
+      price: null, segment: 'Main board', subscribed_times: null, document_url: filing.document_url, analysable: false, filing_id: '106001' }] } }));
+  await page.route('**/api/v1/market/ipos/filings/106001', route => route.fulfill({ json: filing }));
+  await page.goto('/ipos');
+  await page.getByRole('link', { name: 'Example Foods Limited' }).click();
+  await expect(page).toHaveURL(/\/ipos\/filing\/106001$/);
+  await expect(page.getByRole('heading', { name: 'Example Foods Limited' })).toBeVisible();
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  await expect(timeline).toContainText('Bidding opens');
+  await expect(timeline).toContainText('Prospectus p. 406');
+  await expect(page.getByRole('region', { name: 'The offer' })).toContainText('2,12,00,000 shares');
+  await expect(page.getByRole('region', { name: 'The offer' })).toContainText('98.10% before, —% after');
+  await expect(page.getByRole('row', { name: /Example Peer Limited/ })).toContainText('31.5');
+  await expect(page.getByRole('link', { name: 'MUFG Intime (registrar)' })).toHaveAttribute('href', /mpms\.mufg\.com/);
+  await expect(page.getByRole('region', { name: 'How this was checked' }).getByLabel('Passed')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'How this was checked' }).getByLabel('Not enough data to check')).toHaveCount(1);
+
+  // ₹2 lakh retail cap at ₹105 x 140 shares = ₹14,700 a lot: 13 lots; small HNI 14 to 68 lots
+  await page.getByLabel('Upper price').fill('105');
+  await page.getByLabel('Shares per lot').fill('140');
+  const lots = page.getByRole('region', { name: 'Lots by investor category' });
+  await expect(lots.getByRole('row', { name: /Retail/ })).toContainText('1 to 13');
+  await expect(lots.getByRole('row', { name: /Small HNI/ })).toContainText('14 to 68');
+  await expect(lots.getByRole('row', { name: /Big HNI/ })).toContainText('69 or more');
+});
+
+test('recent listings show the issue price, listing gain and return since', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [] } }));
+  await page.route('**/api/v1/market/ipos/listed', route => route.fulfill({ json: [
+    { symbol: 'NEWCO', company: 'New Co Limited', listing_date: '2026-12-24', issue_price: 425, listing_open: 509, listing_close: 503.8,
+      listing_gain_pct: 19.76, price: 480, return_pct: 12.94 }] }));
+  await page.goto('/ipos');
+  const row = page.getByRole('row', { name: /New Co Limited/ });
+  await expect(row).toContainText('₹425');
+  await expect(row).toContainText('19.76%');
+  await expect(row).toContainText('12.94%');
+});

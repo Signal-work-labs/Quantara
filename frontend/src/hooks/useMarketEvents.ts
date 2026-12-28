@@ -8,6 +8,7 @@ export interface Ipo {
     symbol: string | null; company: string | null; status: string; start_date: string | null; end_date: string | null
     listing_date: string | null; price: string | null; segment: string | null; subscribed_times: number | null
     document_url?: string | null; analysable?: boolean
+    filing_id?: string | null  // SEBI's number for the prospectus: /ipos/filing/:id
 }
 /** Each list is null when NSE (or the IPO source) didn't answer. */
 export interface MarketEvents { earnings: Earnings[] | null; corporate_actions: CorporateAction[] | null; ipos: Ipo[] | null }
@@ -29,3 +30,41 @@ export function ipoReminder(ipo: Ipo): ReminderInput | null {
         .find(([d]) => d && d >= todayIst());
     return next ? { ticker: ipo.symbol, kind: 'ipo', event_date: next[0]!, label: `${name} IPO ${next[1]}` } : null;
 }
+
+/** A listing of the last 90 days. issue_price is NSE's previous close on listing day (a demerger's base price). */
+export interface ListedIpo {
+    symbol: string; company: string | null; listing_date: string; issue_price: number; listing_open: number
+    listing_close: number; listing_gain_pct: number; price: number | null; return_pct: number | null
+}
+export const useListedIpos = () => useQuery({
+    queryKey: ['market', 'ipos', 'listed'],
+    queryFn: async () => (await apiClient.get<ListedIpo[] | null>('/market/ipos/listed')).data,
+    staleTime: 30 * 60 * 1000,
+});
+
+export interface Check { name: string; ok: boolean | null }
+export interface FigurePair { shares: string | null; amount: string | null }
+/** Read from the prospectus. Figures are as printed (in amount_unit); a missing one wasn't found in the text. */
+export interface IpoFiling {
+    company: string; document_url: string; filed: string; pages: number
+    listed: { symbol: string; listing_date: string } | null
+    timeline: { key: string; label: string; date: string; page: number }[]
+    sources: Record<string, number>
+    face_value?: number; exchanges?: string[]; sme?: boolean; promoters: string[]; lead_managers: string[]
+    registrar?: { name: string; allotment_url: string }
+    amount_unit: string | null
+    offer: { fresh: FigurePair; offer_for_sale: FigurePair; total: FigurePair }
+    objects: { purpose: string; amount: string | null }[]
+    financials: { periods: string[]; rows: { name: string; values: (string | null)[] }[] }
+    kpis: { name: string; values: (string | null)[] }[]
+    peers: { name: string; eps: string | null; pe: string | null; ronw: string | null; nav: string | null }[]
+    reservation: { category: string; share: string }[]
+    promoter_holding: { pre_offer_pct: string | null; post_offer_pct: string | null }
+    checks: Check[]
+}
+export const useIpoFiling = (id: string) => useQuery({
+    queryKey: ['market', 'ipos', 'filing', id],
+    queryFn: async () => (await apiClient.get<IpoFiling>(`/market/ipos/filings/${encodeURIComponent(id)}`)).data,
+    staleTime: 60 * 60 * 1000,
+    retry: false,
+});

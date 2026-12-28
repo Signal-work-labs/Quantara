@@ -437,6 +437,7 @@ class IpoIssue(BaseModel):
     subscribed_times: float | None
     document_url: str | None = None  # the SEBI filing, when the issue comes from SEBI's RHP list
     analysable: bool = True  # the AI analysis needs NSE's IPO details, which the server can't reach
+    filing_id: str | None = None  # SEBI's number for the RHP: its facts are at /market/ipos/filings/{filing_id}
 
 
 class MarketEventsResponse(BaseModel):
@@ -495,6 +496,79 @@ async def get_market_themes(current_user: CurrentUser, db: DBSession) -> list[Th
         themes.append(Theme(name=name, members=rows,
                             avg_change_pct=round(sum(moves) / len(moves), 2) if moves else None))
     return themes
+
+
+class ListedIpo(BaseModel):
+    symbol: str
+    company: str | None
+    listing_date: str
+    issue_price: float  # NSE's previous close on listing day: the issue price (a demerger's base price)
+    listing_open: float
+    listing_close: float
+    listing_gain_pct: float
+    price: float | None
+    return_pct: float | None
+
+
+@router.get("/ipos/listed", response_model=list[ListedIpo] | None)
+async def get_listed_ipos(current_user: CurrentUser, db: DBSession, redis: RedisClient) -> list[dict] | None:
+    """Listings of the last 90 days: issue price, listing-day open and close, and the return since. None when NSE's
+    archive can't be read."""
+    import json
+
+    from app.services.ipo_feeds import listed_performance
+    from app.services.nse_closes import closes_before
+
+    if cached := await redis.get("ipo-listed:v1"):
+        listed: list[dict] = json.loads(cached)
+        return listed
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    latest = await closes_before(today + timedelta(days=1))
+    rows = (await db.execute(select(Stock.ticker, Stock.price).where(Stock.ticker.like("%.NS"), Stock.price > 0))).all()
+    latest |= {t: float(p) for t, p in rows}  # the app's own (live) price wins over the last close
+    result = await listed_performance(redis, today, latest)
+    if result is not None:
+        await redis.set("ipo-listed:v1", json.dumps(result), ex=3600)
+    return result
+
+
+IPO_FILING_TTL = 30 * 86400  # an RHP never changes; a correction is filed as an addendum
+
+
+@router.get("/ipos/filings/{filing_id}")
+async def get_ipo_filing(filing_id: str, current_user: CurrentUser, redis: RedisClient) -> dict[str, Any]:
+    """Dates, offer, reservation, financials, peers and allotment links read from one RHP on SEBI's list, with the
+    checks that verified them. Only filings on SEBI's current list are read."""
+    import json
+
+    from app.services.ipo_feeds import sebi_filing
+    from app.services.ipo_prospectus import prospectus
+
+    if not re.fullmatch(r"\d{3,9}", filing_id):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Not a SEBI filing number")
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    filing = await sebi_filing(filing_id, today)
+    if filing is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="That filing isn't on SEBI's list of recent prospectuses")
+    key = f"ipo-prospectus:v1:{filing_id}"
+    if cached := await redis.get(key):
+        facts = json.loads(cached)
+    else:
+        await enforce_rate_limit(redis, f"ipo-analysis:{current_user['id']}", IPO_ANALYSES_PER_HOUR, 3600)
+        try:
+            facts = await prospectus(filing["document_url"])
+        except LookupError as e:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(e)) from e
+        await redis.set(key, json.dumps(facts), ex=IPO_FILING_TTL)
+    planned = next((t["date"] for t in facts.get("timeline", []) if t["key"] == "listing"), None)
+    listed = filing["listed"]
+    if listed and planned:
+        late = (date.fromisoformat(listed["listing_date"]) - date.fromisoformat(planned)).days
+        facts["checks"] = [*facts.get("checks", []), {"name": "Listed on NSE on the date the prospectus planned"
+                           + ("" if late == 0 else f" (it was {abs(late)} day{'s' if abs(late) != 1 else ''} {'late' if late > 0 else 'early'})"),
+                           "ok": late == 0}]
+    return {"company": filing["company"], "document_url": filing["document_url"], "filed": filing["status"],
+            "listed": listed, **facts}
 
 
 class IpoAnalysisResponse(BaseModel):

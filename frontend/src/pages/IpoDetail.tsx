@@ -1,11 +1,15 @@
 import { Link, useParams, useSearchParams } from "react-router-dom"
 import { ChevronLeft } from "lucide-react"
 import IpoAnalysisPanel from "@/components/IpoAnalysisPanel"
+import LotCalculator from "@/components/LotCalculator"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import ReminderButton from "@/components/ReminderButton"
 import { ipoReminder, ipoSeries, useMarketEvents } from "@/hooks/useMarketEvents"
 import { day } from "@/lib/format"
+
+/** "₹ 100 - 105" -> 105: the upper end of NSE's price band. */
+const upperPrice = (band: string | null) => Math.max(0, ...(band ?? "").replace(/,/g, "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []) || null
 
 /** One IPO: its dates and price, a reminder, and the AI read of the offer. */
 export default function IpoDetail() {
@@ -31,6 +35,11 @@ export default function IpoDetail() {
                             <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold text-foreground">{value}</dd></div>
                         ))}
                     </dl>
+                </Panel>
+            )}
+            {ipo && series === "EQ" && ipo.status !== "New listing" && (
+                <Panel id="ipo-lots" title="Lot calculator" description="Lots and money for each investor category.">
+                    <LotCalculator price={upperPrice(ipo.price)} />
                 </Panel>
             )}
             <Panel id="ipo-analysis" title="Analysis" description="From NSE's issue data and the prospectus. Research, not personalised advice.">
