@@ -100,7 +100,7 @@ export default function Markets() {
         queryFn: async () => (await apiClient.get<Overview>("/market/overview")).data,
         refetchInterval,
     })
-    const { data: themes } = useQuery({
+    const { data: themes, isError: themesError, refetch: refetchThemes } = useQuery({
         queryKey: ["market", "themes"],
         queryFn: async () => (await apiClient.get<Theme[]>("/market/themes")).data,
         staleTime: 10 * 60 * 1000,
@@ -233,7 +233,9 @@ export default function Markets() {
                     </div>
 
                     <Panel id="themes" info="Each theme's change is the average of its member stocks' change today." title="Themes" description="NSE's thematic baskets, best first. Open one to see its stocks.">
-                        {themes && orderedThemes.length === 0 ? <PanelMessage>Themes unavailable from NSE right now.</PanelMessage> : !themes ? <PanelSkeleton rows={4} /> : (
+                        {themesError ? <PanelMessage alert onRetry={() => void refetchThemes()}>Couldn't load themes.</PanelMessage>
+                            : themes && orderedThemes.length === 0 ? <PanelMessage>Themes unavailable from NSE right now.</PanelMessage>
+                            : !themes ? <PanelSkeleton rows={4} /> : (
                             <div className="divide-y divide-border">
                                 {orderedThemes.map(t => (
                                     <details key={t.name} className="group">

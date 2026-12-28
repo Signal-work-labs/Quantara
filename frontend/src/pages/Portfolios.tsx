@@ -267,14 +267,14 @@ function PortfolioEditor({ initial, onClose }: { initial: Draft; onClose: () => 
                         weights blank to weight by market value.
                     </p>
                     {draft.rows.map(row => (
-                        <div key={row.key} className="flex items-center gap-2">
-                            <Input className="min-w-0 flex-1 uppercase" placeholder="Ticker (e.g. AAPL, TCS.NS)"
+                        <div key={row.key} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                            <Input className="min-w-0 basis-full uppercase sm:basis-auto sm:flex-1" placeholder="Ticker (e.g. AAPL, TCS.NS)"
                                 aria-label="Ticker" value={row.ticker} onChange={e => updateRow(row.key, { ticker: e.target.value })} />
-                            <InputGroup className="w-24 shrink-0" suffix="%" type="number" inputMode="decimal" min={0} max={100} step={0.1}
+                            <InputGroup className="min-w-0 flex-1 sm:w-24 sm:flex-none sm:shrink-0" suffix="%" type="number" inputMode="decimal" min={0} max={100} step={0.1}
                                 aria-label={`Weight for ${row.ticker || "holding"}`} value={row.weight} onChange={e => updateRow(row.key, { weight: e.target.value })} />
-                            <Input className="w-24 shrink-0" type="number" inputMode="decimal" min={0} step="any" placeholder="Shares"
+                            <Input className="min-w-0 flex-1 sm:w-24 sm:flex-none sm:shrink-0" type="number" inputMode="decimal" min={0} step="any" placeholder="Shares"
                                 aria-label={`Shares of ${row.ticker || "holding"}`} value={row.shares} onChange={e => updateRow(row.key, { shares: e.target.value })} />
-                            <Input className="w-28 shrink-0" type="number" inputMode="decimal" min={0} step="any" placeholder="Avg cost"
+                            <Input className="min-w-0 flex-1 sm:w-28 sm:flex-none sm:shrink-0" type="number" inputMode="decimal" min={0} step="any" placeholder="Avg cost"
                                 aria-label={`Average cost of ${row.ticker || "holding"}`} value={row.cost} onChange={e => updateRow(row.key, { cost: e.target.value })} />
                             <Button variant="ghost" size="icon-sm" aria-label="Remove holding" disabled={draft.rows.length <= 1} className="shrink-0 hover:text-q-risk-high"
                                 onClick={() => setDraft(d => ({ ...d, rows: d.rows.filter(r => r.key !== row.key) }))}>

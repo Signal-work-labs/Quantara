@@ -190,7 +190,7 @@ export default function ResearchExplorer() {
     const [selectedTickers, setSelectedTickers] = useState<string[]>([])
 
     // Query backend Stock Search API
-    const { data, isLoading, error: searchError } = useQuery({
+    const { data, isLoading, error: searchError, refetch } = useQuery({
         queryKey: ["stocksSearch", query, selectedMarket, peLimit, betaLimit, selectedSignals, activeFundamentals, sort, group, formula, page],
         retry: (count, err) => !(axios.isAxiosError(err) && err.response?.status === 422) && count < 3,
         queryFn: async () => {
@@ -494,6 +494,7 @@ export default function ResearchExplorer() {
             <Panel id="screener-results" info="Ratings come from the latest figures Quantara holds. Open a stock for its full verdict and risk breakdown." title={isLoading ? "Stocks" : `${totalCount.toLocaleString("en-IN")} stocks`}
                 description={health?.stock_export_enabled ? "Indian fundamental filters use dated data from the configured stock feed. Missing or stale values are left out." : stillLoading > 25 ? `Data still loading for ${stillLoading.toLocaleString("en-IN")} newly tracked stocks; their calls arrive over the next few hours.` : undefined}>
                 {formulaError ? <Notice tone="error">The formula didn't run: {formulaError}</Notice>
+                    : searchError ? <Notice tone="error" onRetry={() => void refetch()}>Couldn't load stocks right now.</Notice>
                     : isLoading && results.length === 0 ? <SkeletonRows rows={8} />
                     : results.length === 0 ? (
                         <EmptyState icon={Search} title="No stocks match" action={<Button variant="outline" size="sm" onClick={handleResetAll}>Reset filters</Button>}>

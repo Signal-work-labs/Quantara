@@ -1,10 +1,10 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { useTheme } from "@/context/use-theme"
 import apiClient, { apiErrorDetail } from "@/lib/api"
 import EmailAlertsCard from "@/components/EmailAlertsCard"
 import McpTokensCard from "@/components/McpTokensCard"
 import PageHeader from "@/components/PageHeader"
-import Panel from "@/components/Panel"
+import Panel, { PanelSkeleton } from "@/components/Panel"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
 import { Field, Input } from "@/components/ui/field"
@@ -23,29 +23,38 @@ export default function Settings() {
     const [showKey, setShowKey] = useState(false)
     const [status, setStatus] = useState<Status>({ kind: "idle" })
     const [confirmRemove, setConfirmRemove] = useState(false)
+    const [credsLoading, setCredsLoading] = useState(true)
+    const [credsError, setCredsError] = useState(false)
+
+    const fetchCredentials = useCallback(() => {
+        apiClient.get<Credentials>("/users/credentials")
+            .then(res => {
+                if (res.data) {
+                    setHasServerKey(res.data.has_openai_key)
+                    setServerConfiguredKey(res.data.openai_key_masked)
+                    setSecUserAgent(res.data.sec_user_agent ?? "")
+                }
+            })
+            .catch(() => {
+                setCredsError(true)
+            })
+            .finally(() => {
+                setCredsLoading(false)
+            })
+    }, [])
+
+    const retryCredentials = () => {
+        setCredsLoading(true)
+        setCredsError(false)
+        fetchCredentials()
+    }
 
     useEffect(() => {
         // Credentials live encrypted on the server; scrub copies older builds left in the browser.
         localStorage.removeItem("openai_api_key")
         localStorage.removeItem("sec_user_agent")
-
-        // Hydrate from server-side credentials storage
-        apiClient.get<Credentials>("/users/credentials")
-            .then(res => {
-                if (res.data) {
-                    if (res.data.has_openai_key) {
-                        setHasServerKey(true)
-                        setServerConfiguredKey(res.data.openai_key_masked)
-                    }
-                    if (res.data.sec_user_agent) {
-                        setSecUserAgent(res.data.sec_user_agent)
-                    }
-                }
-            })
-            .catch(() => {
-                // Leave fields empty if the server is unreachable
-            })
-    }, [])
+        fetchCredentials()
+    }, [fetchCredentials])
 
     const handleSave = async () => {
         setStatus({ kind: "saving" })
@@ -95,6 +104,9 @@ export default function Settings() {
             <McpTokensCard />
 
             <Panel id="keys" title="Keys" description="Stored encrypted on your server, never in the browser.">
+                {credsLoading ? <PanelSkeleton rows={3} /> : credsError ? (
+                    <div className="p-4"><Notice tone="error" onRetry={retryCredentials}>Couldn't load your saved keys.</Notice></div>
+                ) : (
                 <div className="p-4 space-y-5">
                     <div className="space-y-1.5">
                         <label htmlFor="openai-key" className="text-sm font-medium text-foreground">OpenAI API key
@@ -136,6 +148,7 @@ export default function Settings() {
                         </Button>
                     </div>
                 </div>
+                )}
             </Panel>
         </div>
     )

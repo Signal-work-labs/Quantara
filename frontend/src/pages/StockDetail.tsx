@@ -20,6 +20,7 @@ import TechnicalsCard from "@/components/TechnicalsCard"
 import ShareholdingCard from "@/components/ShareholdingCard"
 import FilingCard from "@/components/FilingCard"
 import Panel from "@/components/Panel"
+import { Notice } from "@/components/ui/feedback"
 import KeyNumbers from "@/components/stock/KeyNumbers"
 import YourPosition from "@/components/stock/YourPosition"
 import ResearchReport from "@/components/stock/ResearchReport"
@@ -60,7 +61,7 @@ export default function StockDetail() {
     const { data: report } = useResearch(ticker)
     const { data: quote, open } = useLiveQuote(ticker)
 
-    const { data: stock, isLoading } = useQuery({
+    const { data: stock, isLoading, isError: stockError, refetch: refetchStock } = useQuery({
         queryKey: ["stockMetadata", ticker],
         queryFn: async () => {
             // track: opening a listed-but-untracked stock starts its price and risk jobs
@@ -106,6 +107,8 @@ export default function StockDetail() {
                     <Button asChild variant="outline" size="sm"><Link to={`/risk/${ticker}`}>Risk breakdown</Link></Button>
                 </div>
             </div>
+
+            {stockError && <Notice tone="error" onRetry={() => void refetchStock()}>Couldn't load stock details.</Notice>}
 
             <header className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-card p-4 md:p-5">
                 <div className="min-w-0 space-y-1">
