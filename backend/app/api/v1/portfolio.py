@@ -3,6 +3,7 @@
 import statistics
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
+from typing import Literal
 
 import pandas as pd
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, status
@@ -477,8 +478,12 @@ class RetirementProgress(BaseModel):
     set_aside: float = Field(0, description="set aside for your other goals, so not counted here")
 
 
+GoalKind = Literal["emergency", "house", "education", "child", "car", "wedding", "travel", "business", "other"]
+
+
 class Goal(BaseModel):
     """A savings goal other than retirement: a target in today's rupees by a date."""
+    kind: GoalKind = Field("other", description="what it's for; picks where the app suggests keeping the money")
     name: str = Field(..., min_length=1, max_length=60)
     target: float = Field(..., gt=0, le=1e10, description="cost in today's rupees")
     by: date

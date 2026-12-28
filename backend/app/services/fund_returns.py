@@ -33,6 +33,9 @@ MIN_PEERS = 5  # fewer funds than this with a track record: no verdict
 LIVE_NAV_DAYS = 10  # a fund without a NAV this recent has closed or merged
 # The peer group to suggest from when you hold no fund in a class that keeps up with its peers
 SUGGEST = {"equity": "flexi cap", "debt": "corporate bond", "cash": "liquid", "gold": "gold"}
+# Peer groups the Goals panel suggests by how far away a goal is; keep in step with frontend/src/lib/goalPlans.ts
+GOAL_GROUPS = {"liquid", "money market", "arbitrage", "banking and psu debt", "corporate bond", "nifty 50 index",
+               "flexi cap"}
 
 _METAL = re.compile(r"\b(gold|silver)\b", re.I)
 _NOT_METAL = re.compile(r"\b(mining|equity)\b", re.I)  # gold-mining shares are equity, not gold
@@ -132,7 +135,7 @@ async def refresh_fund_returns(db: AsyncSession, now: datetime | None = None, li
     held_codes = set((await db.execute(select(PortfolioFund.scheme_code).distinct())).scalars().all())
     groups = by_group(await live_funds(db, now.date()))
     wanted = {key for key, funds in groups.items() if any(f.scheme_code in held_codes for f in funds)}
-    wanted |= {(g, "direct") for g in SUGGEST.values()}
+    wanted |= {(g, "direct") for g in {*SUGGEST.values(), *GOAL_GROUPS}}
     due = [(key in wanted, f) for key, funds in groups.items() for f in funds
            if f.returns_checked_at is None or f.returns_checked_at < now - (
                RETRY_AFTER if not verified_returns(f, now.replace(tzinfo=UTC).astimezone(IST).date()) else CHECK_EVERY)]

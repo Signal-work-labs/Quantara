@@ -1,3 +1,4 @@
+import type { GoalKind } from '@/lib/goalPlans';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMarketRefetch } from '@/hooks/useMarketStatus';
 import apiClient from '@/lib/api';
@@ -347,6 +348,7 @@ export const useRetirementGoal = () => {
 
 /** A savings goal other than retirement: `target` in today's rupees by the date `by`. */
 export interface SavingsGoal {
+    kind?: GoalKind;
     name: string;
     target: number;
     by: string;

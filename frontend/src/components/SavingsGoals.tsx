@@ -1,23 +1,27 @@
 import { useState } from "react"
-import { Pencil, Trash2 } from "lucide-react"
+import { ChevronDown, Pencil, Trash2 } from "lucide-react"
+import GoalIdeas from "@/components/GoalIdeas"
 import Panel, { PanelSkeleton } from "@/components/Panel"
 import { Button } from "@/components/ui/button"
 import { Field, Input, InputGroup } from "@/components/ui/field"
 import { Notice } from "@/components/ui/feedback"
+import { Select } from "@/components/ui/select"
 import { type SavingsGoal, useSaveSavingsGoals, useSavingsGoals } from "@/hooks/usePortfolios"
 import { apiErrorDetail } from "@/lib/api"
 import { inr, savingsGoalProgress } from "@/lib/calculators"
+import { GOAL_KINDS, type GoalKind } from "@/lib/goalPlans"
 import { cn } from "@/lib/utils"
 
 const MAX_GOALS = 10
 const today = () => new Date().toISOString().slice(0, 10)
-const blank = { name: "", target: "", by: "", set_aside: "0", monthly_now: "0", inflation: "6", return_pct: "12" }
+const blank = { kind: "other" as GoalKind, name: "", target: "", by: "", set_aside: "0", monthly_now: "0", inflation: "6", return_pct: "12" }
 type Form = typeof blank
 const longDate = (iso: string) => new Date(`${iso}T00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" })
 const span = (months: number) => months >= 24 ? `${Math.round(months / 12)} years` : `${months} month${months === 1 ? "" : "s"}`
 
 function Summary({ g }: { g: SavingsGoal }) {
     const { months, cost, projected, needed, onTrack } = savingsGoalProgress(g, today())
+    const [open, setOpen] = useState(false)
     return (
         <>
             <p className={cn("text-xs font-medium", onTrack ? "text-q-risk-low" : "text-q-risk-high")}>{onTrack ? "On track" : "Behind"}</p>
@@ -28,6 +32,11 @@ function Summary({ g }: { g: SavingsGoal }) {
                     : onTrack ? `At ${inr(g.monthly_now)} a month you'd have about ${inr(projected)}.`
                     : `At ${inr(g.monthly_now)} a month you'd have about ${inr(projected)}. Investing ${inr(needed)} a month gets you there.`}
             </p>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
+                className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                Where to invest for it <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />
+            </button>
+            {open && <GoalIdeas kind={g.kind} months={months} />}
         </>
     )
 }
@@ -45,12 +54,12 @@ export default function SavingsGoals() {
     const edit = (i: number) => {
         const g = goals[i]
         setEditing(i)
-        setForm({ name: g.name, target: String(g.target), by: g.by, set_aside: String(g.set_aside), monthly_now: String(g.monthly_now),
+        setForm({ kind: g.kind ?? "other", name: g.name, target: String(g.target), by: g.by, set_aside: String(g.set_aside), monthly_now: String(g.monthly_now),
             inflation: String(g.inflation), return_pct: String(g.return_pct) })
     }
     const submit = (e: React.FormEvent) => {
         e.preventDefault()
-        const goal: SavingsGoal = { name: form.name.trim(), target: Number(form.target), by: form.by, set_aside: Number(form.set_aside || 0),
+        const goal: SavingsGoal = { kind: form.kind, name: form.name.trim(), target: Number(form.target), by: form.by, set_aside: Number(form.set_aside || 0),
             monthly_now: Number(form.monthly_now || 0), inflation: Number(form.inflation), return_pct: Number(form.return_pct) }
         save.mutate(editing === null ? [...goals, goal] : goals.map((g, i) => i === editing ? goal : g), { onSuccess: reset })
     }
@@ -58,7 +67,7 @@ export default function SavingsGoals() {
 
     return (
         <Panel id="savings-goals" info="Money you set aside for a goal isn't counted toward retirement. Each goal's cost is grown by the inflation rate you set (6% unless you change it) to the year you need it. Money needed within 3 years gets a more cautious mix, because it can't wait out a market fall." title="Your goals"
-            description="A house, education, a car: what each costs today and when you need it.">
+            description="A house, education, an emergency fund: what each costs, when you need it, and where to keep the money.">
             {isLoading ? <PanelSkeleton rows={2} /> : (
                 <div className="p-4 space-y-4">
                     {isError && <Notice tone="error" onRetry={() => void refetch()}>Couldn't load your goals.</Notice>}
@@ -82,7 +91,11 @@ export default function SavingsGoals() {
                     {setAside > 0 && <p className="text-xs text-muted-foreground">{inr(setAside)} set aside across your goals; the Retirement calculator counts your holdings without it.</p>}
                     {(editing !== null || goals.length < MAX_GOALS) ? (
                         <form onSubmit={submit} className="grid grid-cols-1 sm:grid-cols-2 gap-3" aria-label={editing === null ? "Add a goal" : "Edit goal"}>
-                            <Field label="Goal"><Input required maxLength={60} placeholder="e.g. House down payment" value={form.name} onChange={set("name")} /></Field>
+                            <Field label="Kind of goal">
+                                <Select value={form.kind} onValueChange={kind => setForm(f => ({ ...f, kind }))}
+                                    options={GOAL_KINDS.map(k => ({ value: k.value, label: k.label }))} />
+                            </Field>
+                            <Field label="Goal"><Input required maxLength={60} placeholder={`e.g. ${GOAL_KINDS.find(k => k.value === form.kind)?.example}`} value={form.name} onChange={set("name")} /></Field>
                             <Field label="Need it by"><Input type="date" required min={today()} value={form.by} onChange={set("by")} /></Field>
                             <Field label="Costs today"><InputGroup prefix="₹" type="number" inputMode="decimal" min={1} step="any" required value={form.target} onChange={set("target")} /></Field>
                             <Field label="Already set aside"><InputGroup prefix="₹" type="number" inputMode="decimal" min={0} step="any" value={form.set_aside} onChange={set("set_aside")} /></Field>
