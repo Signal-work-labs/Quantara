@@ -66,6 +66,11 @@ async def test_visitors_read_but_cannot_change_anything(client: AsyncClient, dem
         resp = await client.request(method.upper(), path, headers=headers, json=body)
         assert resp.status_code == 403 and "demo" in resp.json()["detail"], path
     assert (await client.post("/api/v1/watchlist/alerts/seen", headers=headers)).status_code == 204
+    # working something out isn't a change: the simulation and insurance calculators run for the demo
+    sim = await client.post("/api/v1/portfolio/simulate", headers=headers, json={})
+    assert sim.status_code != 403, sim.text
+    life = await client.post("/api/v1/protection/calculators/life", headers=headers, json={})
+    assert life.status_code != 403, life.text
 
 
 @pytest.mark.asyncio
