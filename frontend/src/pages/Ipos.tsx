@@ -8,6 +8,7 @@ import { SearchInput } from "@/components/ui/field"
 import { Notice } from "@/components/ui/feedback"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { Amount, Change } from "@/components/ui/data"
+import { rupees } from "@/lib/ipo"
 import { ipoReminder, ipoSeries, useListedIpos, useMarketEvents } from "@/hooks/useMarketEvents"
 import { day } from "@/lib/format"
 
@@ -43,7 +44,7 @@ export default function Ipos() {
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(o.start_date)}</Td>
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(o.end_date)}</Td>
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(o.listing_date)}</Td>
-                                    <Td className="whitespace-nowrap text-muted-foreground">{o.price ?? "—"}</Td>
+                                    <Td className="whitespace-nowrap text-muted-foreground">{rupees(o.price)}</Td>
                                     <Td className="text-muted-foreground">{o.segment ?? "—"}</Td>
                                     <Td><ReminderButton event={ipoReminder(o)} /></Td>
                                 </Tr>

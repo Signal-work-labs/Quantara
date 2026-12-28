@@ -39,3 +39,7 @@ export const WHERE = { equity: "stocks or an equity fund", debt: "a debt fund or
 /** "12 Jan 2027" for an ISO date (YYYY-MM-DD), or "—". */
 export const day = (iso: string | null | undefined) =>
     iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"
+
+/** Text from NSE or a call summary says "Rs 410 Cr" / "Rs.5": show it with ₹. */
+export const withRupee = <T extends string | null | undefined>(text: T): T =>
+    (text ? text.replace(/\bRs\.?\s*(?=[\d(-])/gi, "₹").replace(/\bINR\s*(?=\d)/g, "₹") : text) as T

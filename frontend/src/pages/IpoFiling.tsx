@@ -9,6 +9,7 @@ import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { useIpoFiling, type IpoFiling as Filing } from "@/hooks/useMarketEvents"
 import { apiErrorDetail } from "@/lib/api"
 import { day } from "@/lib/format"
+import { inScale, scaleOf } from "@/lib/ipo"
 
 const page = (n?: number) => (n ? `Prospectus p. ${n}` : undefined)
 const shown = (v: string | null | undefined) => v ?? "—"
@@ -28,13 +29,14 @@ export default function IpoFiling() {
 }
 
 function FilingBody({ f }: { f: Filing }) {
-    const unit = f.amount_unit ? ` (${f.amount_unit})` : ""
+    const unit = scaleOf(f.amount_unit) ? `, in ₹ ${scaleOf(f.amount_unit)}` : ", in ₹"
+    const amount = (v: string | null) => inScale(v, f.amount_unit)
     const facts: [string, ReactNode][] = [
         ["Exchanges", f.exchanges?.length ? `${f.exchanges.join(" and ")}${f.sme ? " (SME platform)" : ""}` : "—"],
-        ["Face value", f.face_value ? `₹${f.face_value}` : "—"],
-        ["Fresh issue", [f.offer.fresh.shares && `${f.offer.fresh.shares} shares`, f.offer.fresh.amount && `${f.offer.fresh.amount}${unit}`].filter(Boolean).join(", ") || "—"],
-        ["Offer for sale", [f.offer.offer_for_sale.shares && `${f.offer.offer_for_sale.shares} shares`, f.offer.offer_for_sale.amount && `${f.offer.offer_for_sale.amount}${unit}`].filter(Boolean).join(", ") || "—"],
-        ["Total offer", [f.offer.total.shares && `${f.offer.total.shares} shares`, f.offer.total.amount && `${f.offer.total.amount}${unit}`].filter(Boolean).join(", ") || "—"],
+        ["Face value", f.face_value ? `₹${f.face_value} a share` : "—"],
+        ["Fresh issue", [f.offer.fresh.shares && `${f.offer.fresh.shares} shares`, amount(f.offer.fresh.amount)].filter(Boolean).join(", ") || "—"],
+        ["Offer for sale", [f.offer.offer_for_sale.shares && `${f.offer.offer_for_sale.shares} shares`, amount(f.offer.offer_for_sale.amount)].filter(Boolean).join(", ") || "—"],
+        ["Total offer", [f.offer.total.shares && `${f.offer.total.shares} shares`, amount(f.offer.total.amount)].filter(Boolean).join(", ") || "—"],
         ["Promoter holding", f.promoter_holding.pre_offer_pct || f.promoter_holding.post_offer_pct ? `${shown(f.promoter_holding.pre_offer_pct)}% before, ${shown(f.promoter_holding.post_offer_pct)}% after` : "—"],
         ["Promoters", f.promoters.length ? f.promoters.join(", ") : "—"],
         ["Lead managers", f.lead_managers.length ? f.lead_managers.join(", ") : "—"],
@@ -74,21 +76,21 @@ function FilingBody({ f }: { f: Filing }) {
             </Panel>
 
             {f.objects.length > 0 && (
-                <Panel id="ipo-objects" title="What the money is for" description={`From the fresh issue${unit}.`}>
+                <Panel id="ipo-objects" title="What the money is for" description="From the fresh issue.">
                     <ul className="divide-y divide-border">
-                        {f.objects.map(o => <li key={o.purpose} className="flex justify-between gap-4 px-4 py-2 text-sm"><span>{o.purpose}</span><span className="tabular-nums text-muted-foreground">{shown(o.amount)}</span></li>)}
+                        {f.objects.map(o => <li key={o.purpose} className="flex justify-between gap-4 px-4 py-2 text-sm"><span>{o.purpose}</span><span className="tabular-nums text-muted-foreground">{amount(o.amount) ?? "—"}</span></li>)}
                     </ul>
                 </Panel>
             )}
 
-            <Grid title="Financials" id="ipo-financials" note={`As restated in the prospectus${unit}.`} periods={f.financials.periods} rows={f.financials.rows} />
+            <Grid title="Financials" id="ipo-financials" note={`As restated in the prospectus${unit}.`} periods={f.financials.periods} rows={f.financials.rows} rupees />
             <Grid title="Key ratios" id="ipo-kpis" note="As the prospectus reports them." periods={f.financials.periods} rows={f.kpis} />
 
             {f.peers.length > 0 && (
                 <Panel id="ipo-peers" title="Listed peers" description="The company's own comparison, from Basis for the offer price.">
                     <Table label="Listed peers">
-                        <THead><tr><Th sticky>Company</Th><Th numeric>EPS</Th><Th numeric>P/E</Th><Th numeric>RoNW %</Th><Th numeric>NAV</Th></tr></THead>
-                        <TBody>{f.peers.map(p => <Tr key={p.name}><Td sticky className="text-foreground">{p.name}</Td><Td numeric>{shown(p.eps)}</Td><Td numeric>{shown(p.pe)}</Td><Td numeric>{shown(p.ronw)}</Td><Td numeric>{shown(p.nav)}</Td></Tr>)}</TBody>
+                        <THead><tr><Th sticky>Company</Th><Th numeric>EPS (₹)</Th><Th numeric>P/E</Th><Th numeric>RoNW %</Th><Th numeric>NAV a share (₹)</Th></tr></THead>
+                        <TBody>{f.peers.map(p => <Tr key={p.name}><Td sticky className="text-foreground">{p.name}</Td><Td numeric>{p.eps ? `₹${p.eps}` : "—"}</Td><Td numeric>{shown(p.pe)}</Td><Td numeric>{shown(p.ronw)}</Td><Td numeric>{p.nav ? `₹${p.nav}` : "—"}</Td></Tr>)}</TBody>
                     </Table>
                 </Panel>
             )}
@@ -117,13 +119,13 @@ function FilingBody({ f }: { f: Filing }) {
     )
 }
 
-function Grid({ title, id, note, periods, rows }: { title: string; id: string; note: string; periods: string[]; rows: { name: string; values: (string | null)[] }[] }) {
+function Grid({ title, id, note, periods, rows, rupees }: { title: string; id: string; note: string; periods: string[]; rows: { name: string; values: (string | null)[] }[]; rupees?: boolean }) {
     if (!rows.length || !periods.length) return null
     return (
         <Panel id={id} title={title} description={note}>
             <Table label={title}>
                 <THead><tr><Th sticky>{" "}</Th>{periods.map(p => <Th key={p} numeric>{p}</Th>)}</tr></THead>
-                <TBody>{rows.map(r => <Tr key={r.name}><Td sticky rowHeader className="text-foreground">{r.name}</Td>{periods.map((p, i) => <Td key={p} numeric>{shown(r.values[i])}</Td>)}</Tr>)}</TBody>
+                <TBody>{rows.map(r => <Tr key={r.name}><Td sticky rowHeader className="text-foreground">{r.name}</Td>{periods.map((p, i) => <Td key={p} numeric>{rupees ? r.values[i] ? inScale(r.values[i], null) : "—" : shown(r.values[i])}</Td>)}</Tr>)}</TBody>
             </Table>
         </Panel>
     )

@@ -5,7 +5,7 @@ import { usePortfolios } from "@/hooks/usePortfolios"
 import { useMarketEvents, type CorporateAction, type Earnings } from "@/hooks/useMarketEvents"
 import type { ReminderInput } from "@/hooks/useReminders"
 import { cleanTickerDisplay } from "@/lib/currency"
-import { day } from "@/lib/format"
+import { day, withRupee } from "@/lib/format"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
 import ReminderButton from "@/components/ReminderButton"
@@ -28,7 +28,7 @@ const UNAVAILABLE = "Unavailable from NSE right now."
 const name = (r: { ticker: string; company: string | null }) => r.company ?? cleanTickerDisplay(r.ticker)
 const resultsReminder = (e: Earnings): ReminderInput => ({ ticker: e.ticker, kind: "results", event_date: e.date, label: `${name(e)}: results board meeting` })
 const actionReminder = (a: CorporateAction): ReminderInput | null =>
-    a.ex_date ? { ticker: a.ticker, kind: "corporate_action", event_date: a.ex_date, label: `${name(a)}: ex-date for ${a.subject ?? a.kind}` } : null
+    a.ex_date ? { ticker: a.ticker, kind: "corporate_action", event_date: a.ex_date, label: `${name(a)}: ex-date for ${withRupee(a.subject) ?? a.kind}` } : null
 
 /** Ticker link with the company's full name under it. */
 function Stock({ ticker, company }: { ticker: string; company: string | null }) {
@@ -56,7 +56,7 @@ function YourHoldings({ earnings, actions }: { earnings: Earnings[]; actions: Co
                             <Td className="whitespace-nowrap text-muted-foreground">{day(r.date)}</Td>
                             <Td><Stock ticker={r.ticker} company={r.company} /></Td>
                             <Td><Badge>{r.what}</Badge></Td>
-                            <Td className="text-muted-foreground">{r.detail}</Td>
+                            <Td className="text-muted-foreground">{withRupee(r.detail)}</Td>
                             <Td><ReminderButton event={r.reminder} /></Td>
                         </Tr>
                     ))}</TBody>
@@ -131,7 +131,7 @@ export default function Events() {
                                     <Td><Link to={`/research/${a.ticker}`} className="font-medium text-foreground hover:text-primary">{cleanTickerDisplay(a.ticker)}</Link>{held.has(a.ticker) && <Badge className="ml-2">You hold</Badge>}</Td>
                                     <Td className="text-muted-foreground">{a.company ?? "—"}</Td>
                                     <Td><Badge>{a.kind}</Badge></Td>
-                                    <Td className="text-muted-foreground">{a.subject}</Td>
+                                    <Td className="text-muted-foreground">{withRupee(a.subject)}</Td>
                                     <Td><ReminderButton event={actionReminder(a)} /></Td>
                                 </Tr>
                             ))}</TBody>

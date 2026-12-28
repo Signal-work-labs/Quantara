@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { EmptyState, Notice } from "@/components/ui/feedback"
 import { SearchInput } from "@/components/ui/field"
 import { Chips, Segmented } from "@/components/ui/tabs"
+import { withRupee } from "@/lib/format"
 
 type Kind = "transcript" | "recording" | "schedule"
 interface Concall { ticker: string; company: string | null; kind: Kind; summary: string | null; filed_at: string | null; pdf_url: string | null }
@@ -63,7 +64,7 @@ function CallSummary({ ticker }: { ticker: string }) {
                         <tbody className="divide-y divide-border">{data.segments.map(r => (
                             <tr key={r.name}>
                                 <th scope="row" className="py-1 pr-3 font-medium text-foreground">{r.name}</th>
-                                <td className="py-1 pr-3 tabular-nums">{r.revenue || "–"}</td>
+                                <td className="py-1 pr-3 tabular-nums">{withRupee(r.revenue) || "–"}</td>
                                 <td className="py-1 pr-3 tabular-nums">{r.growth || "–"}</td>
                                 <td className="py-1 tabular-nums">{r.margin || "–"}</td>
                             </tr>
@@ -76,7 +77,7 @@ function CallSummary({ ticker }: { ticker: string }) {
                 <dl className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1">{data.kpis.map(k => (
                     <div key={k.name} className="flex flex-wrap justify-between gap-x-2 border-b border-border py-1">
                         <dt className="text-muted-foreground">{k.name}</dt>
-                        <dd className="tabular-nums text-foreground">{k.value}{k.change && <span className="text-muted-foreground"> · {k.change}</span>}</dd>
+                        <dd className="tabular-nums text-foreground">{withRupee(k.value)}{k.change && <span className="text-muted-foreground"> · {withRupee(k.change)}</span>}</dd>
                     </div>
                 ))}</dl>
             </div>}

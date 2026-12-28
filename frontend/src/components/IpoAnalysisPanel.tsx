@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import apiClient, { apiErrorDetail } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { rupees } from "@/lib/ipo"
 
 interface IpoAnalysis {
     issue: {
@@ -62,7 +63,7 @@ export default function IpoAnalysisPanel({ symbol, series }: { symbol: string; s
                 </dl>
             )}
             <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                <div><dt className="text-muted-foreground">Price band</dt><dd className="text-foreground">{issue.price_range ?? "—"}</dd></div>
+                <div><dt className="text-muted-foreground">Price band</dt><dd className="text-foreground">{rupees(issue.price_range)}</dd></div>
                 <div><dt className="text-muted-foreground">Lot</dt><dd className="text-foreground">{issue.lot ?? "—"}</dd></div>
                 <div><dt className="text-muted-foreground">Fresh issue / OFS</dt><dd className="text-foreground">
                     {issue.fresh_issue_crore !== null || issue.offer_for_sale_crore !== null

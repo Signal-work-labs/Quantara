@@ -89,9 +89,9 @@ test("segments by quarter line up each segment across calls, oldest first", asyn
     await page.goto("/research/DEMO.NS")
     const segments = page.getByRole("region", { name: "DEMO segments by quarter" })
     await expect(segments.getByRole("columnheader")).toHaveText(["Segment", "Q1 FY27", "Q2 FY27"])
-    await expect(segments.getByRole("row", { name: /Cables/ })).toContainText(/Rs 380 Cr.*Rs 410 Cr/)
-    await expect(segments.getByRole("row", { name: /Wires/ }).getByRole("cell")).toHaveText(["–", "Rs 90 Cr"])
-    await expect(page.getByRole("region", { name: "DEMO operating numbers by quarter" })).toContainText("Rs 1,200 Cr")
+    await expect(segments.getByRole("row", { name: /Cables/ })).toContainText(/₹380 Cr.*₹410 Cr/)
+    await expect(segments.getByRole("row", { name: /Wires/ }).getByRole("cell")).toHaveText(["–", "₹90 Cr"])
+    await expect(page.getByRole("region", { name: "DEMO operating numbers by quarter" })).toContainText("₹1,200 Cr")
 })
 
 test("segments panel stays hidden with no stored calls", async ({ page }) => {

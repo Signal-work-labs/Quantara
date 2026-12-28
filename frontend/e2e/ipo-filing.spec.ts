@@ -31,9 +31,10 @@ test('a prospectus-only IPO opens its own page with dates, offer, peers, lots an
   await signedIn(page);
   await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [
     { symbol: null, company: 'Example Foods Limited', status: 'Prospectus filed 19 Dec', start_date: null, end_date: null, listing_date: null,
-      price: null, segment: 'Main board', subscribed_times: null, document_url: filing.document_url, analysable: false, filing_id: '106001' }] } }));
+      price: 'Rs.100 to Rs.105', segment: 'Main board', subscribed_times: null, document_url: filing.document_url, analysable: false, filing_id: '106001' }] } }));
   await page.route('**/api/v1/market/ipos/filings/106001', route => route.fulfill({ json: filing }));
   await page.goto('/ipos');
+  await expect(page.getByRole('row', { name: /Example Foods Limited/ })).toContainText('₹100 to ₹105');
   await page.getByRole('link', { name: 'Example Foods Limited' }).click();
   await expect(page).toHaveURL(/\/ipos\/filing\/106001$/);
   await expect(page.getByRole('heading', { name: 'Example Foods Limited' })).toBeVisible();
@@ -43,6 +44,10 @@ test('a prospectus-only IPO opens its own page with dates, offer, peers, lots an
   await expect(page.getByRole('region', { name: 'The offer' })).toContainText('2,12,00,000 shares');
   await expect(page.getByRole('region', { name: 'The offer' })).toContainText('98.10% before, —% after');
   await expect(page.getByRole('row', { name: /Example Peer Limited/ })).toContainText('31.5');
+  await expect(page.getByRole('row', { name: /Example Peer Limited/ })).toContainText('₹12.40');
+  await expect(page.getByRole('region', { name: 'What the money is for' })).toContainText('₹4,500.00 lakh');
+  await expect(page.getByRole('row', { name: /Revenue from operations/ })).toContainText('₹12,345.60');
+  await expect(page.getByRole('region', { name: 'Financials' }).first()).toContainText('in ₹ lakh');
   await expect(page.getByRole('link', { name: 'MUFG Intime (registrar)' })).toHaveAttribute('href', /mpms\.mufg\.com/);
   await expect(page.getByRole('region', { name: 'How this was checked' }).getByLabel('Passed')).toHaveCount(1);
   await expect(page.getByRole('region', { name: 'How this was checked' }).getByLabel('Not enough data to check')).toHaveCount(1);

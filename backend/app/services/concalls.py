@@ -77,7 +77,7 @@ Use only the transcript. Reply as JSON with keys:
 "highlights" (up to 5 short points, with numbers where the call gave them),
 "concerns" (up to 5 short points: risks, weak segments, analyst pushback, hedged answers),
 "segments" (each business or geographic segment the call gave figures for, as objects with "name", "revenue",
-"growth" and "margin"; copy each figure as stated with its unit and period, e.g. "Rs 4,210 Cr", "+12% YoY",
+"growth" and "margin"; copy each figure as stated with its unit and period, e.g. "₹4,210 Cr", "+12% YoY",
 "18.5% EBIT"; "" for a figure not given; [] if the call gave no segment figures),
 "kpis" (up to 8 operating numbers other than total revenue and profit, e.g. volumes, order book, same-store sales,
 utilisation, subscribers, AUM, as objects with "name", "value" and "change"; same rules as segments).
