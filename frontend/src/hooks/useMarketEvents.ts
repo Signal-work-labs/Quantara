@@ -61,6 +61,9 @@ export interface IpoFiling {
     reservation: { category: string; share: string }[]
     promoter_holding: { pre_offer_pct: string | null; post_offer_pct: string | null }
     checks: Check[]
+    eps?: { period: string | null; basic: string | null }  // the latest full year's basic EPS, as printed
+    derived?: { name: string; values: (string | null)[] }[]  // growth, margins and debt, worked out from financials
+    flags?: { tone: 'good' | 'warn'; text: string; page: number | null }[]
 }
 export const useIpoFiling = (id: string) => useQuery({
     queryKey: ['market', 'ipos', 'filing', id],

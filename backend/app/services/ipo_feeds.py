@@ -106,9 +106,12 @@ async def ipos(today: date) -> list[dict] | None:
     if page is None and listing is None:
         return None
     listed: list[dict[str, Any]] = parse_recent_listings(listing, today) if listing else []
+    rhps = parse_sebi_rhps(page, today) if page else []
+    filed = {_key(o["company"]): o["filing_id"] for o in rhps}
+    for o in listed:  # a new listing keeps a link to its prospectus while SEBI still lists it
+        o["filing_id"] = filed.get(_key(o["company"]))
     done = {_key(o["company"]) for o in listed}
-    upcoming = [o for o in (parse_sebi_rhps(page, today) if page else []) if _key(o["company"]) not in done]
-    return upcoming + listed
+    return [o for o in rhps if _key(o["company"]) not in done] + listed
 
 
 async def sebi_filing(filing_id: str, today: date) -> dict | None:

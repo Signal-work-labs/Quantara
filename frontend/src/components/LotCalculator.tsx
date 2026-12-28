@@ -4,8 +4,12 @@ import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { inr } from "@/lib/investment-calculators"
 import { lotBands } from "@/lib/ipo"
 
-export default function LotCalculator({ price: initialPrice, lot: initialLot, sme }: { price?: number | null; lot?: number | null; sme?: boolean }) {
-    const [price, setPrice] = useState(initialPrice ? String(initialPrice) : "")
+/** `priceText` / `onPriceText` let a page share the upper price with other panels; otherwise the calculator keeps its own. */
+export default function LotCalculator({ price: initialPrice, lot: initialLot, sme, priceText, onPriceText }: {
+    price?: number | null; lot?: number | null; sme?: boolean; priceText?: string; onPriceText?: (v: string) => void
+}) {
+    const [own, setOwn] = useState(initialPrice ? String(initialPrice) : "")
+    const price = priceText ?? own, setPrice = onPriceText ?? setOwn
     const [lot, setLot] = useState(initialLot ? String(initialLot) : "")
     const p = Number(price), l = Math.round(Number(lot))
     const bands = p > 0 && l > 0 ? lotBands(p, l) : []

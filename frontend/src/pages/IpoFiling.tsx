@@ -1,15 +1,15 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { Link, useParams } from "react-router-dom"
-import { Check, ChevronLeft, CircleHelp, X } from "lucide-react"
+import { Check, ChevronLeft, CircleHelp, ThumbsUp, TriangleAlert, X } from "lucide-react"
 import LotCalculator from "@/components/LotCalculator"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
 import { Notice } from "@/components/ui/feedback"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
-import { useIpoFiling, type IpoFiling as Filing } from "@/hooks/useMarketEvents"
+import { useIpoFiling, useListedIpos, useMarketEvents, type IpoFiling as Filing } from "@/hooks/useMarketEvents"
 import { apiErrorDetail } from "@/lib/api"
 import { day } from "@/lib/format"
-import { inScale, scaleOf } from "@/lib/ipo"
+import { inScale, scaleOf, upperPrice, valuation } from "@/lib/ipo"
 
 const page = (n?: number) => (n ? `Prospectus p. ${n}` : undefined)
 const shown = (v: string | null | undefined) => v ?? "—"
@@ -29,6 +29,13 @@ export default function IpoFiling() {
 }
 
 function FilingBody({ f }: { f: Filing }) {
+    const { id = "" } = useParams()
+    const { data: events } = useMarketEvents()
+    const { data: listed } = useListedIpos()
+    // The price band (or, once listed, the issue price) when the app knows it; otherwise the reader types it
+    const known = upperPrice(events?.ipos?.find(o => o.filing_id === id)?.price) ?? (Array.isArray(listed) && f.listed ? listed.find(l => l.symbol === f.listed?.symbol)?.issue_price : undefined)
+    const [typed, setTyped] = useState<string | null>(null)
+    const price = typed ?? (known ? String(known) : "")
     const unit = scaleOf(f.amount_unit) ? `, in ₹ ${scaleOf(f.amount_unit)}` : ", in ₹"
     const amount = (v: string | null) => inScale(v, f.amount_unit)
     const facts: [string, ReactNode][] = [
@@ -72,8 +79,24 @@ function FilingBody({ f }: { f: Filing }) {
             </Panel>
 
             <Panel id="ipo-lots" title="Lot calculator" description="Lots and money for each investor category.">
-                <LotCalculator sme={f.sme} />
+                <LotCalculator sme={f.sme} priceText={price} onPriceText={setTyped} />
             </Panel>
+
+            <Valuation f={f} price={Number(price)} />
+
+            {(f.flags?.length ?? 0) > 0 && (
+                <Panel id="ipo-flags" title="Worth weighing" description="Plain facts from the checked figures. Research, not advice.">
+                    <ul className="space-y-1.5 p-4 pt-3 text-sm">
+                        {f.flags!.map(x => (
+                            <li key={x.text} className="flex items-start gap-2">
+                                {x.tone === "warn" ? <TriangleAlert className="mt-0.5 size-4 shrink-0 text-q-risk-high" aria-label="Caution" />
+                                    : <ThumbsUp className="mt-0.5 size-4 shrink-0 text-q-risk-low" aria-label="In its favour" />}
+                                <span>{x.text} {x.page && <span className="text-xs text-muted-foreground">{page(x.page)}</span>}</span>
+                            </li>
+                        ))}
+                    </ul>
+                </Panel>
+            )}
 
             {f.objects.length > 0 && (
                 <Panel id="ipo-objects" title="What the money is for" description="From the fresh issue.">
@@ -85,6 +108,7 @@ function FilingBody({ f }: { f: Filing }) {
 
             <Grid title="Financials" id="ipo-financials" note={`As restated in the prospectus${unit}.`} periods={f.financials.periods} rows={f.financials.rows} rupees />
             <Grid title="Key ratios" id="ipo-kpis" note="As the prospectus reports them." periods={f.financials.periods} rows={f.kpis} />
+            <Grid title="Growth and margins" id="ipo-derived" note="Worked out here from the financials above. Growth compares full years only." periods={f.financials.periods} rows={f.derived ?? []} />
 
             {f.peers.length > 0 && (
                 <Panel id="ipo-peers" title="Listed peers" description="The company's own comparison, from Basis for the offer price.">
@@ -116,6 +140,31 @@ function FilingBody({ f }: { f: Filing }) {
                 </ul>
             </Panel>
         </>
+    )
+}
+
+/** P/E at the upper price on the latest full year's EPS, against the peers the prospectus names. */
+function Valuation({ f, price }: { f: Filing; price: number }) {
+    const eps = f.eps?.basic
+    const v = valuation(price, eps, f.peers)
+    const n = (x: number) => x.toFixed(1)
+    return (
+        <Panel id="ipo-valuation" title="Valuation" description="On the latest full year's earnings, before the new shares. Fresh shares spread the profit thinner, so the P/E after the issue is higher.">
+            <div className="p-4 pt-3 text-sm">
+                {!eps ? <p className="text-muted-foreground">The prospectus's basic EPS wasn't found, so there's no P/E to work out.</p>
+                    : v.loss ? <p>The company made a loss in {f.eps?.period ?? "its latest year"} (basic EPS ₹{eps}), so a P/E doesn't apply.</p>
+                        : v.pe === null ? <p className="text-muted-foreground">Enter the upper price in the lot calculator to see the P/E.</p> : (
+                            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                <div><dt className="text-xs text-muted-foreground">P/E at ₹{price}</dt><dd className="font-semibold text-foreground">{n(v.pe)}</dd>
+                                    <dd className="text-[11px] text-muted-foreground">Basic EPS ₹{eps}, {f.eps?.period}{f.sources.eps ? `, ${page(f.sources.eps)}` : ""}</dd></div>
+                                <div><dt className="text-xs text-muted-foreground">Listed peers' median P/E</dt><dd className="font-semibold text-foreground">{v.median === null ? "—" : n(v.median)}</dd>
+                                    <dd className="text-[11px] text-muted-foreground">{v.peers ? `${v.peers} peer${v.peers === 1 ? "" : "s"} the prospectus names` : "No peer P/E in the prospectus"}</dd></div>
+                                <div><dt className="text-xs text-muted-foreground">Versus peers</dt><dd className="font-semibold text-foreground">
+                                    {v.premium === null ? "—" : Math.abs(v.premium) < 0.005 ? "In line" : `${Math.round(Math.abs(v.premium) * 100)}% ${v.premium > 0 ? "above" : "below"}`}</dd></div>
+                            </dl>
+                        )}
+            </div>
+        </Panel>
     )
 }
 

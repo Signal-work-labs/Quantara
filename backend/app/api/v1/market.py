@@ -550,7 +550,7 @@ async def get_ipo_filing(filing_id: str, current_user: CurrentUser, redis: Redis
     filing = await sebi_filing(filing_id, today)
     if filing is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="That filing isn't on SEBI's list of recent prospectuses")
-    key = f"ipo-prospectus:v1:{filing_id}"
+    key = f"ipo-prospectus:v2:{filing_id}"  # v2: EPS, worked-out ratios and flags
     if cached := await redis.get(key):
         facts = json.loads(cached)
     else:

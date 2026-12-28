@@ -122,6 +122,7 @@ If a table or value isn't in the text, use null or []. Return JSON:
   "financials": {"periods": ["e.g. Fiscal 2026"], "rows": [{"name": "Revenue from operations | EBITDA | Profit after tax | Net worth | Total borrowings", "values": ["one per period"]}]},
   "kpis": [{"name": "e.g. ROE (%)", "values": ["one per financials period"]}],
   "peers": [{"name": "listed peer", "eps": "...", "pe": "...", "ronw": "...", "nav": "..."}],
+  "eps": {"period": "the latest full fiscal year, e.g. Fiscal 2026 (not a part-year)", "basic": "the company's own basic EPS in ₹ for that year, from Basis for the offer price"},
   "reservation": [{"category": "QIB | Non-institutional | Retail | Employee", "share": "e.g. Not more than 50% of the Net Offer"}],
   "promoter_holding": {"pre_offer_pct": "...", "post_offer_pct": "..."}
 }"""
@@ -139,16 +140,24 @@ SECTION_CHARS = 16_000
 LEAD_MANAGERS = re.compile(r"BOOK RUNNING LEAD MANAGERS?(.{20,3000}?)REGISTRAR TO THE (?:OFFER|ISSUE)", re.S)
 
 
+def section_starts(pages: list[str]) -> dict[str, int]:
+    """Each table section's first 1-based PDF page, skipping the contents page (it lists every heading early on)."""
+    starts = {}
+    for title, pattern in SECTIONS.items():
+        start = next((i for i, text in enumerate(pages) if i > 5 and re.search(pattern, text[:400], re.M)), None)
+        if start is not None:
+            starts[title] = start + 1
+    return starts
+
+
 def table_sections(pages: list[str]) -> str:
-    """The sections holding the tables, skipping the contents page (it lists every heading in the first pages)."""
+    """The sections holding the tables, as text for the model."""
     chunks = []
     cover = _flat(" ".join(pages[:4]))
     if m := LEAD_MANAGERS.search(cover):
         chunks.append(f"## Lead managers (from the cover)\n{m.group(1)[:3000]}")
-    for title, pattern in SECTIONS.items():
-        start = next((i for i, text in enumerate(pages) if i > 5 and re.search(pattern, text[:400], re.M)), None)
-        if start is not None:
-            chunks.append(f"## {title} (from PDF page {start + 1})\n{_flat(' '.join(pages[start:start + SECTION_PAGES]))[:SECTION_CHARS]}")
+    for title, start in section_starts(pages).items():
+        chunks.append(f"## {title} (from PDF page {start})\n{_flat(' '.join(pages[start - 1:start - 1 + SECTION_PAGES]))[:SECTION_CHARS]}")
     return "\n\n".join(chunks)
 
 
@@ -205,6 +214,8 @@ def ground(extracted: dict, source: str) -> tuple[dict, int, int]:
                     for p in extracted.get("peers") or [] if isinstance(p, dict) and (n := name(p.get("name")))]
     out["reservation"] = [{"category": str(r.get("category")), "share": s} for r in extracted.get("reservation") or []
                           if isinstance(r, dict) and (s := name(r.get("share")))]
+    eps = e if isinstance(e := extracted.get("eps"), dict) else {}
+    out["eps"] = {"period": _flat(str(eps.get("period") or "")) or None, "basic": figure(eps.get("basic"))}
     holding = extracted.get("promoter_holding") or {}
     out["promoter_holding"] = {k: figure(holding.get(k)) for k in ("pre_offer_pct", "post_offer_pct")}
     # A purpose the model reworded is kept (it's prose), but its amount must still be printed
@@ -244,6 +255,98 @@ def checks(facts: dict, tables: dict, kept: int, dropped: int) -> list[dict]:
     out.append({"name": "Profit is below revenue in every year", "ok": all(p < r for r, p in pairs) if pairs else None})
     out.append({"name": f"Figures read from tables found in the prospectus: {kept} of {kept + dropped}",
                 "ok": dropped == 0 if kept + dropped else None})
+    return out
+
+
+def _year(period: str) -> int | None:
+    """'Fiscal 2026' / 'FY26' / 'March 31, 2026' -> 2026; a part-year ('six months ended …') -> None."""
+    if re.search(r"month|quarter|period|stub", period, re.I):
+        return None
+    if m := re.search(r"\b((?:19|20)\d{2})\b", period):
+        return int(m.group(1))
+    m = re.search(r"\bFY\s*'?(\d{2})\b", period, re.I)
+    return 2000 + int(m.group(1)) if m else None
+
+
+def _label(period: str) -> str:
+    """'For the year ended March 31, 2026' -> 'Fiscal 2026'; a part-year keeps its own words."""
+    return f"Fiscal {y}" if (y := _year(period)) else period
+
+
+def _row(tables: dict, *starts: str) -> list[float | None]:
+    """The first financials row whose name starts with `starts[0]`, else `starts[1]`, …, as numbers (None where blank)."""
+    periods = tables["financials"]["periods"]
+    for start in starts:
+        for r in tables["financials"]["rows"]:
+            if r["name"].lower().startswith(start):
+                return [_float(v) if v else None for v in r["values"]] + [None] * (len(periods) - len(r["values"]))
+    return [None] * len(periods)
+
+
+PROFIT = ("profit after tax", "restated profit", "net profit", "profit for the", "profit")
+
+
+def derived(tables: dict) -> list[dict]:
+    """Margins, growth and debt worked out from the checked financials, one value per period (None when it can't be)."""
+    periods = tables["financials"]["periods"]
+    revenue, ebitda, profit = _row(tables, "revenue"), _row(tables, "ebitda"), _row(tables, *PROFIT)
+    worth, debt = _row(tables, "net worth"), _row(tables, "total borrowing", "borrowing", "debt")
+    years = [_year(p) for p in periods]
+
+    def ratio(a: list[float | None], b: list[float | None], scale: float = 100, digits: int = 1) -> list[str | None]:
+        return [f"{x / y * scale:.{digits}f}" if x is not None and y and y > 0 else None for x, y in zip(a, b, strict=True)]
+
+    def growth(row: list[float | None]) -> list[str | None]:
+        by_year = {y: v for y, v in zip(years, row, strict=True) if y is not None and v is not None}
+        return [f"{(v / by_year[y - 1] - 1) * 100:.1f}" if y is not None and v is not None and by_year.get(y - 1, 0) > 0 else None
+                for y, v in zip(years, row, strict=True)]
+
+    rows = [("Revenue growth (%)", growth(revenue)), ("Profit growth (%)", growth(profit)),
+            ("EBITDA margin (%)", ratio(ebitda, revenue)), ("Profit margin (%)", ratio(profit, revenue)),
+            ("Borrowings to net worth", ratio(debt, worth, 1, 2))]
+    return [{"name": n, "values": v} for n, v in rows if any(v)]
+
+
+def flags(tables: dict, starts: dict[str, int]) -> list[dict]:
+    """Plain facts worth weighing, each from a checked figure and the section's page. tone: good | warn."""
+    out = []
+    fin, objects = starts.get("Summary financials"), starts.get("Objects of the offer")
+    offer = tables["offer"]
+    for field in ("amount", "shares"):
+        total, fresh, ofs = (offer[p][field] for p in ("total", "fresh", "offer_for_sale"))
+        if total and _float(total) > 0 and (fresh or ofs):
+            share = _float(ofs) / _float(total) if ofs else 0.0
+            if share >= 0.5:
+                out.append({"tone": "warn", "text": f"{share:.0%} of the offer is existing shareholders selling; that money doesn't reach the company.",
+                            "page": starts.get("Offer structure")})
+            elif not ofs and fresh and _float(fresh) == _float(total):
+                out.append({"tone": "good", "text": "All of the offer is new shares: the money goes to the company.", "page": starts.get("Offer structure")})
+            break
+    periods = tables["financials"]["periods"]
+    profit, revenue, worth = _row(tables, *PROFIT), _row(tables, "revenue"), _row(tables, "net worth")
+    if losses := [p for p, v in zip(periods, profit, strict=True) if v is not None and v < 0]:
+        out.append({"tone": "warn", "text": f"Made a loss in {', '.join(map(_label, losses))}.", "page": fin})
+    if any(v is not None and v < 0 for v in worth):
+        out.append({"tone": "warn", "text": "Net worth was negative in at least one period.", "page": fin})
+    full = sorted((y, r, p) for y, r, p in zip(map(_year, periods), revenue, profit, strict=True) if y is not None and r is not None and p is not None)
+    if len(full) >= 2:
+        r0, r1 = full[-2][1], full[-1][1]
+        if 0 < r0 and r1 < r0 * 0.95:  # a dip under 5% is noise, not a warning
+            out.append({"tone": "warn", "text": f"Revenue fell {1 - r1 / r0:.0%} in the latest full year.", "page": fin})
+        elif all(b[1] > a[1] and b[2] > a[2] for a, b in zip(full, full[1:], strict=False)):
+            out.append({"tone": "good", "text": "Revenue and profit rose every full year shown.", "page": fin})
+    years = [_year(p) for p in periods]
+    if any(years):
+        latest = years.index(max(y for y in years if y))
+        row = next((r["values"] for r in derived(tables) if r["name"] == "Borrowings to net worth"), [None] * len(periods))
+        if (times := row[latest]) and float(times) > 1:
+            out.append({"tone": "warn", "text": f"Borrowings are {times} times net worth ({_label(periods[latest])}).", "page": fin})
+    repay = [o for o in tables["objects"] if re.search(r"repay|prepay|borrowing", o["purpose"], re.I)]
+    if repay:
+        scale = m.group(0).lower() if (m := re.search(r"lakh|million|crore", tables["amount_unit"] or "", re.I)) else ""
+        amounts = ", ".join(f"₹{o['amount']} {scale}".strip() for o in repay if o["amount"])
+        out.append({"tone": "warn", "text": f"Part of the money goes to repaying loans rather than growing the business{f' ({amounts})' if amounts else ''}.",
+                    "page": objects})
     return out
 
 
@@ -289,7 +392,9 @@ async def prospectus(filing_url: str) -> dict:
     """Facts, tables and checks for one RHP. One paid model call; the caller caches the result."""
     pages = await read_pages(filing_url)
     facts = cover_facts(pages)
-    sections = table_sections(pages)
+    sections, starts = table_sections(pages), section_starts(pages)
     tables, kept, dropped = ground(await read_tables(sections) if sections else {}, sections)
     promoters = facts.get("promoters") or tables["promoters"]  # the cover's own list beats the model's
-    return {**facts, **tables, "promoters": promoters, "checks": checks(facts, tables, kept, dropped), "pages": len(pages)}
+    facts["sources"] |= {"eps": starts.get("Basis for the price"), "financials": starts.get("Summary financials")}
+    return {**facts, **tables, "promoters": promoters, "checks": checks(facts, tables, kept, dropped), "pages": len(pages),
+            "derived": derived(tables), "flags": flags(tables, starts)}

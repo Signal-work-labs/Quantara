@@ -10,7 +10,7 @@ async function signedIn(page: Page) {
 
 const filing = {
   company: 'Example Foods Limited', document_url: 'https://www.sebi.gov.in/filings/public-issues/dec-2026/example_106001.html',
-  filed: 'Prospectus filed 19 Dec', pages: 480, listed: null, sources: {},
+  filed: 'Prospectus filed 19 Dec', pages: 480, listed: null,
   timeline: [
     { key: 'opens', label: 'Bidding opens', date: '2026-12-28', page: 1 },
     { key: 'listing', label: 'Listing', date: '2027-01-04', page: 406 },
@@ -25,6 +25,11 @@ const filing = {
   reservation: [{ category: 'QIB', share: 'Not more than 50% of the Net Offer' }],
   promoter_holding: { pre_offer_pct: '98.10', post_offer_pct: null },
   checks: [{ name: 'Fresh issue plus offer for sale equals the total offer', ok: true }, { name: 'Profit is below revenue in every year', ok: null }],
+  sources: { eps: 210 },
+  eps: { period: 'Fiscal 2026', basic: '2.50' },
+  derived: [{ name: 'Revenue growth (%)', values: ['23.4', null] }],
+  flags: [{ tone: 'warn', text: 'Part of the money goes to repaying loans rather than growing the business (₹4,500.00 lakh).', page: 98 },
+          { tone: 'good', text: 'Revenue and profit rose every full year shown.', page: 75 }],
 };
 
 test('a prospectus-only IPO opens its own page with dates, offer, peers, lots and checks', async ({ page }) => {
@@ -59,6 +64,31 @@ test('a prospectus-only IPO opens its own page with dates, offer, peers, lots an
   await expect(lots.getByRole('row', { name: /Retail/ })).toContainText('1 to 13');
   await expect(lots.getByRole('row', { name: /Small HNI/ })).toContainText('14 to 68');
   await expect(lots.getByRole('row', { name: /Big HNI/ })).toContainText('69 or more');
+
+  // The price band from the IPO list is filled in; P/E = 105 / 2.50 = 42.0 against the one peer's 31.5: 33% above
+  const value = page.getByRole('region', { name: 'Valuation' });
+  await expect(value).toContainText('P/E at ₹105');
+  await expect(value).toContainText('42.0');
+  await expect(value).toContainText('33% above');
+  await expect(value).toContainText('Prospectus p. 210');
+  const weigh = page.getByRole('region', { name: 'Worth weighing' });
+  await expect(weigh.getByLabel('Caution')).toHaveCount(1);
+  await expect(weigh).toContainText('repaying loans');
+  await expect(weigh.getByLabel('In its favour')).toHaveCount(1);
+  await expect(page.getByRole('region', { name: 'Growth and margins' }).getByRole('row', { name: /Revenue growth/ })).toContainText('23.4');
+});
+
+test('a loss-making company gets no P/E, and a new listing links to its prospectus', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [
+    { symbol: 'EXFOODS', company: 'Example Foods Limited', status: 'New listing', start_date: null, end_date: null, listing_date: '2027-01-04',
+      price: null, segment: 'EQ', subscribed_times: null, document_url: null, analysable: false, filing_id: '106001' }] } }));
+  await page.route('**/api/v1/market/ipos/filings/106001', route => route.fulfill({ json: { ...filing, eps: { period: 'Fiscal 2026', basic: '(3.09)' } } }));
+  await page.route('**/api/v1/market/ipos/EXFOODS/analysis**', route => route.fulfill({ status: 404, json: { detail: 'NSE has no IPO details' } }));
+  await page.goto('/ipos/EXFOODS?series=EQ');
+  await page.getByRole('link', { name: 'Checked facts from the prospectus' }).click();
+  await expect(page).toHaveURL(/\/ipos\/filing\/106001$/);
+  await expect(page.getByRole('region', { name: 'Valuation' })).toContainText("made a loss in Fiscal 2026 (basic EPS ₹(3.09)), so a P/E doesn't apply");
 });
 
 test('recent listings show the issue price, listing gain and return since', async ({ page }) => {
