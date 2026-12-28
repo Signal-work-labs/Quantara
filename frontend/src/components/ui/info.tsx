@@ -31,7 +31,9 @@ function Explain({ explains, className, children, ...rest }: { explains: ReactNo
         <Popover.Root open={open} onOpenChange={setOpen}>
             <Popover.Trigger {...rest} className={className}
                 onPointerEnter={e => e.pointerType === "mouse" && setOpen(true)}
-                onPointerLeave={e => e.pointerType === "mouse" && setOpen(false)}>
+                onPointerLeave={e => e.pointerType === "mouse" && setOpen(false)}
+                // hovering already opened it: a mouse click mustn't toggle it shut (keyboard and touch still toggle)
+                onClick={e => { if ((e.nativeEvent as PointerEvent).pointerType === "mouse") { e.preventDefault(); setOpen(true) } }}>
                 {children}
             </Popover.Trigger>
             <Popover.Portal>

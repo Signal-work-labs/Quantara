@@ -2,6 +2,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom"
 import { ChevronLeft } from "lucide-react"
 import IpoAnalysisPanel from "@/components/IpoAnalysisPanel"
 import LotCalculator from "@/components/LotCalculator"
+import { rupees } from "@/lib/ipo"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import ReminderButton from "@/components/ReminderButton"
@@ -21,7 +22,7 @@ export default function IpoDetail() {
     const facts: [string, string][] = ipo ? [
         ["Status", `${ipo.status}${ipo.subscribed_times !== null ? `, subscribed ${ipo.subscribed_times}x` : ""}`],
         ["Opens", day(ipo.start_date)], ["Closes", day(ipo.end_date)], ["Lists", day(ipo.listing_date)],
-        ["Price", ipo.price ?? "—"], ["Segment", ipo.segment ?? "—"],
+        ["Price", rupees(ipo.price)], ["Segment", ipo.segment ?? "—"],
     ] : []
     return (
         <div className="mx-auto max-w-[1100px] space-y-6 p-4 md:p-6">

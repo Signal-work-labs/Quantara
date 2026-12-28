@@ -58,7 +58,7 @@ test('events filter to the watchlist and switch tabs', async ({ page }) => {
   await page.getByLabel('Search events by stock or company').fill('');
   await page.getByRole('button', { name: 'Corporate actions' }).click();
   const actions = page.getByRole('region', { name: 'Corporate actions' });
-  await expect(actions.getByRole('row', { name: /Dividend - Rs 5/ })).toContainText('ITC');
+  await expect(actions.getByRole('row', { name: /Dividend - ₹5/ })).toContainText('ITC');
   await expect(page.getByRole('button', { name: 'IPOs' })).toHaveCount(0);  // IPOs moved to their own page
 });
 
@@ -355,11 +355,11 @@ test('concalls list transcripts and open an AI summary', async ({ page }) => {
   await expect(page.getByText('20% revenue growth next year.')).toBeVisible();
   await expect(page.getByText('Copper prices')).toBeVisible();
   const segment = page.getByRole('row', { name: /Cables/ });
-  await expect(segment).toContainText('Rs 410 Cr');
+  await expect(segment).toContainText('₹410 Cr');
   await expect(segment).toContainText('+18% YoY');
   await expect(segment.getByRole('cell').last()).toHaveText('–');  // margin not given
   await expect(page.getByText('Order book')).toBeVisible();
-  await expect(page.getByText(/Rs 1,200 Cr · up from Rs 950 Cr/)).toBeVisible();
+  await expect(page.getByText(/₹1,200 Cr · up from ₹950 Cr/)).toBeVisible();
 });
 
 test('deals filter by investor and side, with totals', async ({ page }) => {
