@@ -136,6 +136,19 @@ test.describe('phone layout', () => {
     await expect(page).toHaveURL(/\/portfolios$/);
     await expect.poll(offscreen).toBe(true);
   });
+
+  test('an (i) has no hover on a phone: a tap opens it, another tap closes it', async ({ page }) => {
+    await signedIn(page);
+    await page.route('**/api/v1/users/me', route => route.fulfill({ json: { ...newUser } }));
+    await page.goto('/setup');
+    await page.getByRole('radio', { name: 'Conservative' }).or(page.getByRole('button', { name: 'Conservative' })).first().tap();
+    const info = page.getByRole('button', { name: 'About Conservative risk level' });
+    const tip = page.getByRole('tooltip').or(page.getByRole('dialog'));
+    await info.tap();
+    await expect(tip).toContainText('Fits stocks with a risk score up to 33/100');
+    await info.tap();
+    await expect(tip).toBeHidden();
+  });
 });
 
 const newUser = { id: 1, email: 'analyst@quantara.com', risk_level: null, volatility_tolerance: null, investment_horizon: null, sector_preferences: null };
