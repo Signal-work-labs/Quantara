@@ -1,0 +1,130 @@
+import type { ReactNode } from "react"
+import { Link, useParams } from "react-router-dom"
+import { Check, ChevronLeft, CircleHelp, X } from "lucide-react"
+import LotCalculator from "@/components/LotCalculator"
+import PageHeader from "@/components/PageHeader"
+import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
+import { Notice } from "@/components/ui/feedback"
+import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
+import { useIpoFiling, type IpoFiling as Filing } from "@/hooks/useMarketEvents"
+import { apiErrorDetail } from "@/lib/api"
+import { day } from "@/lib/format"
+
+const page = (n?: number) => (n ? `Prospectus p. ${n}` : undefined)
+const shown = (v: string | null | undefined) => v ?? "—"
+
+/** An upcoming IPO from its red herring prospectus on SEBI, which the server can read while NSE's IPO pages refuse it. */
+export default function IpoFiling() {
+    const { id = "" } = useParams()
+    const { data, isLoading, error } = useIpoFiling(id)
+    return (
+        <div className="mx-auto max-w-[1100px] space-y-6 p-4 md:p-6">
+            <Link to="/ipos" className="inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline"><ChevronLeft className="size-4" aria-hidden="true" />All IPOs</Link>
+            {isLoading && <Panel id="ipo-filing" title="Reading the prospectus…"><PanelSkeleton rows={6} /></Panel>}
+            {error && <Notice tone="error" title="Couldn't read this prospectus">{apiErrorDetail(error) ?? "Please try again later."}</Notice>}
+            {data && Array.isArray(data.timeline) && data.offer && <FilingBody f={data} />}
+        </div>
+    )
+}
+
+function FilingBody({ f }: { f: Filing }) {
+    const unit = f.amount_unit ? ` (${f.amount_unit})` : ""
+    const facts: [string, ReactNode][] = [
+        ["Exchanges", f.exchanges?.length ? `${f.exchanges.join(" and ")}${f.sme ? " (SME platform)" : ""}` : "—"],
+        ["Face value", f.face_value ? `₹${f.face_value}` : "—"],
+        ["Fresh issue", [f.offer.fresh.shares && `${f.offer.fresh.shares} shares`, f.offer.fresh.amount && `${f.offer.fresh.amount}${unit}`].filter(Boolean).join(", ") || "—"],
+        ["Offer for sale", [f.offer.offer_for_sale.shares && `${f.offer.offer_for_sale.shares} shares`, f.offer.offer_for_sale.amount && `${f.offer.offer_for_sale.amount}${unit}`].filter(Boolean).join(", ") || "—"],
+        ["Total offer", [f.offer.total.shares && `${f.offer.total.shares} shares`, f.offer.total.amount && `${f.offer.total.amount}${unit}`].filter(Boolean).join(", ") || "—"],
+        ["Promoter holding", f.promoter_holding.pre_offer_pct || f.promoter_holding.post_offer_pct ? `${shown(f.promoter_holding.pre_offer_pct)}% before, ${shown(f.promoter_holding.post_offer_pct)}% after` : "—"],
+        ["Promoters", f.promoters.length ? f.promoters.join(", ") : "—"],
+        ["Lead managers", f.lead_managers.length ? f.lead_managers.join(", ") : "—"],
+        ["Registrar", f.registrar?.name ?? "—"],
+    ]
+    return (
+        <>
+            <PageHeader title={f.company} description={`${f.filed}${f.listed ? ` · listed on NSE as ${f.listed.symbol} on ${day(f.listed.listing_date)}` : ""}`}
+                actions={<a href={f.document_url} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary hover:underline">Prospectus on SEBI</a>} />
+
+            <Panel id="ipo-timeline" title="Timeline" description="The dates the prospectus plans. The exchanges confirm them as the issue runs.">
+                {f.timeline.length === 0 ? <PanelMessage>The prospectus doesn't print its dates.</PanelMessage> : (
+                    <ol className="grid gap-3 p-4 pt-3 sm:grid-cols-3 lg:grid-cols-6">
+                        {f.timeline.map(t => (
+                            <li key={t.key}><p className="text-xs text-muted-foreground">{t.label}</p><p className="text-sm font-semibold text-foreground">{day(t.date)}</p><p className="text-[11px] text-muted-foreground">{page(t.page)}</p></li>
+                        ))}
+                    </ol>
+                )}
+            </Panel>
+
+            <Panel id="ipo-offer" title="The offer" description="The price band and lot size aren't in the prospectus; they come in a notice a few days before bidding.">
+                <dl className="grid grid-cols-1 gap-3 p-4 pt-3 sm:grid-cols-3">
+                    {facts.map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold text-foreground">{value}</dd></div>)}
+                </dl>
+                {f.reservation.length > 0 && (
+                    <div className="px-4 pb-4">
+                        <Table label="Who the shares are reserved for">
+                            <THead><tr><Th>Investor category</Th><Th>Share of the offer</Th></tr></THead>
+                            <TBody>{f.reservation.map(r => <Tr key={r.category}><Td className="text-foreground">{r.category}</Td><Td>{r.share}</Td></Tr>)}</TBody>
+                        </Table>
+                    </div>
+                )}
+            </Panel>
+
+            <Panel id="ipo-lots" title="Lot calculator" description="Lots and money for each investor category.">
+                <LotCalculator sme={f.sme} />
+            </Panel>
+
+            {f.objects.length > 0 && (
+                <Panel id="ipo-objects" title="What the money is for" description={`From the fresh issue${unit}.`}>
+                    <ul className="divide-y divide-border">
+                        {f.objects.map(o => <li key={o.purpose} className="flex justify-between gap-4 px-4 py-2 text-sm"><span>{o.purpose}</span><span className="tabular-nums text-muted-foreground">{shown(o.amount)}</span></li>)}
+                    </ul>
+                </Panel>
+            )}
+
+            <Grid title="Financials" id="ipo-financials" note={`As restated in the prospectus${unit}.`} periods={f.financials.periods} rows={f.financials.rows} />
+            <Grid title="Key ratios" id="ipo-kpis" note="As the prospectus reports them." periods={f.financials.periods} rows={f.kpis} />
+
+            {f.peers.length > 0 && (
+                <Panel id="ipo-peers" title="Listed peers" description="The company's own comparison, from Basis for the offer price.">
+                    <Table label="Listed peers">
+                        <THead><tr><Th sticky>Company</Th><Th numeric>EPS</Th><Th numeric>P/E</Th><Th numeric>RoNW %</Th><Th numeric>NAV</Th></tr></THead>
+                        <TBody>{f.peers.map(p => <Tr key={p.name}><Td sticky className="text-foreground">{p.name}</Td><Td numeric>{shown(p.eps)}</Td><Td numeric>{shown(p.pe)}</Td><Td numeric>{shown(p.ronw)}</Td><Td numeric>{shown(p.nav)}</Td></Tr>)}</TBody>
+                    </Table>
+                </Panel>
+            )}
+
+            <Panel id="ipo-allotment" title="Allotment status" description="After allotment is decided, check with the registrar or the exchange you applied through.">
+                <ul className="flex flex-wrap gap-x-6 gap-y-2 p-4 pt-3 text-sm">
+                    {f.registrar && <li><a href={f.registrar.allotment_url} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">{f.registrar.name} (registrar)</a></li>}
+                    <li><a href="https://www.bseindia.com/investors/appli_check.aspx" target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">BSE</a></li>
+                    <li><a href="https://www.nseindia.com/invest/check-trades-bids-verify-ipo-bids" target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">NSE</a></li>
+                </ul>
+            </Panel>
+
+            <Panel id="ipo-checks" title="How this was checked" description="Dates, face value, exchanges and registrar are read from the prospectus's fixed wording. Figures from its tables are kept only if they're printed in the prospectus.">
+                <ul className="space-y-1.5 p-4 pt-3 text-sm">
+                    {f.checks.map(c => (
+                        <li key={c.name} className="flex items-start gap-2">
+                            {c.ok === true ? <Check className="mt-0.5 size-4 shrink-0 text-q-risk-low" aria-label="Passed" />
+                                : c.ok === false ? <X className="mt-0.5 size-4 shrink-0 text-q-risk-high" aria-label="Failed" />
+                                    : <CircleHelp className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-label="Not enough data to check" />}
+                            <span>{c.name}</span>
+                        </li>
+                    ))}
+                </ul>
+            </Panel>
+        </>
+    )
+}
+
+function Grid({ title, id, note, periods, rows }: { title: string; id: string; note: string; periods: string[]; rows: { name: string; values: (string | null)[] }[] }) {
+    if (!rows.length || !periods.length) return null
+    return (
+        <Panel id={id} title={title} description={note}>
+            <Table label={title}>
+                <THead><tr><Th sticky>{" "}</Th>{periods.map(p => <Th key={p} numeric>{p}</Th>)}</tr></THead>
+                <TBody>{rows.map(r => <Tr key={r.name}><Td sticky rowHeader className="text-foreground">{r.name}</Td>{periods.map((p, i) => <Td key={p} numeric>{shown(r.values[i])}</Td>)}</Tr>)}</TBody>
+            </Table>
+        </Panel>
+    )
+}
