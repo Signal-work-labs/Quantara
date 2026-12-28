@@ -169,6 +169,7 @@ test('first sign-in asks for a risk profile, explains each level, then goes on t
   await expect(page.getByText('Risk level: Moderate')).toBeVisible();
   await page.getByRole('radio', { name: 'Conservative' }).or(page.getByRole('button', { name: 'Conservative' })).first().click();
   await expect(page.getByText('Risk level: Conservative')).toBeVisible();
+  await expect(page.getByText('You want steadier value and can accept lower returns.')).toBeVisible();  // no tap needed
   // The (i) explains only the level picked
   await page.getByRole('button', { name: 'About Conservative risk level' }).click();
   await expect(page.getByRole('tooltip').or(page.getByRole('dialog'))).toContainText('Fits stocks with a risk score up to 33/100');
