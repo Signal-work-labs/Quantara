@@ -228,7 +228,7 @@ const STEPS: Step[] = [
         await page.waitForTimeout(1500)
     } },
     { chip: 'Research', title: 'Filters, table or cards', text: 'Set your own rules, switch to cards, and export the list.', run: async page => {
-        await point(page, page.getByRole('button', { name: 'Edit filters' }))
+        await point(page, page.getByRole('main').getByRole('button', { name: /^Filters/ }))
         await click(page, tab(page, 'Cards'))
         await page.waitForTimeout(1200)
     } },
