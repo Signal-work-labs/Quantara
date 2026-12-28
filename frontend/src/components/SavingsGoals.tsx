@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChevronDown, Pencil, Trash2 } from "lucide-react"
+import { Pencil, Trash2 } from "lucide-react"
 import GoalIdeas from "@/components/GoalIdeas"
 import Panel, { PanelSkeleton } from "@/components/Panel"
 import { Button } from "@/components/ui/button"
@@ -21,7 +21,6 @@ const span = (months: number) => months >= 24 ? `${Math.round(months / 12)} year
 
 function Summary({ g }: { g: SavingsGoal }) {
     const { months, cost, projected, needed, onTrack } = savingsGoalProgress(g, today())
-    const [open, setOpen] = useState(false)
     return (
         <>
             <p className={cn("text-xs font-medium", onTrack ? "text-q-risk-low" : "text-q-risk-high")}>{onTrack ? "On track" : "Behind"}</p>
@@ -32,11 +31,7 @@ function Summary({ g }: { g: SavingsGoal }) {
                     : onTrack ? `At ${inr(g.monthly_now)} a month you'd have about ${inr(projected)}.`
                     : `At ${inr(g.monthly_now)} a month you'd have about ${inr(projected)}. Investing ${inr(needed)} a month gets you there.`}
             </p>
-            <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
-                className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-                Where to invest for it <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />
-            </button>
-            {open && <GoalIdeas kind={g.kind} months={months} />}
+            <GoalIdeas kind={g.kind} months={months} />
         </>
     )
 }

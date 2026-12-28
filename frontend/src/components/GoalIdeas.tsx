@@ -1,8 +1,11 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { ChevronDown } from "lucide-react"
 import { Link } from "react-router-dom"
 import apiClient from "@/lib/api"
 import { fundName } from "@/lib/format"
 import { goalIdea, type GoalKind } from "@/lib/goalPlans"
+import { cn } from "@/lib/utils"
 
 interface FundRow { scheme_code: number; name: string; return_3y_pct: number | null; return_1y_pct: number | null }
 const title = (g: string) => g.replace(/\b\w/g, c => c.toUpperCase()).replace("Psu", "PSU")
@@ -37,7 +40,7 @@ function TopFunds({ group }: { group: string }) {
 
 /** Where to keep a goal's money: the mix for the time left, the best-performing direct funds in each suggested group,
  *  and places other than funds. */
-export default function GoalIdeas({ kind, months }: { kind: GoalKind | undefined; months: number }) {
+function GoalIdeas({ kind, months }: { kind: GoalKind | undefined; months: number }) {
     const idea = goalIdea(kind, months)
     return (
         <div className="mt-2 space-y-2 rounded-md border border-border p-3 text-xs">
@@ -52,5 +55,19 @@ export default function GoalIdeas({ kind, months }: { kind: GoalKind | undefined
                 <Link to="/funds" className="underline">Compare all funds</Link>
             </p>
         </div>
+    )
+}
+
+/** "Where to invest for it", opening the ideas; funds load only once it's open. */
+export default function GoalIdeasToggle({ kind, months }: { kind: GoalKind | undefined; months: number }) {
+    const [open, setOpen] = useState(false)
+    return (
+        <>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)}
+                className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                Where to invest for it <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden="true" />
+            </button>
+            {open && <GoalIdeas kind={kind} months={months} />}
+        </>
     )
 }

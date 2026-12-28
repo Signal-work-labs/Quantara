@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import AdviceNotice from "@/components/AdviceNotice"
+import GoalIdeas from "@/components/GoalIdeas"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelSkeleton } from "@/components/Panel"
 import { Badge } from "@/components/ui/badge"
@@ -14,6 +15,8 @@ import { money } from "@/lib/money"
 import { cn } from "@/lib/utils"
 import { DONE_KEY, loadDone } from "@/lib/planTicks"
 
+const NOW = Date.now()
+const monthsUntil = (iso: string) => Math.max(0, Math.round((Date.parse(`${iso}T00:00`) - NOW) / 2_629_800_000))  // 30.4375 days
 const MONTH = new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" })
 
 const SECTIONS = [
@@ -94,7 +97,8 @@ export default function Plan() {
                     action={<Link to="/calculators?tab=goals" className="text-xs underline">Edit goals</Link>}>
                     <ul className="px-4 pb-2 divide-y divide-border/60">
                         {data!.goals.map(g => (
-                            <li key={g.name} className="py-2.5 flex justify-between gap-3 text-sm">
+                            <li key={g.name} className="py-2.5 text-sm">
+                                <div className="flex justify-between gap-3">
                                 <span>
                                     <span className="font-medium">{g.name}</span>
                                     <span className="block text-xs text-muted-foreground">
@@ -104,6 +108,8 @@ export default function Plan() {
                                 <span className={cn("shrink-0 text-right font-medium", g.on_track ? "text-q-risk-low" : "text-q-risk-high")}>
                                     {g.on_track ? "On track" : g.monthly_needed == null ? "Date passed" : `Behind: ${money(g.monthly_needed, "INR")} a month`}
                                 </span>
+                                </div>
+                                <GoalIdeas kind={g.kind} months={monthsUntil(g.by)} />
                             </li>
                         ))}
                     </ul>

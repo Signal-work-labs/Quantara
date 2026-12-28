@@ -406,6 +406,7 @@ export interface ActionPlan {
 }
 
 export interface GoalStatus {
+    kind?: GoalKind;
     name: string;
     by: string; // YYYY-MM-DD
     cost: number; // by then, after price rises

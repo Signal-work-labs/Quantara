@@ -46,7 +46,7 @@ test('the monthly plan lists your other goals and links to them', async ({ page 
   await page.route('**/api/v1/**', route => route.fulfill({ json: {} }));
   await page.route('**/api/v1/auth/refresh', route => route.fulfill({ json: { access_token: 'tok' } }));
   await page.route('**/api/v1/portfolio/action-plan**', route => route.fulfill({ json: { monthly: null, basis: null, review_count: 0, steps: [], goals: [
-    { name: 'Car', by: '2032-01-01', cost: 112360, monthly_now: 3000, monthly_needed: 3192, on_track: false },
+    { kind: 'car', name: 'Car', by: '2032-01-01', cost: 112360, monthly_now: 3000, monthly_needed: 3192, on_track: false },
     { name: 'Trip', by: '2031-06-01', cost: 50000, monthly_now: 2000, monthly_needed: 1500, on_track: true },
   ] } }));
 
@@ -54,6 +54,9 @@ test('the monthly plan lists your other goals and links to them', async ({ page 
   const goals = page.getByRole('region', { name: 'Your other goals' });
   await expect(goals).toContainText('Car₹1,12,360 by Jan 2032 · now ₹3,000 a monthBehind: ₹3,192 a month');
   await expect(goals).toContainText('Trip₹50,000 by Jun 2031 · now ₹2,000 a monthOn track');
+  await goals.getByRole('button', { name: 'Where to invest for it' }).first().click();
+  await expect(goals).toContainText('Outside mutual funds');
+  await expect(goals.getByRole('link', { name: 'Compare all funds' })).toHaveAttribute('href', '/funds');
   await goals.getByRole('link', { name: 'Edit goals' }).click();
   await expect(page).toHaveURL(/\/calculators\?tab=goals/);
   await expect(page.getByRole('button', { name: 'Goals', exact: true })).toHaveAttribute('aria-pressed', 'true');
