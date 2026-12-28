@@ -12,7 +12,15 @@ from sqlalchemy import delete, select
 from app.api.v1.audit import create_audit_log
 from app.core.clock import utcnow
 from app.core.config import settings
-from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit, is_demo
+from app.core.dependencies import (
+    CurrentUser,
+    DBSession,
+    RedisClient,
+    enforce_rate_limit,
+    is_admin,
+    is_demo,
+)
+from app.core.plans import plan_features, require_feature
 from app.core.security import verify_password
 from app.models.audit import AuditLog
 from app.models.event_reminder import EventReminder
@@ -31,7 +39,8 @@ class RiskProfileUpdate(BaseModel):
 
     risk_level: str = Field(..., pattern="^(Conservative|Moderate|Aggressive)$")
     volatility_tolerance: float = Field(..., ge=0, le=100)
-    investment_horizon: int = Field(..., ge=1, description="Investment horizon in months")
+    # Optional: each goal has its own date, so the form no longer asks; leaving it out clears an old one
+    investment_horizon: int | None = Field(None, ge=1, description="Investment horizon in months")
     sector_preferences: dict | None = None
 
 
@@ -67,6 +76,9 @@ class UserResponse(BaseModel):
     email_alerts: bool = False
     email_available: bool = False  # the server can send email (SMTP set)
     is_demo: bool = False  # the shared, read-only demo account
+    is_admin: bool = False
+    plan: str = "free"
+    features: list[str] = []  # what the plan unlocks (app.core.plans.PLANS)
 
 
 class EmailAlertsUpdate(BaseModel):
@@ -121,6 +133,9 @@ async def get_current_user_profile(
         recovery_codes_left=len(user.totp_recovery_codes or []),
         email_alerts=user.email_alerts,
         email_available=email_configured(),
+        is_admin=is_admin(user.email),
+        plan=user.plan,
+        features=sorted(plan_features(user.plan)),
     )
 
 
@@ -196,12 +211,17 @@ async def update_risk_profile(
         recovery_codes_left=len(user.totp_recovery_codes or []),
         email_alerts=user.email_alerts,
         email_available=email_configured(),
+        is_admin=is_admin(user.email),
+        plan=user.plan,
+        features=sorted(plan_features(user.plan)),
     )
 
 
 @router.put("/email-alerts")
 async def set_email_alerts(body: EmailAlertsUpdate, current_user: CurrentUser, db: DBSession) -> dict:
     """Turn alerts and digests by email on or off for this account."""
+    if body.enabled:
+        require_feature(current_user, "email_alerts")
     if body.enabled and not email_configured():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This server can't send email yet")
     user = await db.get(User, int(current_user["id"]))

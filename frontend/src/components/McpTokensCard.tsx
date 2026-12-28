@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Panel from "@/components/Panel"
+import PremiumNote from "@/components/PremiumNote"
+import { useFeature } from "@/hooks/useUserProfile"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
 import { Field, Input } from "@/components/ui/field"
@@ -25,6 +27,7 @@ export default function McpTokensCard() {
         queryFn: async () => (await api.get<ApiToken[]>("/mcp/tokens")).data,
     })
     const tokens = Array.isArray(data) ? data : undefined  // partial payloads must not crash Settings
+    const allowed = useFeature("mcp")
     const [adding, setAdding] = useState(false)
     const [name, setName] = useState("Claude")
     const [password, setPassword] = useState("")
@@ -69,6 +72,7 @@ export default function McpTokensCard() {
         <Panel id="ai-assistants" title="AI assistants (MCP)"
             description="Let an AI assistant read your holdings and research. Read-only.">
             <div className="space-y-4 p-4 text-sm">
+                {allowed === false && <PremiumNote what="Connecting AI assistants" />}
                 {tokens && tokens.length > 0 && (
                     <ul className="divide-y divide-border">
                         {tokens.map(t => (
@@ -97,7 +101,7 @@ export default function McpTokensCard() {
                         <Button size="xs" className="mt-2" onClick={() => void navigator.clipboard?.writeText(created)}>Copy token</Button>
                     </Notice>
                 )}
-                {!adding && (tokens?.filter(t => !t.app).length ?? 0) < 5 && (
+                {allowed !== false && !adding && (tokens?.filter(t => !t.app).length ?? 0) < 5 && (
                     <Button size="sm" onClick={() => { setAdding(true); setCreated(null) }}>Create a token</Button>
                 )}
                 {adding && (

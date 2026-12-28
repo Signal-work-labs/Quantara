@@ -289,12 +289,13 @@ async def _check(args: dict, user: dict, db: Any) -> dict:
             return {"error": "risk_level must be Conservative, Moderate or Aggressive"}
         tol = args.get("volatility_tolerance", user.get("volatility_tolerance"))
         horizon = args.get("horizon_months", user.get("investment_horizon"))
-        if tol is None or not 0 <= float(tol) <= 100 or horizon is None or int(horizon) < 1:
-            return {"error": "also give volatility_tolerance (0-100) and horizon_months (1 or more)"}
-        if (level, float(tol), int(horizon)) == (user.get("risk_level"), float(user.get("volatility_tolerance") or -1),
-                                                 int(user.get("investment_horizon") or -1)):
+        horizon = int(horizon) if horizon is not None else None
+        if tol is None or not 0 <= float(tol) <= 100 or (horizon is not None and horizon < 1):
+            return {"error": "also give volatility_tolerance (0-100); horizon_months, if given, is 1 or more"}
+        if (level, float(tol), horizon) == (user.get("risk_level"), float(user.get("volatility_tolerance") or -1),
+                                            user.get("investment_horizon")):
             return {"error": "the risk profile is already exactly that; nothing to change"}
-        return {"kind": kind, "risk_level": level, "volatility_tolerance": float(tol), "horizon_months": int(horizon),
+        return {"kind": kind, "risk_level": level, "volatility_tolerance": float(tol), "horizon_months": horizon,
                 "before": {k: user.get(k) for k in ("risk_level", "volatility_tolerance", "investment_horizon")}}
     if kind == "sip_fund":
         return await _check_sip_fund(args, user, db)

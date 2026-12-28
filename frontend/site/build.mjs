@@ -260,7 +260,7 @@ for (const p of RESEARCH_TOOLS) {
 }
 
 const home = readPage(join(here, "welcome.html"))
-write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>`).replace("<!--home-join-note-->", SIGNUP_OPEN ? "Free to sign up. No broker account needed." : "Early access by invitation. Use your invite link to join.") }))
+write("welcome", layout({ title: home.title, description: home.description, path: "/welcome/", body: home.body.replace("<!--join-->", `<a class="btn" href="${JOIN.href}">${JOIN.label}</a>` + (SIGNUP_OPEN ? "" : `<a class="btn btn-ghost" href="/request-access">Request access</a>`)).replace("<!--home-join-note-->", SIGNUP_OPEN ? "Free to sign up. No broker account needed." : "Early access by invitation. Request access and we'll email you an invite link.") }))
 
 const urls = ["/welcome/", "/learn/", ...pages.map((p) => `/learn/${p.slug}/`), CALCULATOR_BASE, ...PUBLIC_CALCULATORS.map(p => `${CALCULATOR_BASE}${p.id}/`), RESEARCH_BASE, ...RESEARCH_TOOLS.map(p => `${RESEARCH_BASE}${p.id}/`)]
 if (origin) {
@@ -277,7 +277,7 @@ const fonts = join(here, "..", "node_modules", "@fontsource")
 for (const [from, to] of [["lato/files/lato-latin-400-normal.woff2", "lato-400.woff2"], ["lato/files/lato-latin-700-normal.woff2", "lato-700.woff2"], ["poppins/files/poppins-latin-600-normal.woff2", "poppins-600.woff2"]])
     copyFileSync(join(fonts, from), join(dist, "site", "fonts", to))
 // Self-check: every link on a public page goes to another public page or to an app address that exists
-const APP = new Set(["/login", "/register", "/plan"])
+const APP = new Set(["/login", "/register", "/request-access", "/plan"])
 const built = new Set(urls)
 for (const u of urls) {
     const html = readFileSync(join(dist, u, "index.html"), "utf8")

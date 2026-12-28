@@ -15,6 +15,7 @@ test("welcome is concise, responsive and independent of private app data", async
             await page.goto("/welcome/")
             await expect(page.getByRole("heading", {level:1})).toHaveText("Understand what you invest in.")
             await expect(page.locator(".home-actions a[href='/login']")).toBeVisible()
+            await expect(page.locator(".home-actions a[href='/request-access']")).toBeVisible()
             await expect(page.locator("video")).toHaveAttribute("preload", "none")
             await expect(page.locator("video")).not.toHaveAttribute("autoplay")
             await expect(page.getByText("Sample data", {exact:false})).toBeVisible()

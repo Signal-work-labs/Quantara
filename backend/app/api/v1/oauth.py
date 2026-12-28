@@ -27,6 +27,7 @@ from app.api.v1.audit import create_audit_log
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
+from app.core.plans import require_feature
 from app.models.api_token import ApiToken, OAuthClient
 
 router = APIRouter()  # under /api/v1/oauth
@@ -202,6 +203,7 @@ async def answer_consent(
     await redis.delete(f"oauth:req:{request_id[:64]}")  # one answer per request
     query: dict[str, str] = {"iss": base_url()}
     if body.approve:
+        require_feature(current_user, "mcp")
         code = secrets.token_urlsafe(32)
         await redis.set(f"oauth:code:{_hash(code)}", json.dumps({
             "client_id": client.client_id, "redirect_uri": pending["redirect_uri"],

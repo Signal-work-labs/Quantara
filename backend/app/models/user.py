@@ -64,6 +64,8 @@ class User(Base):
     alerts_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Alerts and digests also go to the account's email (needs SMTP on the server)
     email_alerts: Mapped[bool] = mapped_column(default=False, server_default="false", nullable=False)
+    # free | premium; what each unlocks is app.core.plans.PLANS. Admins change it on /admin
+    plan: Mapped[str] = mapped_column(String(20), default="free", server_default="free", nullable=False)
 
     # Two-factor login (authenticator app). The secret is encrypted; it exists but is
     # unused until totp_enabled, which is set once the user proves their app has it.

@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query"
 import apiClient, { apiErrorDetail } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
-import { Field, InputGroup } from "@/components/ui/field"
 import { InfoTip } from "@/components/ui/info"
 import { Slider } from "@/components/ui/slider"
 import { Segmented } from "@/components/ui/tabs"
@@ -25,7 +24,6 @@ export const RISK_LEVELS = [
 export default function RiskProfileForm({ profile, onSaved, submitLabel = "Save risk profile" }: { profile: UserProfile; onSaved?: () => void; submitLabel?: string }) {
     const [riskLevel, setRiskLevel] = useState(profile.risk_level || "Moderate")
     const [volatilityTolerance, setVolatilityTolerance] = useState(profile.volatility_tolerance ?? 50)
-    const [horizon, setHorizon] = useState(profile.investment_horizon ?? 12)
     const [sectors, setSectors] = useState<Set<string>>(() => new Set(Object.entries(profile.sector_preferences ?? {}).filter(([, v]) => v > 0).map(([k]) => k)))
     const [updating, setUpdating] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -43,7 +41,6 @@ export default function RiskProfileForm({ profile, onSaved, submitLabel = "Save 
             const res = await apiClient.post<UserProfile>("/users/risk-profile", {
                 risk_level: riskLevel,
                 volatility_tolerance: volatilityTolerance,
-                investment_horizon: horizon,
                 sector_preferences: Object.fromEntries([...sectors].map(s => [s, 1])),
             })
             queryClient.setQueryData(["userProfile"], res.data)
@@ -60,17 +57,14 @@ export default function RiskProfileForm({ profile, onSaved, submitLabel = "Save 
     return (
         <form onSubmit={handleSave} className="p-4 space-y-5">
             <div className="space-y-1.5">
-                <span className="flex items-center gap-1 text-sm font-medium">Risk level
-                    <InfoTip about="risk levels">
-                        <span className="block space-y-2">
-                            {RISK_LEVELS.map(r => (
-                                <span key={r.level} className="block"><strong className="font-semibold">{r.level}:</strong> {r.meaning} {r.fits} Balance check starts at {r.mix}.</span>
-                            ))}
-                        </span>
-                    </InfoTip>
+                <span className="flex items-center gap-1 text-sm font-medium">Risk level{chosen && `: ${chosen.level}`}
+                    {chosen && (
+                        <InfoTip about={`${chosen.level} risk level`}>
+                            {chosen.meaning} {chosen.fits} Balance check starts at {chosen.mix}.
+                        </InfoTip>
+                    )}
                 </span>
                 <Segmented label="Risk level" value={riskLevel} onValueChange={setRiskLevel} items={RISK_LEVELS.map(r => ({ value: r.level, label: r.level }))} />
-                {chosen && <p className="text-xs text-muted-foreground">{chosen.meaning} {chosen.fits}</p>}
             </div>
             <div className="space-y-1.5 max-w-md">
                 <div className="flex justify-between text-sm">
@@ -80,11 +74,6 @@ export default function RiskProfileForm({ profile, onSaved, submitLabel = "Save 
                 <Slider label="How much price swing you accept" min={0} max={100} value={volatilityTolerance} onValueChange={setVolatilityTolerance} />
                 <p className="text-xs text-muted-foreground">0 avoids volatile stocks; 100 doesn't mind them. Weighs how ideas are ranked.</p>
             </div>
-            <Field label="When you'll need the money" className="max-w-md"
-                description="Under 36 months, the balance check's starting mix is one step more cautious than your risk level. A mix you've saved isn't changed.">
-                <InputGroup suffix="months" className="w-40" type="number" inputMode="numeric" min={1} max={600} step={1} value={horizon}
-                    onChange={e => setHorizon(Math.max(1, Math.round(Number(e.target.value) || 1)))} />
-            </Field>
             <fieldset className="space-y-1.5">
                 <legend className="text-sm font-medium">Sectors you prefer</legend>
                 <div className="flex flex-wrap gap-2">

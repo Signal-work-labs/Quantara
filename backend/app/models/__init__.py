@@ -1,5 +1,6 @@
 """Models package initialization."""
 
+from app.models.access_request import AccessRequest
 from app.models.api_token import ApiToken, OAuthClient
 from app.models.audit import AuditLog
 from app.models.concall_summary import ConcallRecord
@@ -31,6 +32,7 @@ from app.models.verdict_snapshot import VerdictSnapshot
 from app.models.watchlist import WatchlistItem
 
 __all__ = [
+    "AccessRequest",
     "EventReminder",
     "User",
     "Stock",

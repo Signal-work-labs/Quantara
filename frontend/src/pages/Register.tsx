@@ -58,7 +58,7 @@ export default function Register() {
 
     return (
         <AuthLayout title="Create an account" description={invite ? "Everything you save stays private to your account."
-            : "Sign-up is by invitation: open the invite link you were sent."}>
+            : <>Sign-up is by invitation: open the invite link you were sent, or <Link to="/request-access" className="text-primary hover:underline">request access</Link>.</>}>
             <form onSubmit={handleRegister} className="space-y-4">
                 <AuthField id="email" name="email" label="Email" type="email" autoComplete="email" placeholder="you@example.com"
                     value={formData.email} onChange={handleChange} required />

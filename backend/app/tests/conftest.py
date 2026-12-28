@@ -152,7 +152,7 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
     from app.core.security import get_password_hash
     from app.models.user import User
 
-    test_user = User(email="test@quantara.com", hashed_password=get_password_hash("password"))
+    test_user = User(email="test@quantara.com", hashed_password=get_password_hash("password"), plan="premium")
     session.add(test_user)
     await session.commit()
 

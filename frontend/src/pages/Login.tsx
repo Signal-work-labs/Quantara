@@ -163,7 +163,7 @@ export default function Login() {
                     Try the demo, no account needed
                 </Button>
                 <p className="text-center text-sm text-muted-foreground">
-                    New here? <Link to="/register" className="text-primary hover:underline">Create an account</Link>
+                    New here? <Link to="/request-access" className="text-primary hover:underline">Request access</Link>
                 </p>
             </form>
             <p className="mt-4 border-t border-border pt-4 text-center text-sm text-muted-foreground">
