@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 
 from app.core.config import settings
 from app.services import ipo_feeds, ipo_prospectus
-from app.services.ipo_prospectus import checks, cover_facts, ground
+from app.services.ipo_prospectus import checks, cover_facts, derived, flags, ground
 
 COVER = """RED HERRING PROSPECTUS EXAMPLE FOODS LIMITED
 OUR PROMOTERS: ASHA EXAMPLE, RAVI EXAMPLE AND EXAMPLE HOLDINGS PRIVATE LIMITED DETAILS OF THE PUBLIC OFFER
@@ -121,7 +121,7 @@ async def test_filing_endpoint_reads_once_and_checks_the_listing_date(client, mo
     login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     redis = Redis.from_url(settings.redis_url)
-    await redis.delete("ipo-prospectus:v1:106001")
+    await redis.delete("ipo-prospectus:v2:106001")
     try:
         first = await client.get("/api/v1/market/ipos/filings/106001", headers=headers)
         assert first.status_code == 200, first.text
@@ -133,7 +133,7 @@ async def test_filing_endpoint_reads_once_and_checks_the_listing_date(client, mo
         assert (await client.get("/api/v1/market/ipos/filings/999999", headers=headers)).status_code == 404
         assert (await client.get("/api/v1/market/ipos/filings/abc", headers=headers)).status_code == 422
     finally:
-        await redis.delete("ipo-prospectus:v1:106001")
+        await redis.delete("ipo-prospectus:v2:106001")
         await redis.aclose()
 
 
@@ -144,3 +144,33 @@ def test_placeholders_are_blank_not_dropped_and_units_dont_break_the_sums():
     assert tables["offer"]["fresh"] == {"shares": None, "amount": "5000.00"} and (kept, dropped) == (2, 0)
     assert tables["lead_managers"] == ["Example Capital Advisors Limited"]
     assert checks({"timeline": []}, tables | {"reservation": [], "financials": {"rows": []}}, kept, dropped)[0]["ok"] is True
+
+
+def test_ratios_and_flags_are_worked_out_from_the_checked_figures():
+    tables, _, _ = ground(_model() | {"eps": {"period": "Fiscal 2026", "basic": "12.40"}}, SECTIONS)
+    assert tables["eps"] == {"period": "Fiscal 2026", "basic": "12.40"}
+    rows = {r["name"]: r["values"] for r in derived(tables)}
+    assert rows["Revenue growth (%)"] == ["23.4", None]  # no year before Fiscal 2025 to compare with
+    assert rows["Profit margin (%)"] == ["10.0", "-2.1"] and "Profit growth (%)" not in rows  # growth from a loss isn't a %
+    found = flags(tables, {"Summary financials": 9})
+    assert {"tone": "warn", "text": "Made a loss in Fiscal 2025.", "page": 9} in found
+    assert not any("selling" in f["text"] for f in found)  # 20% offer for sale isn't flagged
+
+
+def test_flags_for_selling_holders_debt_and_falling_revenue():
+    source = "Fiscal 2026 Fiscal 2025 Six months 90.00 120.00 60.00 5.00 4.00 1.00 300.00 100.00 250.00 Repayment of borrowings 75.00 (₹ in crore)"
+    model = {"amount_unit": "₹ in crore", "offer": {"offer_for_sale": {"amount": "75.00"}, "total": {"amount": "100.00"}},
+             "financials": {"periods": ["Six months ended September 30, 2026", "Fiscal 2026", "Fiscal 2025"], "rows": [
+                 {"name": "Revenue from operations", "values": ["60.00", "90.00", "120.00"]},
+                 {"name": "Profit after tax", "values": ["1.00", "5.00", "4.00"]},
+                 {"name": "Net worth", "values": ["100.00", "100.00", "100.00"]},
+                 {"name": "Total borrowings", "values": ["250.00", "300.00", "90.00"]}]},
+             "objects": [{"purpose": "Repayment of borrowings", "amount": "75.00"}]}
+    tables, _, dropped = ground(model, source)
+    assert dropped == 0
+    rows = {r["name"]: r["values"] for r in derived(tables)}
+    assert rows["Revenue growth (%)"] == [None, "-25.0", None]  # the part-year isn't compared with a full year
+    texts = [f["text"] for f in flags(tables, {"Objects of the offer": 40})]
+    assert texts == ["75% of the offer is existing shareholders selling; that money doesn't reach the company.",
+                     "Revenue fell 25% in the latest full year.", "Borrowings are 3.00 times net worth (Fiscal 2026).",
+                     "Part of the money goes to repaying loans rather than growing the business (₹75.00 crore)."]

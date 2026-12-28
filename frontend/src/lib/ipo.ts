@@ -16,6 +16,22 @@ export function lotBands(price: number, lot: number) {
     ].filter(b => b.max === null || b.max >= b.min).map(b => ({ ...b, perLot }))
 }
 
+/** "₹ 100 - 105" -> 105: the upper end of a price band. */
+export const upperPrice = (band: string | null | undefined) => Math.max(0, ...(band ?? "").replace(/,/g, "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []) || null
+
+/** A figure as a prospectus prints it: "1,234.50" -> 1234.5, "(3.09)" -> -3.09. */
+const printed = (v: string) => Number(v.replace(/,/g, "").replace(/^\((.*)\)$/, "-$1"))
+
+/** P/E at `price` on the prospectus's basic EPS, against the median P/E of the listed peers it names. */
+export function valuation(price: number, eps: string | null | undefined, peers: { pe: string | null }[]) {
+    const e = eps ? printed(eps) : NaN
+    const pes = peers.map(p => (p.pe ? printed(p.pe) : NaN)).filter(v => v > 0).sort((a, b) => a - b)
+    const n = pes.length
+    const median = n ? (n % 2 ? pes[(n - 1) / 2] : (pes[n / 2 - 1] + pes[n / 2]) / 2) : null
+    const pe = price > 0 && e > 0 ? price / e : null
+    return { pe, loss: e <= 0, median, peers: n, premium: pe && median ? pe / median - 1 : null }
+}
+
 /** NSE writes prices as "Rs.78 to Rs.82" or "Rs 1,200": show them with ₹. */
 export const rupees = (text: string | null | undefined) => withRupee(text) || "—"
 

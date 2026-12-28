@@ -2,15 +2,12 @@ import { Link, useParams, useSearchParams } from "react-router-dom"
 import { ChevronLeft } from "lucide-react"
 import IpoAnalysisPanel from "@/components/IpoAnalysisPanel"
 import LotCalculator from "@/components/LotCalculator"
-import { rupees } from "@/lib/ipo"
+import { rupees, upperPrice } from "@/lib/ipo"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import ReminderButton from "@/components/ReminderButton"
 import { ipoReminder, ipoSeries, useMarketEvents } from "@/hooks/useMarketEvents"
 import { day } from "@/lib/format"
-
-/** "₹ 100 - 105" -> 105: the upper end of NSE's price band. */
-const upperPrice = (band: string | null) => Math.max(0, ...(band ?? "").replace(/,/g, "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []) || null
 
 /** One IPO: its dates and price, a reminder, and the AI read of the offer. */
 export default function IpoDetail() {
@@ -30,7 +27,10 @@ export default function IpoDetail() {
             <PageHeader title={ipo?.company ?? symbol} description={`${symbol} · ${series === "SME" ? "SME" : "Mainboard"} IPO on NSE`}
                 actions={ipo && <ReminderButton event={ipoReminder(ipo)} />} />
             {ipo && (
-                <Panel id="ipo-facts" title="The issue" action={ipo.document_url && <a href={ipo.document_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-primary hover:underline">Offer document</a>}>
+                <Panel id="ipo-facts" title="The issue" action={<span className="flex gap-4">
+                    {ipo.filing_id && <Link to={`/ipos/filing/${ipo.filing_id}`} className="text-xs font-medium text-primary hover:underline">Checked facts from the prospectus</Link>}
+                    {ipo.document_url && <a href={ipo.document_url} target="_blank" rel="noreferrer" className="text-xs font-medium text-primary hover:underline">Offer document</a>}
+                </span>}>
                     <dl className="grid grid-cols-2 gap-3 p-4 pt-3 sm:grid-cols-3">
                         {facts.map(([label, value]) => (
                             <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold text-foreground">{value}</dd></div>

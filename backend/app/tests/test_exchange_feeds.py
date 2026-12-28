@@ -114,7 +114,7 @@ async def test_pages_fall_back_to_the_kept_feeds_when_nse_refuses(client, db_ses
 
 SEBI_PAGE = """<table><tr><th>Date</th><th>Title</th></tr>
 <tr> <td>Dec 02, 2026</td> <td><a href="https://www.sebi.gov.in/filings/public-issues/dec-2026/example-forgings-limited-rhp_1.html" target="_blank" title="Example Forgings Limited – RHP <br><a href= 'x'>Example Forgings Limited – Abridged Prospectus</a>">Example Forgings Limited – RHP</a></td></tr>
-<tr> <td>Nov 30, 2026</td> <td><a href="https://www.sebi.gov.in/filings/public-issues/nov-2026/example-transformers-india-limited-rhp_2.html" target="_blank" title="EXAMPLE TRANSFORMERS (INDIA) LIMITED - RHP <br>">x</a></td></tr>
+<tr> <td>Nov 30, 2026</td> <td><a href="https://www.sebi.gov.in/filings/public-issues/nov-2026/example-transformers-india-limited-rhp_106002.html" target="_blank" title="EXAMPLE TRANSFORMERS (INDIA) LIMITED - RHP <br>">x</a></td></tr>
 <tr> <td>Sep 01, 2026</td> <td><a href="https://www.sebi.gov.in/filings/public-issues/sep-2026/old-co-limited-rhp_3.html" target="_blank" title="Old Co Limited - RHP">x</a></td></tr>
 </table>"""
 EQUITY_L = """SYMBOL,NAME OF COMPANY, SERIES, DATE OF LISTING, PAID UP VALUE, MARKET LOT, ISIN NUMBER, FACE VALUE
@@ -140,6 +140,7 @@ async def test_ipos_come_from_sebi_prospectuses_and_nse_listing_dates(monkeypatc
         ("Example Transformers (India) Limited", "New listing"), ("New Co Limited", "New listing")]
     assert rows[0]["document_url"].endswith("rhp_1.html") and rows[0]["symbol"] is None
     assert rows[1]["symbol"] == "EXTRANS" and rows[1]["listing_date"] == "2026-12-03"
+    assert rows[1]["filing_id"] == "106002" and rows[2]["filing_id"] is None  # a new listing links to its prospectus
     assert not any(r["analysable"] for r in rows)
 
 
