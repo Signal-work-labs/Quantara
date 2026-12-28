@@ -356,6 +356,7 @@ async def test_all_bearer_operations_require_authentication(scoped_sessions):
         ("POST", "/api/v1/auth/demo"),  # the read-only demo account; 404 unless DEMO_EMAIL is set
         ("POST", "/api/v1/auth/refresh"),
         ("POST", "/api/v1/auth/forgot-password"),
+        ("POST", "/api/v1/auth/request-access"),
         ("POST", "/api/v1/auth/reset-password"),
         ("POST", "/api/v1/auth/logout"),
         ("POST", "/api/v1/auth/passkeys/login/options"),

@@ -20,6 +20,7 @@ from app.api.v1.oauth import resource_metadata_url
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit, user_dict
+from app.core.plans import PREMIUM_ONLY, plan_features, require_feature
 from app.core.security import verify_password
 from app.core.two_factor import verify_second_factor
 from app.models.api_token import ApiToken
@@ -117,6 +118,7 @@ async def list_tokens(current_user: CurrentUser, db: DBSession) -> list[dict]:
 @router.post("/tokens", response_model=TokenCreated, status_code=status.HTTP_201_CREATED)
 async def create_token(body: TokenCreate, current_user: CurrentUser, db: DBSession, redis: RedisClient) -> dict:
     """A new token, shown once; needs the password (and a code when two-factor login is on)."""
+    require_feature(current_user, "mcp")
     user_id = int(current_user["id"])
     await enforce_rate_limit(redis, f"mcp-token:{user_id}", settings.login_rate_limit_per_minute, 60, fail_closed=True)
     user = await db.get(User, user_id)
@@ -166,6 +168,8 @@ async def _token_user(request: Request, db: DBSession) -> tuple[ApiToken, User]:
     )).first()
     if not found or not found[1].is_active or (found[0].expires_at and found[0].expires_at <= utcnow()):
         raise _unauthorized()
+    if "mcp" not in plan_features(found[1].plan):  # tokens made before a downgrade stop working
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=PREMIUM_ONLY)
     from app.core.request_scope import bind_request_user
 
     await bind_request_user(db, found[1].id)

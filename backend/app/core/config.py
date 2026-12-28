@@ -71,6 +71,8 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:5173"
     # Sign-up needs a single-use invite link (python -m app.services.invites); false lets anyone register
     invite_only: bool = True
+    # Comma-separated emails that may open /admin: access requests and each user's plan
+    admin_emails: str = ""
     # The shared, read-only demo account anyone can open from /welcome/ (seed it: python -m app.services.demo).
     # Empty turns the demo off.
     demo_email: str = ""

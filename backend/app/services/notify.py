@@ -12,8 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.plans import PLANS
 
 logger = get_logger(__name__)
+EMAIL_PLANS = [plan for plan, features in PLANS.items() if "email_alerts" in features]
 
 
 def linked_users(raw: str) -> dict[str, int]:
@@ -109,7 +111,8 @@ async def alert_user_ids(db: AsyncSession) -> set[int]:
 
     ids = slack_user_ids()
     if email_configured():
-        rows = await db.execute(select(User.id).where(User.email_alerts.is_(True), User.is_active.is_(True)))
+        rows = await db.execute(select(User.id).where(
+            User.email_alerts.is_(True), User.is_active.is_(True), User.plan.in_(EMAIL_PLANS)))
         ids |= set(rows.scalars().all())
     return ids
 
@@ -128,7 +131,7 @@ async def notify_user(db: AsyncSession, user_id: int, subject: str, text: str) -
     sent = await notify_slack(text, user_id) if user_id in slack_user_ids() else False
     if email_configured():
         user = await db.get(User, user_id)
-        if user and user.is_active and user.email_alerts:
+        if user and user.is_active and user.email_alerts and user.plan in EMAIL_PLANS:
             body = plain_text(text) + "\n\n--\nTurn these emails off in Quantara: Settings, Email alerts."
             sent = await send_email(user.email, subject, body) or sent
     return sent

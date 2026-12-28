@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Sun, User, X } from "lucide-react"
+import { LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Settings, ShieldCheck, Sun, User, UserCog, X } from "lucide-react"
 import { KoshIcon } from "@/components/ui/kosh-icon"
 import AlertsBell from "@/components/AlertsBell"
 import ChatAssistant from "@/components/ChatAssistant"
@@ -11,11 +11,12 @@ import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tip } from "@/components/ui/tooltip"
 import { useAuth } from "@/context/AuthContext"
+import { useUserProfile } from "@/hooks/useUserProfile"
 import { useTheme } from "@/context/use-theme"
 import { onPage, SECTIONS, sectionOf, type NavSection } from "@/layouts/nav"
 import { cn } from "@/lib/utils"
 
-const PUBLIC_ROUTES = ["/login", "/register"]
+const PUBLIC_ROUTES = ["/login", "/register", "/request-access"]
 // Each sidebar group keeps its own icon colour, so the three areas are told apart at a glance.
 const GROUP_COLOUR = { Market: "text-sec-market", Research: "text-sec-research", Wealth: "text-sec-wealth" } as const
 
@@ -115,6 +116,7 @@ function TabBar({ path }: { path: string }) {
 export default function MainLayout({ children }: { children: ReactNode }) {
     const { theme, setTheme } = useTheme()
     const { user, logout } = useAuth()
+    const { data: profile } = useUserProfile()
     const location = useLocation()
     const navigate = useNavigate()
     const path = location.pathname
@@ -217,6 +219,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem asChild><Link to="/account"><User className="mr-2 size-4" />Account</Link></DropdownMenuItem>
                                 <DropdownMenuItem asChild><Link to="/settings"><Settings className="mr-2 size-4" />Settings</Link></DropdownMenuItem>
+                                {profile?.is_admin && <DropdownMenuItem asChild><Link to="/admin"><UserCog className="mr-2 size-4" />Admin</Link></DropdownMenuItem>}
                                 <DropdownMenuSeparator />
                                 <DropdownMenuItem onClick={() => { logout(); navigate("/login") }} className="text-destructive focus:bg-destructive/10 focus:text-destructive">
                                     <LogOut className="mr-2 size-4" />Sign out
@@ -247,6 +250,14 @@ export default function MainLayout({ children }: { children: ReactNode }) {
             <TabBar path={path} />
             <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
             <ChatAssistant open={chatOpen} onOpenChange={setChatOpen} />
+            {!chatOpen && (
+                <Tip label="Ask Kosh, the research assistant">
+                    <Button onClick={() => setChatOpen(true)} aria-label="Ask Kosh"
+                        className="fixed z-40 right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:right-6 size-12 rounded-full p-0 shadow-lg">
+                        <KoshIcon className="size-6" />
+                    </Button>
+                </Tip>
+            )}
         </div>
     )
 }

@@ -4,6 +4,8 @@ import { Mic, Send, Share2, X } from "lucide-react"
 import apiClient, { postStream } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
+import PremiumNote from "@/components/PremiumNote"
+import { useFeature } from "@/hooks/useUserProfile"
 import { Input, Textarea } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 import { KoshIcon } from "@/components/ui/kosh-icon"
@@ -68,6 +70,7 @@ const speechApi = () => (window as unknown as SpeechWindow).SpeechRecognition ??
 
 /** Kosh, the research assistant panel; opened from the header's Ask Kosh button. */
 export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+    const locked = useFeature("kosh") === false
     const [listening, setListening] = useState(false)
     const recognitionRef = useRef<Recognition | null>(null)
     const [share, setShare] = useState<"idle" | "confirm" | "busy" | { token: string }>("idle")
@@ -238,6 +241,8 @@ export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: b
                 </div>
             </header>
 
+            {locked && <div className="flex-1 p-4"><PremiumNote what="Kosh" /></div>}
+            {!locked && <>
             <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 text-sm leading-relaxed" aria-live="polite">
                 {messages.length === 0 && (
                     <div className="space-y-3">
@@ -320,6 +325,7 @@ export default function ChatAssistant({ open, onOpenChange: setOpen }: { open: b
                     <Send aria-hidden="true" />
                 </Button>
             </form>
+            </>}
         </section>
     )
 }

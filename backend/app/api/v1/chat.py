@@ -23,6 +23,7 @@ from app.api.v1 import protection
 from app.core.config import settings
 from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
 from app.core.logging import get_logger
+from app.core.plans import require_feature
 from app.models.shared_chat import SharedChat
 from app.services import chat_actions
 
@@ -291,6 +292,7 @@ async def _run_tool(name: str, args: dict, user: dict, db: Any, redis: Any, turn
 
 async def _start(request: ChatRequest, user: dict, redis: Any) -> tuple[list[ChatCompletionMessageParam], AsyncOpenAI]:
     """Validate, rate-limit and build the conversation sent to the model."""
+    require_feature(user, "kosh")  # the web chat, its stream and the Slack bot all start here
     if request.messages[-1].role != "user":
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The last message must be from the user")
     # Each turn is a paid LLM call (several with tools), so cap it per user

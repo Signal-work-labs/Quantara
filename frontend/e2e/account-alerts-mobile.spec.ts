@@ -74,13 +74,13 @@ test('account saves your horizon and preferred sectors, and ideas mark those sec
     recommendations: [idea('ENERGY1.NS', 'Energy'), idea('BANK1.NS', 'Financials')], total_count: 2, user_risk_level: 'Moderate' } }));
 
   await page.goto('/account');
-  await expect(page.getByLabel("When you'll need the money")).toHaveValue('60');
-  await page.getByLabel("When you'll need the money").fill('18');
+  await expect(page.getByText("When you'll need the money")).toHaveCount(0);  // each goal has its own date
   await page.getByRole('button', { name: 'Energy' }).click();
   await expect(page.getByRole('button', { name: 'Energy' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Save risk profile' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
-  expect(saved).toMatchObject({ investment_horizon: 18, sector_preferences: { Energy: 1 } });
+  expect(saved).toMatchObject({ sector_preferences: { Energy: 1 } });
+  expect(saved).not.toHaveProperty('investment_horizon');
 
   await page.goto('/');
   const ideas = page.getByRole('region', { name: /Ideas for/ });
@@ -153,11 +153,13 @@ test('first sign-in asks for a risk profile, explains each level, then goes on t
   await page.goto('/plan');
   await expect(page).toHaveURL(/\/setup$/);
   await expect(page.getByRole('heading', { name: 'Set up your account' })).toBeVisible();
-  await page.getByRole('button', { name: 'About risk levels' }).click();
-  await expect(page.getByRole('tooltip').or(page.getByRole('dialog'))).toContainText('Conservative: You want steadier value');
-  await page.keyboard.press('Escape');
+  await expect(page.getByText('Risk level: Moderate')).toBeVisible();
   await page.getByRole('radio', { name: 'Conservative' }).or(page.getByRole('button', { name: 'Conservative' })).first().click();
-  await expect(page.getByText('Fits stocks with a risk score up to 33/100')).toBeVisible();
+  await expect(page.getByText('Risk level: Conservative')).toBeVisible();
+  // The (i) explains only the level picked
+  await page.getByRole('button', { name: 'About Conservative risk level' }).click();
+  await expect(page.getByRole('tooltip').or(page.getByRole('dialog'))).toContainText('Fits stocks with a risk score up to 33/100');
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Save and continue' }).click();
   await expect(page).toHaveURL(/\/plan$/);
   expect(saved).toMatchObject({ risk_level: 'Conservative' });

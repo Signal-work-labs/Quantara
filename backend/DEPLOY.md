@@ -161,6 +161,19 @@ the server, once: `sudo install -m 755 ~/Quantara/backend/deploy/quantara-invite
 Send them the printed `/register?invite=...` link. `--days N` changes how long it works. Existing accounts are
 unaffected; set `INVITE_ONLY=false` in `.env` to open sign-up again.
 
+## Access requests, admins and plans
+
+Anyone can ask to join at `/request-access` (linked from the sign-in page and the welcome page). Requests wait
+on the **Admin** page (account menu, then Admin), which only addresses in `ADMIN_EMAILS` (comma-separated, in
+`.env`) can open. **Approve** creates the same one-time invite link as above and emails it when SMTP is set;
+otherwise the page shows the link to copy. A Slack message (no address in it) says a new request is waiting.
+
+Each user is on the **free** or **premium** plan, which an admin changes on the same page. Premium adds Kosh
+(web chat and the Slack bot), AI assistants over MCP, and email alerts and digests; the list is `PLANS` in
+`backend/app/core/plans.py`. New accounts start free. Revision 20261228_0054 moved everyone who already had an
+account to premium, so nobody lost a feature. Downgrading someone stops their MCP tokens and alert emails at
+once; their tokens come back if they're upgraded again.
+
 ## Updating
 
 ```bash

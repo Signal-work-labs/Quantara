@@ -12,6 +12,7 @@ from app.core.browser_session import matches_browser
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.logging import get_logger
+from app.core.plans import plan_features
 from app.core.request_scope import bind_request_user
 from app.core.security import decrypt_credential, verify_token
 
@@ -85,6 +86,10 @@ def is_demo(email: str) -> bool:
     return bool(settings.demo_email) and email.lower() == settings.demo_email.lower()
 
 
+def is_admin(email: str) -> bool:
+    return email.lower() in {e.strip().lower() for e in settings.admin_emails.split(",") if e.strip()}
+
+
 def user_dict(user: Any) -> dict:
     """The current-user shape every endpoint receives (also used by the Slack bot)."""
     return {
@@ -98,6 +103,9 @@ def user_dict(user: Any) -> dict:
         "openai_api_key": decrypt_credential(user.openai_api_key),
         "sec_user_agent": user.sec_user_agent,
         "is_demo": is_demo(user.email),
+        "plan": user.plan,
+        "features": sorted(plan_features(user.plan)),
+        "is_admin": is_admin(user.email),
     }
 
 
@@ -133,3 +141,12 @@ async def enforce_rate_limit(
 DBSession = Annotated[AsyncSession, Depends(get_db)]
 RedisClient = Annotated[Redis, Depends(get_redis)]
 CurrentUser = Annotated[dict, Depends(get_current_user)]
+
+
+async def get_admin_user(current_user: CurrentUser) -> dict:
+    if not current_user["is_admin"]:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admins only")
+    return current_user
+
+
+AdminUser = Annotated[dict, Depends(get_admin_user)]

@@ -58,6 +58,7 @@ async def seed_demo(db: AsyncSession, email: str) -> User:
     user.is_active = True
     user.hashed_password = get_password_hash(secrets.token_urlsafe(32))  # nobody can sign in with a password
     user.totp_enabled = False
+    user.plan = "premium"  # visitors try Kosh too
     user.risk_level, user.volatility_tolerance, user.investment_horizon = "Moderate", 0.5, 15
     user.retirement_goal = {"age": 34, "retire_age": 58, "life_age": 85, "expense": 60000, "inflation": 6,
                             "pre_return": 11, "post_return": 7, "monthly_now": 25000, "saved_on": today.isoformat()}

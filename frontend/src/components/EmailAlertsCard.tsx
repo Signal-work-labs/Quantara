@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import Panel from "@/components/Panel"
+import PremiumNote from "@/components/PremiumNote"
+import { useFeature } from "@/hooks/useUserProfile"
 import { Notice } from "@/components/ui/feedback"
 import { Switch } from "@/components/ui/switch"
 import api, { apiErrorDetail } from "@/lib/api"
@@ -18,6 +20,7 @@ export default function EmailAlertsCard() {
         queryKey: ["email-alerts"],
         queryFn: async () => (await api.get<EmailStatus>("/users/me")).data,
     })
+    const allowed = useFeature("email_alerts")
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
@@ -37,6 +40,7 @@ export default function EmailAlertsCard() {
     return (
         <Panel id="email-alerts" title="Email alerts">
             <div className="p-4 space-y-3">
+                {allowed === false && !data?.email_alerts ? <PremiumNote what="Email alerts and digests" /> : <>
                 <Switch
                     label="Send alerts and digests by email"
                     description={data ? `Price alerts, new results and filings on your stocks, and the daily, weekly and monthly digests, sent to ${data.email}.` : undefined}
@@ -48,6 +52,7 @@ export default function EmailAlertsCard() {
                     <p className="text-xs text-muted-foreground">This server can't send email yet. Its owner needs to set SMTP_HOST and SMTP_FROM.</p>
                 )}
                 {error && <Notice tone="error">{error}</Notice>}
+                </>}
             </div>
         </Panel>
     )

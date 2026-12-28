@@ -34,10 +34,11 @@ from app.core.two_factor import (
     verify_second_factor,
     verify_totp,
 )
+from app.models.access_request import AccessRequest
 from app.models.api_token import ApiToken
 from app.models.user import User
 from app.services.invites import take_invite
-from app.services.notify import email_configured, send_email
+from app.services.notify import email_configured, notify_slack, send_email
 
 router = APIRouter()
 
@@ -358,6 +359,32 @@ async def change_password(
         db, user_id=user.id, action="change_password", entity="user", entity_id=str(user.id)
     )
     return _issue_tokens(user, response)
+
+
+class AccessRequestIn(BaseModel):
+    email: EmailStr
+    note: str = Field(default="", max_length=500)
+
+
+ACCESS_REQUESTS_PER_HOUR = 5
+
+
+@router.post("/request-access", status_code=status.HTTP_202_ACCEPTED)
+async def request_access(
+    body: AccessRequestIn, db: DBSession, redis: RedisClient, http_request: Request, background_tasks: BackgroundTasks
+) -> dict[str, str]:
+    """Ask to join; an admin approves it on /admin. Same reply whether or not the email has an account or a request."""
+    client_ip = http_request.client.host if http_request.client else "unknown"
+    await enforce_rate_limit(redis, f"request-access:{client_ip}", ACCESS_REQUESTS_PER_HOUR, 3600, fail_closed=True)
+    email = body.email.lower()
+    has_account = await db.scalar(select(User.id).where(func.lower(User.email) == email))
+    pending = await db.scalar(select(AccessRequest.id).where(AccessRequest.email == email, AccessRequest.status == "pending"))
+    if not has_account and not pending:
+        db.add(AccessRequest(email=email, note=body.note.strip()))
+        await db.commit()
+        # No address in Slack: the admin page shows who
+        background_tasks.add_task(notify_slack, "Someone asked for access to Quantara. Review it on the Admin page.")
+    return {"detail": "Thanks. We'll email you an invite link once your request is approved."}
 
 
 @router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
