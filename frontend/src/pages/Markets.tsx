@@ -138,7 +138,7 @@ export default function Markets() {
                         </Notice>
                     )}
                     {data.indices && (
-                        <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                        <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                             {data.indices.map(i => (
                                 <li key={i.name} className="rounded-xl border border-border bg-card p-4">
                                     <div className="flex items-start justify-between gap-2">
