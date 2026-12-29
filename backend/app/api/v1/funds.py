@@ -47,7 +47,7 @@ async def explore_funds(
     current_user: CurrentUser,
     db: DBSession,
     q: str = Query("", max_length=100),
-    group: str | None = Query(None, max_length=100),
+    group: str | None = Query(None, max_length=2000),  # one peer group, or several joined by "|"
     plan_: Literal["direct", "regular", "all"] = Query("direct", alias="plan"),
     sort: SortKey = "return_3y",
     limit: int = Query(50, ge=1, le=200),
@@ -64,6 +64,7 @@ async def explore_funds(
                 by_date.setdefault((peer_key, fund_plan, f.nav_date), []).append(f.return_3y_pct)
     medians = {key: statistics.median(values) for key, values in by_date.items() if len(values) >= 5}
     words = q.lower().split()
+    wanted = set(group.split("|")) if group else None
     rows: list[FundRow] = []
     counts: dict[str, int] = {}
     for (g, p), funds in groups.items():
@@ -73,7 +74,7 @@ async def explore_funds(
             if words and not all(w in f.name.lower() for w in words):
                 continue
             counts[g] = counts.get(g, 0) + 1
-            if group and g != group:
+            if wanted and g not in wanted:
                 continue
             valid = verified_returns(f, today)
             median = medians.get((g, p, f.nav_date))
