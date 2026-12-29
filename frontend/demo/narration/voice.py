@@ -1,7 +1,7 @@
 """Speak each walkthrough step ("Title. Line") with the macOS Indian English voice, offline and free.
 
 usage (from frontend/): python3 -I demo/narration/voice.py
-Writes demo/out/voice/{intro,01..NN,outro}.aiff and durs.json ({"durs": {key: seconds}}) for NARRATION=.
+Writes demo/narration/out/{intro,01..NN,outro}.aiff and durs.json ({"durs": {key: seconds}}) for NARRATION=.
 """
 import json
 import pathlib
@@ -9,7 +9,7 @@ import re
 import subprocess
 
 FRONTEND = pathlib.Path(__file__).resolve().parents[2]
-OUT = FRONTEND / "demo/out/voice"
+OUT = FRONTEND / "demo/narration/out"  # not demo/out: Playwright empties that at the start of a run
 VOICE = ["say", "-v", "Rishi", "-r", "185"]
 
 spec = (FRONTEND / "demo/walkthrough.spec.ts").read_text()
