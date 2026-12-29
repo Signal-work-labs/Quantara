@@ -750,6 +750,43 @@ async def get_formula_fields(current_user: CurrentUser) -> dict[str, str]:
     return FORMULA_FIELDS
 
 
+TEXT_SORTS = {"market_cap", "pe", "roe", "roce", "revenue_growth", "revenue_cagr_3y", "profit_cagr_3y", "profit_margin",
+              "dividend_yield", "return_1y", "promoter", "promoter_change", "risk", "rsi", "turnover", "from_high"}
+TEXT_SCREENS_PER_HOUR = 30
+
+
+class TextScreenRequest(BaseModel):
+    text: str = Field(min_length=3, max_length=300)
+
+
+class TextScreen(BaseModel):
+    formula: str
+    sort: str | None = None  # a /stocks/search sort, e.g. "-roe"
+    explanation: str
+
+
+@router.post("/stocks/screen-from-text", response_model=TextScreen)
+async def screen_from_text(body: TextScreenRequest, current_user: CurrentUser, redis: RedisClient) -> TextScreen:
+    """A screen described in words, turned into a formula by the AI and checked by the formula parser before
+    it's returned: the AI only writes the formula, and the search runs it as usual."""
+    from app.core.plans import require_feature
+    from app.models.stock import Stock
+    from app.services.screen_text import formula_from_text
+
+    require_feature(current_user, "kosh")
+    await enforce_rate_limit(redis, f"screen-text:{current_user['id']}", TEXT_SCREENS_PER_HOUR, 3600)
+    out = await formula_from_text(body.text, FORMULA_FIELDS, sorted(TEXT_SORTS), current_user.get("openai_api_key"))
+    if out is None:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "The AI couldn't turn that into a screen just now. Try again.")
+    try:
+        parse_formula(out["formula"], formula_fields(lambda key: getattr(Stock, key)))
+    except ValueError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            f"Couldn't make a screen from that ({e}). Try naming the numbers, e.g. ROE above 15.") from e
+    sort = out["sort"] if out["sort"] and out["sort"].lstrip("-") in TEXT_SORTS else None
+    return TextScreen(formula=out["formula"], sort=sort, explanation=out["explanation"])
+
+
 @router.get("/stocks/{ticker}/history", response_model=PriceHistoryResponse)
 async def get_price_history(
     ticker: str,

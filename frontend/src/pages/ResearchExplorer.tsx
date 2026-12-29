@@ -25,6 +25,7 @@ import { Term } from "@/components/ui/info"
 import { Segmented } from "@/components/ui/tabs"
 import { Tip } from "@/components/ui/tooltip"
 import WatchlistButton from "@/components/WatchlistButton"
+import { useFeature } from "@/hooks/useUserProfile"
 import type { StockSearchItem } from "@/types/api"
 import DayChange from "@/components/DayChange"
 import YourSectorTag from "@/components/YourSectorTag"
@@ -167,6 +168,16 @@ export default function ResearchExplorer() {
         }),
         onSuccess: () => { setScreenName(""); void refreshScreens() },
     })
+    // A screen in words: the AI writes a formula (checked by the server's parser), which then fills the formula box
+    const canDescribe = useFeature("kosh")
+    const [describeText, setDescribeText] = useState("")
+    const describeScreen = useMutation({
+        mutationFn: async () => (await apiClient.post<{ formula: string; sort: string | null; explanation: string }>(
+            "/stocks/screen-from-text", { text: describeText.trim() })).data,
+        onSuccess: r => { setFormulaDraft(r.formula); setFormula(r.formula); if (r.sort) setSort(r.sort) },
+    })
+    const describeError = axios.isAxiosError(describeScreen.error)
+        ? String(describeScreen.error.response?.data?.detail ?? "Couldn't make a screen from that") : describeScreen.error ? "Couldn't make a screen from that" : null
     const deleteScreen = useMutation({
         mutationFn: (id: number) => apiClient.delete(`/screens/${id}`),
         onSuccess: () => { void refreshScreens() },
@@ -372,6 +383,20 @@ export default function ResearchExplorer() {
                                 <h3 id="f-signals" className="text-sm font-semibold text-foreground">Signals</h3>
                                 {SIGNALS.map(sig => <Checkbox key={sig.key} label={sig.label} checked={selectedSignals.includes(sig.key)} onCheckedChange={() => handleSignalToggle(sig.key)} />)}
                             </section>
+                            {canDescribe && (
+                                <section className="space-y-2" aria-labelledby="f-describe">
+                                    <h3 id="f-describe" className="text-sm font-semibold text-foreground">Describe a screen</h3>
+                                    <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (describeText.trim().length >= 3) describeScreen.mutate() }}>
+                                        <Input aria-labelledby="f-describe" value={describeText} maxLength={300} onChange={e => setDescribeText(e.target.value)}
+                                            placeholder="Profitable mid caps with little debt, best ROE first" className="h-8 text-xs" />
+                                        <Button type="submit" size="sm" variant="outline" disabled={describeScreen.isPending}>{describeScreen.isPending ? "Working…" : "Make"}</Button>
+                                    </form>
+                                    {describeError && <Notice tone="error">{describeError}</Notice>}
+                                    {describeScreen.data && !describeError && (
+                                        <p className="text-xs text-muted-foreground" role="status">{describeScreen.data.explanation || "Screen made."} The formula is below: edit it if it's not quite right.</p>
+                                    )}
+                                </section>
+                            )}
                             <section className="space-y-2" aria-labelledby="f-formula">
                                 <h3 id="f-formula" className="text-sm font-semibold text-foreground">Advanced: formula</h3>
                                 <form className="flex gap-2" onSubmit={e => { e.preventDefault(); setFormula(formulaDraft.trim()) }}>

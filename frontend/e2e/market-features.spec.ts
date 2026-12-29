@@ -830,6 +830,31 @@ test('a screener formula is sent on Apply and a mistake is explained', async ({ 
   await expect(filters.getByText('Unknown field "price". Try: pe, roe')).toBeVisible();
 });
 
+test('a screen described in words fills the formula and sort, and runs', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/users/me', route => route.fulfill({ json: { id: '1', email: 'analyst@quantara.com', features: ['kosh'] } }));
+  let asked: unknown = null;
+  await page.route('**/api/v1/stocks/screen-from-text', route => {
+    asked = route.request().postDataJSON();
+    return route.fulfill({ json: { formula: 'roe > 15 and debt_to_equity < 0.5', sort: '-roe', explanation: 'ROE above 15% and debt under half of equity.' } });
+  });
+  const searches: URL[] = [];
+  await page.route('**/api/v1/stocks/search**', route => {
+    searches.push(new URL(route.request().url()));
+    return route.fulfill({ json: { stocks: [], total_count: 0 } });
+  });
+  await page.goto('/explorer');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const filters = page.getByRole('dialog', { name: 'Filters' });
+  await filters.getByRole('textbox', { name: 'Describe a screen' }).fill('quality firms with low debt');
+  await filters.getByRole('button', { name: 'Make' }).click();
+  await expect(filters.getByText('ROE above 15% and debt under half of equity.')).toBeVisible();
+  expect(asked).toEqual({ text: 'quality firms with low debt' });
+  await expect(filters.getByRole('textbox', { name: 'Formula' })).toHaveValue('roe > 15 and debt_to_equity < 0.5');
+  await expect.poll(() => { const p = searches.at(-1)?.searchParams; return p && `${p.get('formula')} ${p.get('sort')}`; })
+    .toBe('roe > 15 and debt_to_equity < 0.5 -roe');
+});
+
 test('a name no exchange lists shows "not listed yet" and leads to upcoming IPOs', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/stocks/resolve**', route => route.fulfill({ status: 404, json: { detail: 'No listed security' } }));
