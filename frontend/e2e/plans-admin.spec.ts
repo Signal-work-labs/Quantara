@@ -17,6 +17,23 @@ test('a free plan shows Kosh as premium instead of a chat box', async ({ page })
   await expect(kosh.getByRole('textbox', { name: 'Message' })).toHaveCount(0);
 });
 
+test('the demo invites visitors to sign up for premium features, and phones drop the floating Kosh button', async ({ page }) => {
+  await signedIn(page, { plan: 'free', features: [], is_demo: true });
+  await page.addInitScript(() => localStorage.setItem('quantara_user', JSON.stringify({ id: '1', email: 'demo@example.com', is_demo: true })));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/markets');
+  await expect(page.getByRole('status').filter({ hasText: 'Demo: sample investor, changes off.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ask Kosh', exact: true })).toBeHidden();  // the header icon opens it on phones
+  await page.getByRole('button', { name: 'Open Kosh, the research assistant' }).click();
+  const kosh = page.getByRole('dialog', { name: 'Kosh, research assistant' });
+  await expect(kosh).toContainText("Kosh isn't part of the demo.");
+  await expect(kosh).not.toContainText('person who invited you');
+  await kosh.getByRole('button', { name: 'Sign up to try it' }).click();
+  await expect(page).toHaveURL(/\/request-access$/);
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('quantara_user'))).toBeNull();  // left the demo
+});
+
 test('anyone can request access from the sign-in page', async ({ page }) => {
   let sent: unknown = null;
   await page.route('**/api/v1/auth/request-access', route => {

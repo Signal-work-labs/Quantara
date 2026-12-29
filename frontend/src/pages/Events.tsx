@@ -55,8 +55,8 @@ function YourHoldings({ earnings, actions }: { earnings: Earnings[]; actions: Co
                         <Tr key={`${r.ticker}${r.what}${i}`}>
                             <Td className="whitespace-nowrap text-muted-foreground">{day(r.date)}</Td>
                             <Td><Stock ticker={r.ticker} company={r.company} /></Td>
-                            <Td><Badge>{r.what}</Badge></Td>
-                            <Td className="text-muted-foreground">{withRupee(r.detail)}</Td>
+                            <Td className="whitespace-nowrap"><Badge>{r.what}</Badge></Td>
+                            <Td className="min-w-56 text-muted-foreground">{withRupee(r.detail)}</Td>
                             <Td><ReminderButton event={r.reminder} /></Td>
                         </Tr>
                     ))}</TBody>
@@ -131,7 +131,7 @@ export default function Events() {
                                     <Td><Link to={`/research/${a.ticker}`} className="font-medium text-foreground hover:text-primary">{cleanTickerDisplay(a.ticker)}</Link>{held.has(a.ticker) && <Badge className="ml-2">You hold</Badge>}</Td>
                                     <Td className="text-muted-foreground">{a.company ?? "—"}</Td>
                                     <Td><Badge>{a.kind}</Badge></Td>
-                                    <Td className="text-muted-foreground">{withRupee(a.subject)}</Td>
+                                    <Td className="min-w-56 text-muted-foreground">{withRupee(a.subject)}</Td>
                                     <Td><ReminderButton event={actionReminder(a)} /></Td>
                                 </Tr>
                             ))}</TBody>

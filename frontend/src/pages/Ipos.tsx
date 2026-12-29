@@ -40,7 +40,7 @@ export default function Ipos() {
                                                 : o.document_url ? <a href={o.document_url} target="_blank" rel="noreferrer" className="hover:text-primary hover:underline">{o.company}</a> : o.company}
                                         {o.symbol && <span className="block text-xs text-muted-foreground">{o.symbol}</span>}
                                     </Td>
-                                    <Td className="text-muted-foreground">{o.status}{o.subscribed_times !== null && ` (${o.subscribed_times}x)`}</Td>
+                                    <Td className="text-muted-foreground">{o.status}{o.subscribed_times !== null && ` (${+o.subscribed_times.toFixed(2)}x)`}</Td>
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(o.start_date)}</Td>
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(o.end_date)}</Td>
                                     <Td className="whitespace-nowrap text-muted-foreground">{day(o.listing_date)}</Td>

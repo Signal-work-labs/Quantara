@@ -231,7 +231,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
 
                 {user?.is_demo && (
                     <div role="status" className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-border bg-primary/10 px-4 py-2 text-center text-sm">
-                        <span>You’re looking at the demo: a made-up investor with sample holdings. Changes are turned off.</span>
+                        <span><span className="sm:hidden">Demo: sample investor, changes off.</span><span className="hidden sm:inline">You’re looking at the demo: a made-up investor with sample holdings. Changes are turned off.</span></span>
                         <button type="button" className="font-medium text-primary hover:underline" onClick={() => { logout(); navigate("/login") }}>
                             Sign in to use your own
                         </button>
@@ -253,7 +253,7 @@ export default function MainLayout({ children }: { children: ReactNode }) {
             {!chatOpen && (
                 <Tip label="Ask Kosh, the research assistant">
                     <Button onClick={() => setChatOpen(true)} aria-label="Ask Kosh"
-                        className="fixed z-40 right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-6 md:right-6 size-12 rounded-full p-0 shadow-lg">
+                        className="fixed z-40 hidden md:inline-flex bottom-6 right-6 size-12 rounded-full p-0 shadow-lg">
                         <KoshIcon className="size-6" />
                     </Button>
                 </Tip>

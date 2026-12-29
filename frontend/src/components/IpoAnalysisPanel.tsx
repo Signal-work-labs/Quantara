@@ -71,7 +71,7 @@ export default function IpoAnalysisPanel({ symbol, series }: { symbol: string; s
                         : issue.offer_for_sale_share !== null ? `${Math.round(issue.offer_for_sale_share * 100)}% is OFS` : "—"}
                 </dd></div>
                 <div><dt className="text-muted-foreground">Subscription</dt><dd className="text-foreground">
-                    {subs.length ? subs.map(([k, label]) => `${label} ${issue.subscription[k]}x`).join(" · ") : "Not available"}
+                    {subs.length ? subs.map(([k, label]) => `${label} ${+issue.subscription[k].toFixed(2)}x`).join(" · ") : "Not available"}
                 </dd></div>
             </dl>
             <p className="text-[11px] text-muted-foreground">

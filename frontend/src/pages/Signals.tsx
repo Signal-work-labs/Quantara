@@ -88,7 +88,7 @@ export default function Signals() {
                                             <Link to={`/research/${s.ticker}`} className="text-foreground hover:text-primary">{cleanTickerDisplay(s.ticker)}</Link>
                                             {mine.has(s.ticker) && <span className="ml-1.5 text-xs font-normal text-muted-foreground">(yours)</span>}
                                         </Td>
-                                        <Td className="text-foreground">{signalSummary(s)}</Td>
+                                        <Td className="min-w-56 text-foreground">{signalSummary(s)}</Td>
                                         <Td><Badge dot variant={TONE[dir]}>{dir}</Badge></Td>
                                     </Tr>
                                 )

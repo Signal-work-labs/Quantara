@@ -1,9 +1,10 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import AuthLayout, { AuthError, AuthField } from "@/components/AuthLayout"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
 import { Textarea } from "@/components/ui/field"
+import { useAuth } from "@/context/AuthContext"
 import { api, apiErrorDetail } from "@/lib/api"
 
 /** Public: anyone can ask to join. An admin approves it on /admin, which emails an invite link. */
@@ -13,6 +14,9 @@ export default function RequestAccess() {
     const [sent, setSent] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState(false)
+    const { user, logout } = useAuth()
+    // arriving from the demo's "Sign up to try it": leave the demo, after the move (signing out first bounced to /login)
+    useEffect(() => { if (user?.is_demo) logout() }, [user, logout])
 
     const submit = async (e: React.FormEvent) => {
         e.preventDefault()
