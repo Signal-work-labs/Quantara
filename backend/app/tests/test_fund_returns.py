@@ -76,10 +76,34 @@ async def test_refresh_fetches_held_funds_and_peers_first_then_every_live_fund_w
     assert await refresh_fund_returns(db_session, now + timedelta(days=8)) == 4
 
 
-def test_returns_need_a_recent_matching_nav_date():
+def test_returns_need_a_recent_nav_and_a_history_at_most_a_week_behind_it():
     today = date(2026, 12, 17)
-    fund = MutualFund(nav_date=today, returns_as_of=today - timedelta(days=1))
+    fund = MutualFund(nav_date=today, returns_as_of=today - timedelta(days=8))
     assert not fund_returns.verified_returns(fund, today)
+    fund.returns_as_of = today - timedelta(days=4)  # the history source trails AMFI's NAV file
+    assert fund_returns.verified_returns(fund, today)
     fund.returns_as_of = today
     assert fund_returns.verified_returns(fund, today)
     assert not fund_returns.verified_returns(fund, today + timedelta(days=10))
+
+
+@pytest.mark.asyncio
+async def test_a_history_a_few_days_behind_still_gives_returns_and_a_stale_one_keeps_the_last(db_session, monkeypatch):
+    monkeypatch.setattr(fund_returns, "PAUSE_SECONDS", 0)
+    today = date.today()
+    db_session.add(MutualFund(scheme_code=600101, name="Lagging Flexi Cap Fund - Direct Plan - Growth",
+                              category="Equity Scheme - Flexi Cap Fund", nav=133, nav_date=today))
+    await db_session.commit()
+    ends = {"day": today - timedelta(days=4)}
+
+    async def fake_history(client, code):
+        return [(ends["day"] - timedelta(days=366), 120.0), (ends["day"], 132.0)]
+
+    monkeypatch.setattr(fund_returns, "fetch_history", fake_history)
+    assert await refresh_fund_returns(db_session, utcnow()) == 1
+    fund = await db_session.get(MutualFund, 600101)
+    assert fund.returns_as_of == today - timedelta(days=4) and fund.return_1y_pct == 10.0
+    ends["day"] = today - timedelta(days=20)  # far behind: not used, and the last good record stays
+    assert await refresh_fund_returns(db_session, utcnow() + timedelta(days=8)) == 0
+    await db_session.refresh(fund)
+    assert fund.returns_as_of == today - timedelta(days=4) and fund.return_1y_pct == 10.0
