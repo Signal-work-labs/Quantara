@@ -11,15 +11,15 @@ export const HORIZONS: { value: Horizon; label: string; about: string }[] = [
     { value: "other", label: "Other", about: "Funds of funds, ETFs, gold and silver, fixed-term plans and the rest." },
 ]
 
-interface FundType { id: string; label: string; about?: string; horizon: Horizon; groups: string[] }
+interface FundType { id: string; label: string; about?: string; horizons: Horizon[]; groups: string[] }
 
-const t = (horizon: Horizon, label: string, about: string, ...groups: string[]): FundType =>
-    ({ id: groups[0], label, about, horizon, groups })
+const t = (horizon: Horizon | Horizon[], label: string, about: string, ...groups: string[]): FundType =>
+    ({ id: groups[0], label, about, horizons: ([] as Horizon[]).concat(horizon), groups })
 
 const TYPES: FundType[] = [
     t("1", "Overnight", "Lends for one day at a time; the lowest risk of any fund.", "overnight"),
     t("1", "Liquid", "Very short loans (up to 91 days), for money you may need any day.", "liquid"),
-    t("1", "Money market", "Loans of up to a year to banks and companies.", "money market"),
+    t(["1", "3"], "Money market", "Loans of up to a year to banks and companies.", "money market"),
     t("1", "Ultra-short duration", "Loans of about 3 to 6 months.", "ultra short duration", "ultra short term", "ultra short to short term"),
     t("3", "Arbitrage", "Earns from small price gaps between the share and futures markets; taxed like shares.", "arbitrage"),
     t("3", "Short duration", "Loans of 1 to 3 years.", "short duration", "short term"),
@@ -56,7 +56,7 @@ const BY_GROUP = new Map(TYPES.flatMap(type => type.groups.map(g => [g, type] as
 const title = (g: string) => (g || "Uncategorised").replace(/\b\w/g, c => c.toUpperCase())
 
 export function fundType(group: string): FundType {
-    return BY_GROUP.get(group) ?? (group.endsWith(" index") ? BY_GROUP.get("index")! : { id: group, label: title(group), horizon: "other", groups: [group] })
+    return BY_GROUP.get(group) ?? (group.endsWith(" index") ? BY_GROUP.get("index")! : { id: group, label: title(group), horizons: ["other"], groups: [group] })
 }
 
 /** The types present in the explorer's groups, with fund counts and the exact groups each covers, in TYPES order. */

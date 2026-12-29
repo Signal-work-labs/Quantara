@@ -13,7 +13,7 @@ import { day } from "@/lib/format"
 export default function IpoDetail() {
     const { symbol = "" } = useParams()
     const [params] = useSearchParams()
-    const { data } = useMarketEvents()
+    const { data, isLoading } = useMarketEvents()
     const ipo = data?.ipos?.find(o => o.symbol?.toUpperCase() === symbol.toUpperCase())
     const series = params.get("series") === "SME" || (ipo && ipoSeries(ipo) === "SME") ? "SME" : "EQ"
     const facts: [string, string][] = ipo ? [
@@ -45,9 +45,10 @@ export default function IpoDetail() {
             )}
             <Panel id="ipo-analysis" title="Analysis" description="From NSE's issue data and the prospectus. Research, not personalised advice.">
                 <div className="p-4 pt-3">
-                    {ipo?.analysable === false
+                    {/* wait for the list: it sets the series and the filing number, and each fresh analysis is a paid call */}
+                    {isLoading ? <p role="status" className="text-sm text-muted-foreground">Loading the issue…</p> : ipo?.analysable === false
                         ? <p className="text-sm text-muted-foreground">NSE hasn't published this issue's details yet, so there's nothing to analyse. The offer document has the full picture.</p>
-                        : <IpoAnalysisPanel symbol={symbol} series={series} />}
+                        : <IpoAnalysisPanel symbol={symbol} series={series} filingId={ipo?.filing_id} />}
                 </div>
             </Panel>
         </div>

@@ -3,7 +3,12 @@
 import pytest
 
 from app.services import ipo_analysis, nse_market
-from app.services.ipo_analysis import issue_pros_cons, parse_issue, rhp_sections
+from app.services.ipo_analysis import (
+    issue_pros_cons,
+    parse_issue,
+    rhp_sections,
+    worked_out_valuation,
+)
 
 
 def _detail(size: str, cats: list[tuple[str, str]], segment: str = "EQUITY") -> dict:
@@ -51,6 +56,16 @@ def test_prospectus_sections_skip_the_contents_page():
     assert "## Basis for the price" in text and "P/E at upper band 19.5x" in text and "TABLE OF CONTENTS" not in text
 
 
+def test_valuation_is_worked_out_from_the_prospectus_eps_and_peers():
+    facts = {"eps": {"period": "Fiscal 2026", "basic": "4.10"},
+             "peers": [{"name": "A", "pe": "30.00"}, {"name": "B", "pe": "(2.00)"}, {"name": "C", "pe": "34.00"}, {"name": "D", "pe": None}]}
+    assert worked_out_valuation("Rs. 78/- to Rs. 82/- per Equity Share", facts) == {
+        "upper_price": 82.0, "basic_eps": 4.1, "period": "Fiscal 2026", "pe_at_upper_price": 20.0,
+        "peers_median_pe": 32.0, "peers_with_pe": 2}  # a negative P/E (a loss-making peer) isn't a valuation
+    assert worked_out_valuation("Rs. 82", {"eps": {"basic": "(1.20)"}}) is None  # a loss: no P/E
+    assert worked_out_valuation(None, facts) is None
+
+
 @pytest.mark.asyncio
 async def test_endpoint_merges_rules_with_the_ai_and_caches(client, monkeypatch):
     calls = {"llm": 0}
@@ -65,6 +80,7 @@ async def test_endpoint_merges_rules_with_the_ai_and_caches(client, monkeypatch)
     async def llm(issue, text):
         calls["llm"] += 1
         assert "P/E 19.5x" in text and issue["fresh_issue_crore"] == 183.06
+        assert issue["valuation_worked_out"]["pe_at_upper_price"] == 20.0  # from the cached prospectus read
         return {"summary": "Steel maker.", "pros": ["Priced below peers (19.5x vs 28x)"], "cons": ["Cyclical demand"],
                 "recommendation": "Apply", "reasoning": "Cheap and in demand.", "confidence": 70}
 
@@ -79,11 +95,12 @@ async def test_endpoint_merges_rules_with_the_ai_and_caches(client, monkeypatch)
 
     redis = Redis.from_url(settings.redis_url)
     await redis.delete("ipo-analysis:STEEL:EQ")
+    await redis.set("ipo-prospectus:v2:106002", '{"eps": {"basic": "4.10"}, "peers": []}', ex=60)
     try:
-        first = await client.get("/api/v1/market/ipos/steel/analysis", headers=headers)
+        first = await client.get("/api/v1/market/ipos/steel/analysis?filing_id=106002", headers=headers)
         await _check(client, headers, first, calls)
     finally:
-        await redis.delete("ipo-analysis:STEEL:EQ")
+        await redis.delete("ipo-analysis:STEEL:EQ", "ipo-prospectus:v2:106002")
         await redis.aclose()
 
 
