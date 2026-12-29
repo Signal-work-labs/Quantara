@@ -16,8 +16,8 @@ test("welcome is concise, responsive and independent of private app data", async
             await expect(page.getByRole("heading", {level:1})).toHaveText("Understand what you invest in.")
             await expect(page.locator(".home-actions a[href='/login']")).toBeVisible()
             await expect(page.locator(".home-actions a[href='/request-access']")).toBeVisible()
-            await expect(page.locator("video")).toHaveAttribute("preload", "none")
-            await expect(page.locator("video")).not.toHaveAttribute("autoplay")
+            await expect(page.locator("video")).toHaveCount(2)  // the 1-minute tour and the full walkthrough
+            await expect(page.locator("video:not([preload='none']), video[autoplay]")).toHaveCount(0)
             await expect(page.getByText("Sample data", {exact:false})).toBeVisible()
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
             expect(await page.locator("main").innerText().then(text => text.trim().split(/\s+/).length)).toBeLessThanOrEqual(185)
