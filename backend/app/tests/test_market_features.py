@@ -121,6 +121,36 @@ async def test_overview_movers_skip_stale_prices_and_report_a_missing_feed(clien
 
 
 @pytest.mark.asyncio
+async def test_a_saved_screen_is_followed_forward_against_the_nifty(client, db_session, second_browser, monkeypatch):
+    levels = iter([20000.0, 21000.0])
+
+    async def nifty():
+        return next(levels)
+
+    monkeypatch.setattr("app.api.v1.screens._nifty", nifty)
+    db_session.add_all([Stock(ticker="UP.NS", name="Up", price=100.0), Stock(ticker="DOWN.NS", name="Down", price=200.0),
+                        Stock(ticker="GONE.NS", name="Gone", price=50.0)])
+    await db_session.commit()
+    headers = await _headers(client)
+    saved = (await client.post("/api/v1/screens/", headers=headers, json={
+        "name": "Tracked", "filters": {"roe_min": "15"}, "tickers": ["UP.NS", "down.ns", "GONE.NS", "NOSUCH.NS"]})).json()
+    assert saved["tracking_since"] is not None
+
+    for ticker, price in (("UP.NS", 130.0), ("DOWN.NS", 180.0), ("GONE.NS", 0.0)):  # GONE has no price now
+        (await db_session.get(Stock, ticker)).price = price
+    await db_session.commit()
+    perf = (await client.get(f"/api/v1/screens/{saved['id']}/performance", headers=headers)).json()
+    assert [(s["ticker"], s["return_pct"]) for s in perf["stocks"]] == [("UP.NS", 30.0), ("DOWN.NS", -10.0)]
+    assert perf["average_return_pct"] == 10.0 and perf["nifty_return_pct"] == 5.0
+
+    other = await _other_user(second_browser)
+    assert (await second_browser.get(f"/api/v1/screens/{saved['id']}/performance", headers=other)).status_code == 404
+    untracked = (await client.post("/api/v1/screens/", headers=headers, json={"name": "Plain", "filters": {}})).json()
+    assert untracked["tracking_since"] is None
+    assert (await client.get(f"/api/v1/screens/{untracked['id']}/performance", headers=headers)).status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_saved_screens_replace_by_name_and_stay_private(client, second_browser):
     headers = await _headers(client)
     first = await client.post("/api/v1/screens/", headers=headers, json={"name": "Value", "filters": {"roe_min": "15"}})
