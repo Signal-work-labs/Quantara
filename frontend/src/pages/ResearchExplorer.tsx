@@ -309,18 +309,6 @@ export default function ResearchExplorer() {
     }
 
     const filterCount = (group ? 1 : 0) + (formula ? 1 : 0) + activeFundamentals.length + (peLimit < 50 ? 1 : 0) + (betaLimit < 2.0 ? 1 : 0) + selectedSignals.length
-    const PE_ANY = 50, BETA_ANY = 2.0
-    const activeFilters: { label: string; clear: () => void }[] = [
-        ...(group ? [{ label: group.replace(/^(industry|sector):/, ""), clear: () => setGroup("") }] : []),
-        ...(formula ? [{ label: `Formula: ${formula}`, clear: () => { setFormula(""); setFormulaDraft("") } }] : []),
-        ...activeFundamentals.map(([k, v]) => ({
-            label: `${FUNDAMENTALS.find(f => f.key === k)?.label ?? k}: ${v}`,
-            clear: () => setFundamentals(prev => ({ ...prev, [k]: "" })),
-        })),
-        ...(peLimit < PE_ANY ? [{ label: `Max P/E: ${peLimit}x`, clear: () => setPeLimit(PE_ANY) }] : []),
-        ...(betaLimit < BETA_ANY ? [{ label: `Max beta: ${betaLimit.toFixed(2)}`, clear: () => setBetaLimit(BETA_ANY) }] : []),
-        ...selectedSignals.map(k => ({ label: SIGNALS.find(x => x.key === k)?.label ?? k, clear: () => handleSignalToggle(k) })),
-    ]
 
     const stockLink = (ticker: string) => (
         <Link to={`/research/${ticker}`} onClick={e => e.stopPropagation()} className="font-display font-semibold text-foreground hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
@@ -445,27 +433,7 @@ export default function ResearchExplorer() {
                 )}
             </div>
 
-            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-            <aside aria-labelledby="active-filters" className="hidden rounded-xl border border-border bg-card p-4 lg:block">
-                <div className="flex items-center justify-between border-b border-border pb-2">
-                    <h2 id="active-filters" className="text-base font-semibold text-foreground">Active filters</h2>
-                    {activeFilters.length > 0 && <Button variant="link" size="xs" className="font-bold" onClick={handleResetAll}>Reset</Button>}
-                </div>
-                {activeFilters.length === 0 ? (
-                    <p className="py-3 text-sm text-muted-foreground">None yet. Pick a quick screen above, or add your own.</p>
-                ) : (
-                    <ul className="space-y-1.5 py-3">
-                        {activeFilters.map(f => (
-                            <li key={f.label} className="flex items-center justify-between gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-sm">
-                                <span className="min-w-0 break-words text-xs text-foreground">{f.label}</span>
-                                <Button variant="ghost" size="icon-sm" className="size-6 shrink-0" aria-label={`Remove ${f.label}`} onClick={f.clear}><X aria-hidden="true" /></Button>
-                            </li>
-                        ))}
-                    </ul>
-                )}
-                <Button variant="outline" size="sm" className="w-full" onClick={() => setFiltersOpen(true)}><SlidersHorizontal aria-hidden="true" />Edit filters</Button>
-                <p className="mt-3 text-xs text-muted-foreground">Sorted by {SORTS.find(o => o.value === sort)?.label ?? "ticker"}. Stocks with no data for a filter are left out of it.</p>
-            </aside>
+            <div className="grid grid-cols-1 items-start gap-6">
             <div className="min-w-0 space-y-4">
             {dataFiltersOn && (
                 <Notice tone="info">
