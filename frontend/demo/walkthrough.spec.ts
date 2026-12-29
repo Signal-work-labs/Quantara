@@ -4,9 +4,10 @@
  * Writes a 1920x1080 WebM to demo/out/ and a still per step to demo/out/walk/. The site's address comes only from SITE.
  *
  * Narrated (macOS only; see demo/narration/): python3 demo/narration/voice.py, then record with
- *   NARRATION=demo/out/voice/durs.json, then python3 demo/narration/mix.py demo/out/<video>.webm demo/out/walk/timings.json out.mp4
+ *   NARRATION=demo/narration/out/durs.json, then python3 demo/narration/mix.py demo/out/<video>.webm demo/out/walk/timings.json out.mp4
  * Without NARRATION, captions carry the story (no sound). Kosh's answer is replayed, so no AI is called. The demo
- * account is read-only on the server, so nothing in it changes. Buy/Hold/Avoid labels on real stocks are blurred: a published
+ * account is read-only on the server, so nothing in it changes. Buy/Hold/Avoid labels on real stocks, and the names in the
+ * monthly plan's buy/sell/look-again lists, are blurred: a published
  * video shouldn't read as a call on a real company.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -31,6 +32,11 @@ async function overlay(page: Page) {
         const verdict = /^(strong buy|buy|hold|avoid|sell|strong sell|keep holding|candidate to buy|add more|trim)\b/i
         const blur = () => {
             if (location.pathname.startsWith('/deals')) return  // a deal's buy or sell side is a fact, not a call
+            // the monthly plan names real funds and stocks to buy, trim or look at again: blur the names, keep the amounts
+            // the AI assistants card prints the server's own address, which stays out of the video
+            for (const el of document.querySelectorAll<HTMLElement>('main span.font-mono')) if (/^https?:\/\//.test(el.textContent ?? '')) el.style.filter = 'blur(6px)'
+            if (location.pathname === '/plan')
+                for (const el of document.querySelectorAll<HTMLElement>('main li label span.font-medium.text-foreground')) el.style.filter = 'blur(6px)'
             for (const el of document.querySelectorAll<HTMLElement>('main span, main p, main td, main div, main h3, main button, main a')) {
                 if (el.dataset.walkBlur || el.closest('h1,h2,[role=tablist],nav,label,#walk-bar') || el.querySelector('h1,h2') || el.children.length > 2) continue
                 const text = el.textContent?.trim() ?? ''

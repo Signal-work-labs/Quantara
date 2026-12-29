@@ -1,7 +1,7 @@
 """Lay the narration clips on the walkthrough video: each clip starts when its step's bar appears.
 
 usage (from frontend/): python3 -I demo/narration/mix.py demo/out/VIDEO.webm demo/out/walk/timings.json OUT.mp4
-Clips come from demo/out/voice/ (voice.py). Needs ffmpeg: FFMPEG=/path/to/ffmpeg, else the one on PATH.
+Clips come from demo/narration/out/ (voice.py). Needs ffmpeg: FFMPEG=/path/to/ffmpeg, else the one on PATH.
 The video starts a moment before the test's clock; that offset is found from the first frame of the dark title card.
 """
 import json
@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 FF = os.environ.get("FFMPEG", "ffmpeg")
-CLIPS = pathlib.Path(__file__).resolve().parents[1] / "out/voice"
+CLIPS = pathlib.Path(__file__).resolve().parent / "out"
 video, timings, out = sys.argv[1], json.loads(pathlib.Path(sys.argv[2]).read_text()), sys.argv[3]
 
 # First frame where the top-left corner is the title card's dark green: that is timings' 'intro'
