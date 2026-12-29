@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     # OpenAI
     openai_api_key: str = Field(..., description="OpenAI API key")
     openai_model: str = "gpt-4o"
+    # Described screens ("profitable mid caps...") can go to a small local model instead: an OpenAI-compatible
+    # address such as Ollama's http://slm:11434/v1. Unset: OpenAI. OpenAI also answers when the local one fails.
+    screen_llm_url: str | None = None
+    screen_llm_model: str = "qwen2.5:3b"
     openai_max_tokens: int = 4096
     openai_temperature: float = 0.1
 

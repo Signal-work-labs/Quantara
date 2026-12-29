@@ -27,12 +27,29 @@ services:
       # Trust Caddy's X-Forwarded-For so the sign-in rate limit sees real client IPs,
       # not Caddy's. Safe because nothing but Caddy can reach the backend.
       FORWARDED_ALLOW_IPS: "*"
+      # Described screens go to the small model below first, OpenAI when it fails (app/services/screen_text.py)
+      SCREEN_LLM_URL: http://slm:11434/v1
 
   frontend:
     build:
       args:
         VITE_API_BASE_URL: /api/v1  # same origin: Caddy routes /api to the backend
     ports: !reset []
+
+  # A small model for described screens only: CPU, capped so it can't crowd the other apps on the server.
+  # Pulls qwen2.5:3b (1.9 GB) into the volume on first start; internal network only.
+  slm:
+    image: ollama/ollama:0.40.22
+    container_name: quantara-slm
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull qwen2.5:3b; wait"]
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h  # a cold load takes about a minute; loaded it holds about 2.5 GB
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - slm_models:/root/.ollama
+    mem_limit: 3g
+    cpus: 1.5
 
   caddy:
     image: caddy:2-alpine
@@ -57,6 +74,8 @@ services:
 volumes:
   caddy_data:
   caddy_config:
+  slm_models:
+    name: quantara-slm  # created by hand during the first rollout, with the model already pulled
 
 networks:
   # Shared only by Caddy and other apps' web containers (sites/README.md). Create once on the

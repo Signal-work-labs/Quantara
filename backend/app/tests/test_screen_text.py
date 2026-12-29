@@ -40,3 +40,34 @@ async def test_a_screen_in_words_comes_back_as_a_checked_formula(client, db_sess
     await db_session.execute(update(User).values(plan="free"))
     await db_session.commit()
     assert (await ask()).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_the_local_model_answers_first_and_openai_steps_in_when_it_fails(monkeypatch):
+    from app.core.config import settings
+    from app.services import screen_text
+
+    asked: list[str] = []
+    local_ok = True
+
+    async def ask(client, model, prompt, text):
+        asked.append(model)
+        if model == "small-local" and not local_ok:
+            return None
+        return {"formula": "rsi < 30", "sort": "rsi", "explanation": model}
+
+    monkeypatch.setattr(screen_text, "_ask", ask)
+    monkeypatch.setattr(settings, "screen_llm_url", "http://slm:11434/v1")
+    monkeypatch.setattr(settings, "screen_llm_model", "small-local")
+    assert (await screen_text.formula_from_text("oversold", {"rsi": "RSI"}, ["rsi"], None))["explanation"] == "small-local"
+    assert asked == ["small-local"]
+
+    local_ok = False
+    asked.clear()
+    assert (await screen_text.formula_from_text("oversold", {"rsi": "RSI"}, ["rsi"], None))["explanation"] == settings.openai_model
+    assert asked == ["small-local", settings.openai_model]
+
+    monkeypatch.setattr(settings, "screen_llm_url", None)  # unset: OpenAI only
+    asked.clear()
+    await screen_text.formula_from_text("oversold", {"rsi": "RSI"}, ["rsi"], None)
+    assert asked == [settings.openai_model]

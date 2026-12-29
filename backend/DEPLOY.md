@@ -182,6 +182,20 @@ git pull && dc up -d --build backend frontend
 
 Migrations run on backend start.
 
+## Small model for described screens
+
+Find stocks' "Describe a screen" goes to `slm` (Ollama, qwen2.5:3b, capped at 3 GB and 1.5 cores) and to OpenAI only
+when that fails. It changes the compose files, so the auto deploy holds it for a manual rollout:
+
+```bash
+docker volume create quantara-slm   # the model lives here; pull it before the first start
+docker run --rm -v quantara-slm:/root/.ollama ollama/ollama:0.40.22 sh -c "ollama serve & sleep 3; ollama pull qwen2.5:3b"
+dc up -d slm && dc up -d --no-deps backend
+```
+
+An answer takes 12–18 seconds on this CPU (about a minute when the model has to load first). Leave `SCREEN_LLM_URL`
+unset to use OpenAI only.
+
 ## Auto deploy
 
 A systemd timer on the server checks `main` every 10 minutes. When it has moved and the merged
