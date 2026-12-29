@@ -690,7 +690,7 @@ test('IPOs from SEBI prospectuses link to the filing and offer no analysis', asy
   await expect(page.getByText("NSE hasn't published this issue's details yet")).toBeVisible();
 });
 
-test('the fund explorer searches, filters by peer group and plan, and asks with the chosen sort', async ({ page }) => {
+test('the fund explorer searches, narrows by period and fund type and plan, and asks with the chosen sort', async ({ page }) => {
   await signedIn(page);
   const asked: URL[] = [];
   const row = (code: number, name: string, r3: number | null) => ({ scheme_code: code, name: `${name} - Direct Plan - Growth`, category: 'Equity Scheme - Mid Cap Fund',
@@ -699,7 +699,8 @@ test('the fund explorer searches, filters by peer group and plan, and asks with 
     const url = new URL(route.request().url());
     asked.push(url);
     const funds = url.searchParams.get('q') === 'example' ? [row(1, 'Example Mid Cap Fund', 18.2)] : [row(1, 'Example Mid Cap Fund', 18.2), row(2, 'New Mid Cap Fund', null)];
-    return route.fulfill({ json: { total: funds.length, funds, groups: [{ group: 'mid cap', count: 2 }, { group: 'liquid', count: 9 }], with_returns: 1 } });
+    return route.fulfill({ json: { total: funds.length, funds, with_returns: 1, groups: [{ group: 'mid cap', count: 2 }, { group: 'liquid', count: 9 },
+      { group: 'overnight', count: 3 }, { group: 'nifty 50 index', count: 4 }, { group: 'nifty next 50 index', count: 2 }] } });
   });
   await page.goto('/funds');
   await expect(page.getByRole('heading', { name: 'Mutual funds', level: 1 })).toBeVisible();
@@ -709,9 +710,18 @@ test('the fund explorer searches, filters by peer group and plan, and asks with 
   await expect(page.getByText('1 have a track record so far')).toBeVisible();
   await page.getByLabel('Search funds').fill('example');
   await expect(page.getByRole('row', { name: /New Mid Cap Fund/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /Liquid/ }).click();
+  await expect(example).toContainText('Mid cap');  // the type column uses the plain name
+  await page.getByRole('button', { name: 'Over 5 years' }).click();
+  await expect.poll(() => asked.at(-1)?.searchParams.get('group')).toBe('nifty 50 index|nifty next 50 index|mid cap');
+  await page.getByRole('combobox', { name: 'Fund type' }).click();
+  await expect(page.getByRole('option')).toHaveText(['All fund types', 'Index funds (6)', 'Mid cap (2)']);  // both indices are one type
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Under 1 year' }).click();
+  await page.getByRole('combobox', { name: 'Fund type' }).click();
+  await page.getByRole('option', { name: 'Liquid (9)' }).click();
+  await expect(page.getByText('Very short loans (up to 91 days)')).toBeVisible();
   await page.getByRole('button', { name: 'Regular', exact: true }).click();
-  // wait for the request after both clicks: the Liquid click alone already asks with group=liquid
+  // wait for the request after both clicks: the Liquid pick alone already asks with group=liquid
   await expect.poll(() => asked.at(-1)?.searchParams.get('plan')).toBe('regular');
   expect(asked.at(-1)?.searchParams.get('group')).toBe('liquid');
   expect(asked.at(-1)?.searchParams.get('sort')).toBe('return_3y');

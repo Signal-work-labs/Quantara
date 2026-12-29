@@ -39,6 +39,8 @@ async def test_explorer_filters_sorts_and_compares_with_peers(client, db_session
     assert new["day_change_pct"] == 10.0 and new["vs_peers_3y"] is None and new["return_3y_pct"] is None
 
     liquid = (await client.get("/api/v1/funds?group=liquid", headers=headers)).json()
+    both = (await client.get("/api/v1/funds?group=liquid|mid cap", headers=headers)).json()
+    assert {f["group"] for f in both["funds"]} == {"liquid", "mid cap"} and both["total"] > liquid["total"]
     assert [f["scheme_code"] for f in liquid["funds"]] == [700013]
     regular = (await client.get("/api/v1/funds?plan=regular", headers=headers)).json()
     assert [f["scheme_code"] for f in regular["funds"]] == [700010]

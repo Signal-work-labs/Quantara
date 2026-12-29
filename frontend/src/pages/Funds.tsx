@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/select"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { Term } from "@/components/ui/info"
 import { Chips, Segmented } from "@/components/ui/tabs"
+import { fundType, fundTypes, HORIZONS, type Horizon } from "@/lib/fundTypes"
 
 interface FundRow {
     scheme_code: number; name: string; category: string | null; group: string; plan: string; nav: number; nav_date: string
@@ -22,29 +23,36 @@ interface FundExplorer { total: number; funds: FundRow[]; groups: { group: strin
 type Sort = "return_3y" | "return_1y" | "return_5y" | "name"
 type Plan = "direct" | "regular" | "all"
 const PAGE = 50
-const title = (g: string) => g.replace(/\b\w/g, c => c.toUpperCase())
 // AMFI names carry the plan and option; the table's columns already say them
 const shortName = (n: string) => n.replace(/\s*-\s*(direct|regular)\s+plan.*$/i, "").replace(/\s*-\s*growth.*$/i, "")
 
-/** Every live mutual fund: search, narrow by peer group, sort by track record. */
+/** Every live mutual fund: search, narrow by how long the money stays invested and then by fund type, sort by track record. */
 export default function Funds() {
     const [query, setQuery] = useState("")
-    const [group, setGroup] = useState<string | null>(null)
+    const [horizon, setHorizon] = useState<Horizon | null>(null)
+    const [typeId, setTypeId] = useState("all")
     const [plan, setPlan] = useState<Plan>("direct")
     const [sort, setSort] = useState<Sort>("return_3y")
     const [limit, setLimit] = useState(PAGE)
     const q = useDeferredValue(query.trim())
+    // group counts don't depend on the group filter, so the last answer's (kept while the next loads) list every type
+    const [groups, setGroups] = useState<FundExplorer["groups"]>([])
+    const types = fundTypes(groups).filter(t => horizon === null || t.horizon === horizon)
+    const type = types.find(t => t.id === typeId)
+    // a period with no matching types asks for a group that doesn't exist, so the list is empty rather than everything
+    const group = type ? type.groups.join("|") : horizon ? types.flatMap(t => t.groups).join("|") || "-" : null
     const { data, isLoading, isError, refetch, isFetching } = useQuery({
         queryKey: ["funds", q, group, plan, sort, limit],
         queryFn: async () => (await apiClient.get<FundExplorer>("/funds", { params: { q, group: group ?? undefined, plan, sort, limit } })).data,
         placeholderData: keepPreviousData,
         staleTime: 10 * 60 * 1000,
     })
+    if (data && data.groups !== groups) setGroups(data.groups)
     const reset = <T,>(set: (v: T) => void) => (v: T) => { set(v); setLimit(PAGE) }
 
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-[1400px] mx-auto">
-            <PageHeader info="NAVs are from AMFI. Returns are worked out from each fund's daily NAV, compounded per year for periods over one year. Past returns do not predict future returns." title="Mutual funds" description="Every live fund, by peer group and track record." />
+            <PageHeader info="NAVs are from AMFI. Returns are worked out from each fund's daily NAV, compounded per year for periods over one year. Past returns do not predict future returns." title="Mutual funds" description="Every live fund, by how long you'll stay invested and by track record." />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
                 <SearchInput aria-label="Search funds" value={query} onValueChange={reset(setQuery)} placeholder="Fund or AMC name…" className="w-full sm:w-72" />
                 <Segmented label="Plan" value={plan} onValueChange={reset(setPlan)}
@@ -53,9 +61,20 @@ export default function Funds() {
                     options={[{ value: "return_3y", label: "3-year return" }, { value: "return_1y", label: "1-year return" },
                         { value: "return_5y", label: "5-year return" }, { value: "name", label: "Name" }]} />
             </div>
-            {data && data.groups.length > 0 && (
-                <Chips label="Peer group" value={group} onValueChange={reset(setGroup)}
-                    items={data.groups.slice(0, 16).map(g => ({ value: g.group, label: title(g.group), count: g.count }))} />
+            {groups.length > 0 && (
+                <div className="space-y-3">
+                    <Chips label="How long you'll stay invested" value={horizon} allLabel="Any period"
+                        onValueChange={reset((h: Horizon | null) => { setHorizon(h); setTypeId("all") })}
+                        items={HORIZONS.map(h => ({ value: h.value, label: h.label }))} />
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <Select aria-label="Fund type" value={type ? type.id : "all"} onValueChange={reset(setTypeId)} className="w-full sm:w-72"
+                            options={[{ value: "all", label: "All fund types" }, ...types.map(t => ({ value: t.id, label: `${t.label} (${t.count.toLocaleString()})` }))]} />
+                        <p className="text-sm text-muted-foreground">
+                            {type?.about ? <><span className="font-medium text-foreground">{type.label}:</span> {type.about}</>
+                                : HORIZONS.find(h => h.value === horizon)?.about}
+                        </p>
+                    </div>
+                </div>
             )}
             <Panel id="fund-list" info="Growth options only, so dividends are reinvested and returns compare fairly." title={data ? `${data.total.toLocaleString()} fund${data.total === 1 ? "" : "s"}` : "Funds"}
                 description={data && data.with_returns < data.total
@@ -63,12 +82,12 @@ export default function Funds() {
                     : "Yearly returns (compounded over 3 and 5 years). \"vs peers\" is the 3-year return against the group's median."}>
                 {isLoading && <PanelSkeleton rows={8} />}
                 {isError && <div className="p-4"><Notice tone="error" title="Funds are unavailable right now" action={<Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button>} /></div>}
-                {data && data.funds.length === 0 && <EmptyState title="No funds match">Try another name, peer group or plan.</EmptyState>}
+                {data && data.funds.length === 0 && <EmptyState title="No funds match">Try another name, period, fund type or plan.</EmptyState>}
                 {data && data.funds.length > 0 && (
                     <>
                         <Table>
                             <THead><tr>
-                                <Th>Fund</Th><Th>Group</Th><Th numeric><Term name="nav" /></Th><Th numeric>Today</Th>
+                                <Th>Fund</Th><Th>Type</Th><Th numeric><Term name="nav" /></Th><Th numeric>Today</Th>
                                 <Th numeric>1 year</Th><Th numeric>3 years</Th><Th numeric>5 years</Th><Th numeric>vs peers</Th>
                             </tr></THead>
                             <TBody>
@@ -78,7 +97,7 @@ export default function Funds() {
                                             <span className="block truncate font-medium text-foreground" title={f.name}>{shortName(f.name)}</span>
                                             <span className="text-xs text-muted-foreground">{f.plan === "direct" ? "Direct" : "Regular"} · Growth</span>
                                         </Td>
-                                        <Td className="text-muted-foreground whitespace-nowrap">{title(f.group)}</Td>
+                                        <Td className="text-muted-foreground whitespace-nowrap">{fundType(f.group).label}</Td>
                                         <Td numeric title={`NAV of ${f.nav_date}`}>₹{f.nav.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</Td>
                                         <Td numeric><Change value={f.day_change_pct} /></Td>
                                         <Td numeric><Change value={f.return_1y_pct} /></Td>
