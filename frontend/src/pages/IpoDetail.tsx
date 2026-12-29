@@ -17,7 +17,7 @@ export default function IpoDetail() {
     const ipo = data?.ipos?.find(o => o.symbol?.toUpperCase() === symbol.toUpperCase())
     const series = params.get("series") === "SME" || (ipo && ipoSeries(ipo) === "SME") ? "SME" : "EQ"
     const facts: [string, string][] = ipo ? [
-        ["Status", `${ipo.status}${ipo.subscribed_times !== null ? `, subscribed ${ipo.subscribed_times}x` : ""}`],
+        ["Status", `${ipo.status}${ipo.subscribed_times !== null ? `, subscribed ${+ipo.subscribed_times.toFixed(2)}x` : ""}`],
         ["Opens", day(ipo.start_date)], ["Closes", day(ipo.end_date)], ["Lists", day(ipo.listing_date)],
         ["Price", rupees(ipo.price)], ["Segment", ipo.segment ?? "—"],
     ] : []

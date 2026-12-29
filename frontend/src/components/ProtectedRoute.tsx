@@ -54,7 +54,8 @@ export function GuestRoute({ children }: ProtectedRouteProps) {
     const location = useLocation()
 
     if (isLoading) return <SigningIn />
-    if (token && user) {
+    // the demo may open /request-access (from "Sign up to try it"); that page signs it out
+    if (token && user && !(user.is_demo && location.pathname === "/request-access")) {
         const from = (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
         // the query string too: the OAuth consent page needs its ?request=
         return <Navigate to={from?.pathname && from.pathname !== location.pathname ? from.pathname + (from.search ?? "") : "/"} replace />
