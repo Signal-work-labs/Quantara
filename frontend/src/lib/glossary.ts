@@ -11,6 +11,7 @@ export const GLOSSARY = {
     dividendYield: { term: "Dividend yield", meaning: "A year's dividends per share as a percentage of the share price. 2% means ₹2 a year for every ₹100 invested." },
     cagr: { term: "CAGR", meaning: "Compound annual growth rate: the steady yearly growth that takes a figure from its start to its end value. ₹100 becoming ₹133 in 3 years is about 10% a year." },
     xirr: { term: "XIRR", meaning: "Your yearly return, counting when each rupee went in or came out. It's the fair way to measure returns when you invested at different times." },
+    strength: { term: "Strength", meaning: "How this stock's 1-year price change ranks among every NSE stock Quantara tracks, 0 to 100: 90 means it beat 90% of them. A ranking of past moves, not RSI and not a forecast." },
     rsi: { term: "RSI", meaning: "Relative strength index, 0 to 100, from the last 14 days' price moves. Above 70 means it rose fast (overbought); below 30, it fell fast (oversold)." },
     movingAverage: { term: "Moving average", meaning: "The average closing price over the last 20, 50 or 200 trading days. A price above its 200-day average is usually read as a rising trend." },
     macd: { term: "MACD", meaning: "Moving average convergence divergence: the gap between a 12-day and a 26-day average price. Crossing above its signal line is read as momentum turning up." },
