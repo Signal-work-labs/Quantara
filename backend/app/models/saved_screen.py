@@ -21,3 +21,10 @@ class SavedScreen(Base):
     filters: Mapped[dict] = mapped_column(JSON, nullable=False)
     sort: Mapped[str] = mapped_column(String(40), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
+    # What the screen showed when saved, to follow it forward: {"since": ISO time, "nifty": level or null,
+    # "prices": {ticker: price}}; null for screens saved before tracking or with no matches
+    tracking: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+    @property
+    def tracking_since(self) -> datetime | None:
+        return datetime.fromisoformat(self.tracking["since"]) if self.tracking else None

@@ -25,6 +25,7 @@ import { Term } from "@/components/ui/info"
 import { Segmented } from "@/components/ui/tabs"
 import { Tip } from "@/components/ui/tooltip"
 import WatchlistButton from "@/components/WatchlistButton"
+import ScreenPerformance from "@/components/ScreenPerformance"
 import { useFeature } from "@/hooks/useUserProfile"
 import type { StockSearchItem } from "@/types/api"
 import DayChange from "@/components/DayChange"
@@ -39,7 +40,7 @@ const traded = (value: number, ticker: string) =>
 
 interface StockGroups { sectors: { name: string; count: number }[]; industries: { name: string; count: number }[] }
 
-interface SavedScreen { id: number; name: string; filters: Record<string, string>; sort: string }
+interface SavedScreen { id: number; name: string; filters: Record<string, string>; sort: string; tracking_since: string | null }
 
 /** Fundamental screens: API parameter -> label; all percents except debt/equity (a ratio). */
 const FUNDAMENTALS = [
@@ -161,6 +162,7 @@ export default function ResearchExplorer() {
         mutationFn: () => apiClient.post("/screens/", {
             name: screenName,
             sort,
+            tickers: results.filter(r => r.tracked !== false).map(r => r.ticker), // what it shows now, followed forward
             filters: {
                 ...Object.fromEntries(Object.entries(fundamentals).filter(([, v]) => v)),
                 _market: selectedMarket, _pe: String(peLimit), _beta: String(betaLimit), _signals: selectedSignals.join(","), _group: group, _formula: formula,
@@ -454,6 +456,7 @@ export default function ResearchExplorer() {
                         {savedScreens.map(s => (
                             <span key={s.id} className="inline-flex items-center rounded-md border border-primary/40 bg-primary/5">
                                 <Button variant="ghost" size="xs" className="text-primary" onClick={() => loadScreen(s)}>{s.name}</Button>
+                                {s.tracking_since && <ScreenPerformance id={s.id} name={s.name} since={s.tracking_since} />}
                                 <Button variant="ghost" size="icon-sm" className="size-6" aria-label={`Delete ${s.name}`} onClick={() => deleteScreen.mutate(s.id)}><X aria-hidden="true" /></Button>
                             </span>
                         ))}

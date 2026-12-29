@@ -241,6 +241,35 @@ test('saved screens restore their filters', async ({ page }) => {
 });
 
 
+test('saving a screen records what it shows, and its record reads against the Nifty', async ({ page }) => {
+  await signedIn(page);
+  let saved: { tickers?: string[] } | null = null;
+  await page.route('**/api/v1/screens/', route => {
+    if (route.request().method() === 'POST') { saved = route.request().postDataJSON(); return route.fulfill({ json: { id: 2 } }); }
+    return route.fulfill({ json: [{ id: 1, name: 'Followed', filters: {}, sort: '', tracking_since: '2026-11-02T10:00:00' }] });
+  });
+  await page.route('**/api/v1/screens/1/performance', route => route.fulfill({ json: {
+    since: '2026-11-02T10:00:00', average_return_pct: 6.5, nifty_return_pct: 2.1,
+    stocks: [{ ticker: 'EXAMPLE.NS', name: 'Example Foods', price_then: 100, price_now: 113, return_pct: 13 }],
+  } }));
+  await page.route('**/api/v1/stocks/search**', route => route.fulfill({ json: { total_count: 2, stocks: [
+    { ticker: 'EXAMPLE.NS', name: 'Example Foods', price: '₹113.00', cap: '₹1,000 Cr', risk: 40, signal: 'Neutral', status: 'up', pe: 20, beta: 1, tracked: true },
+    { ticker: 'LISTED.NS', name: 'Listed only', price: 'N/A', cap: 'N/A', risk: null, signal: 'Unrated', status: 'neutral', pe: null, beta: null, tracked: false },
+  ] } }));
+  await page.goto('/explorer');
+  await page.getByRole('button', { name: 'How Followed has done' }).click();
+  const record = page.getByRole('dialog', { name: /Followed: since 2 Nov 2026/ });
+  await expect(record).toContainText('6.5');
+  await expect(record).toContainText('2.1');
+  await expect(record.getByRole('row', { name: /Example Foods/ })).toContainText('13');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  await page.getByLabel('Name for this screen').fill('New one');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => saved?.tickers).toEqual(['EXAMPLE.NS']);  // untracked listings have no price to follow
+});
+
 test('an IPO can be analysed with a clear call, pros and cons', async ({ page }) => {
   await signedIn(page);
   await page.route('**/api/v1/market/events', route => route.fulfill({ json: {
