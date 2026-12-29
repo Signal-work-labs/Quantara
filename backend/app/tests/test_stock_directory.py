@@ -297,6 +297,12 @@ async def test_screener_filters_and_sorts_on_fundamentals(client, db_session):
     assert best_return[:3] == ["QUAL.NS", "SLOW.NS", "LEVER.NS"] and best_return[3] == "NODATA.NS"  # no data sorts last
     assert (await client.get("/api/v1/stocks/search?sort=drop_table", headers=headers)).status_code == 422
 
+    # Strength: the share of tracked NSE stocks (with a 1-year return) each one beat, 0-100
+    rows = {r["ticker"]: r["strength"] for r in (await client.get("/api/v1/stocks/search?sort=-strength", headers=headers)).json()["stocks"]}
+    assert list(rows) == ["QUAL.NS", "SLOW.NS", "LEVER.NS"] and rows == {"QUAL.NS": 100, "SLOW.NS": 50, "LEVER.NS": 0}
+    assert await tickers("strength_min=50&sort=-strength") == ["QUAL.NS", "SLOW.NS"]
+    assert (await client.get("/api/v1/stocks/search?strength_min=101", headers=headers)).status_code == 422
+
     qual = await db_session.get(Stock, "QUAL.NS")
     qual.roce_pct, qual.revenue_cagr_3y_pct, qual.promoter_change_pp = 31.0, 14.0, 1.5
     await db_session.commit()

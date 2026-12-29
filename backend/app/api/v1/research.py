@@ -74,6 +74,7 @@ class StockSearchItem(BaseModel):
     exchange: str | None = None
     tracked: bool = True  # False: directory-only, no price or scores until someone opens it
     call: str | None = None  # Buy / Hold / Avoid from the stock's numbers (moderate profile, no signals)
+    strength: int | None = None  # 0-100: share of tracked NSE stocks this one beat over the past year
 
 
 def _currency(ticker: str) -> str:
@@ -206,6 +207,7 @@ async def search_stocks(
     profit_margin_min: float | None = None,
     dividend_yield_min: float | None = None,
     return_1y_min: float | None = None,
+    strength_min: Annotated[int | None, Query(ge=0, le=100)] = None,
     roce_min: float | None = None,
     revenue_cagr_3y_min: float | None = None,
     profit_cagr_3y_min: float | None = None,
@@ -225,7 +227,7 @@ async def search_stocks(
     sector: str | None = None,
     industry: str | None = None,
     formula: Annotated[str | None, Query(max_length=300, description="e.g. roe > 15 and pe < 20; see /stocks/formula-fields")] = None,
-    sort: Annotated[str | None, Query(pattern=r"^-?(ticker|market_cap|pe|roe|roce|revenue_growth|revenue_cagr_3y|profit_cagr_3y|profit_margin|dividend_yield|return_1y|promoter|promoter_change|risk|rsi|turnover|from_high)$")] = None,
+    sort: Annotated[str | None, Query(pattern=r"^-?(ticker|market_cap|pe|roe|roce|revenue_growth|revenue_cagr_3y|profit_cagr_3y|profit_margin|dividend_yield|return_1y|promoter|promoter_change|risk|rsi|turnover|from_high|strength)$")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
     track: bool = False,
@@ -304,6 +306,17 @@ async def search_stocks(
             else_=None,
         )
 
+    # 1-year return as a percentile among tracked NSE stocks (the relative-strength rating idea), ranked over the whole
+    # list in one window pass; joined only to sort or filter by it
+    nse_return = metric("return_1y_pct")
+    strength_q = select(Stock.ticker.label("ticker"),
+                        func.round(func.percent_rank().over(order_by=nse_return) * 100).label("strength")
+                        ).where(Stock.ticker.like("%.NS"), nse_return.is_not(None)).subquery()
+    by_strength = strength_min is not None or (sort or "").lstrip("-") == "strength"
+    if by_strength:
+        stmt = stmt.join(strength_q, strength_q.c.ticker == Stock.ticker)
+    if strength_min is not None:
+        stmt = stmt.where(strength_q.c.strength >= strength_min)
     if query:
         stmt = stmt.where(or_(Stock.ticker.ilike(f"%{query}%"), Stock.name.ilike(f"%{query}%")))
     if pe_min is not None:
@@ -344,6 +357,7 @@ async def search_stocks(
         "roce": metric("roce_pct"), "revenue_cagr_3y": metric("revenue_cagr_3y_pct"), "profit_cagr_3y": metric("profit_cagr_3y_pct"),
         "promoter": Stock.promoter_pct, "promoter_change": metric("promoter_change_pp"),
         "rsi": Stock.rsi_14, "turnover": Stock.turnover_1d, "from_high": Stock.from_high_52w_pct,
+        "strength": strength_q.c.strength,
     }
     if formula:
         try:
@@ -359,7 +373,7 @@ async def search_stocks(
             or (sort or "").lstrip("-") == "turnover":
         stmt = stmt.where(or_(Stock.ticker.ilike("%.NS"), Stock.ticker.ilike("%.BO")))
     data_filters = (pe_min, pe_max, beta_min, beta_max, risk_min, risk_max, signals, roe_min, debt_to_equity_max,
-                    revenue_growth_min, profit_margin_min, dividend_yield_min, return_1y_min, roce_min,
+                    revenue_growth_min, profit_margin_min, dividend_yield_min, return_1y_min, strength_min, roce_min,
                     revenue_cagr_3y_min, profit_cagr_3y_min, promoter_min, promoter_change_min, rsi_min, rsi_max,
                     sma50_gap_min, sma50_gap_max, sma200_gap_min, sma200_gap_max, from_high_min, from_low_max,
                     turnover_min_cr, market_cap_min_cr, market_cap_max_cr, sector, industry, formula)
@@ -380,6 +394,11 @@ async def search_stocks(
     db_stocks = result.scalars().all()
 
     response_items = [to_search_item(stock) for stock in db_stocks]
+    if nse := [i.ticker for i in response_items if i.ticker.endswith(".NS")]:
+        scores = dict((await db.execute(select(strength_q.c.ticker, strength_q.c.strength)
+                                        .where(strength_q.c.ticker.in_(nse)))).tuples().all())
+        for item in response_items:
+            item.strength = int(scores[item.ticker]) if scores.get(item.ticker) is not None else None
 
     if not ranked:
         q = (query or "").strip().upper()

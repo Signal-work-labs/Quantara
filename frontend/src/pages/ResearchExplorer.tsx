@@ -51,6 +51,7 @@ const FUNDAMENTALS = [
     { key: "profit_margin_min", label: "Min profit margin %" },
     { key: "dividend_yield_min", label: "Min dividend yield %" },
     { key: "return_1y_min", label: "Min 1-year return %" },
+    { key: "strength_min", label: "Min strength (0–100, NSE)" },
     { key: "promoter_min", label: "Min promoter holding %" },
     { key: "promoter_change_min", label: "Min promoter change (pts)" },
     { key: "rsi_min", label: "Min RSI (14)" },
@@ -89,6 +90,7 @@ const SORTS = [
     { value: "-promoter_change", label: "Promoter change" },
     { value: "-revenue_growth", label: "Revenue growth" },
     { value: "-return_1y", label: "1-year return" },
+    { value: "-strength", label: "Strength (1-year rank, NSE)" },
     { value: "-dividend_yield", label: "Dividend yield" },
     { value: "-turnover", label: "Traded value (last session)" },
     { value: "-from_high", label: "Closest to 52-week high" },
@@ -287,6 +289,7 @@ export default function ResearchExplorer() {
             profit_margin_pct: r.profit_margin_pct ?? "",
             dividend_yield_pct: r.dividend_yield_pct ?? "",
             return_1y_pct: r.return_1y_pct ?? "",
+            strength: r.strength ?? "",
             roce_pct: r.roce_pct ?? "",
             revenue_cagr_3y_pct: r.revenue_cagr_3y_pct ?? "",
             profit_cagr_3y_pct: r.profit_cagr_3y_pct ?? "",
@@ -511,6 +514,7 @@ export default function ResearchExplorer() {
                                 <Th numeric><Term name="roe" /></Th><Th numeric><Term name="roce" /></Th>
                                 <Th numeric><Tip label="Change in promoter holding from the previous quarter"><span className="underline decoration-dotted underline-offset-4">Promoter Δ</span></Tip></Th>
                                 <Th numeric>1Y return</Th>
+                                <Th numeric><Term name="strength" /></Th>
                                 <Th numeric><Term name="rsi" /></Th>
                                 <Th numeric>From 52w high</Th>
                                 <Th numeric><Tip label="Traded value in the last session"><span className="underline decoration-dotted underline-offset-4">Traded</span></Tip></Th>
@@ -541,6 +545,7 @@ export default function ResearchExplorer() {
                                         <Td numeric className="text-muted-foreground">{pct1(row.roce_pct)}</Td>
                                         <Td numeric>{row.promoter_change_pp == null ? "—" : <span className={row.promoter_change_pp > 0 ? "text-q-risk-low" : row.promoter_change_pp < 0 ? "text-q-risk-high" : ""}>{row.promoter_change_pp > 0 ? "+" : ""}{row.promoter_change_pp.toFixed(2)} pts</span>}</Td>
                                         <Td numeric>{row.return_1y_pct == null ? "—" : <Change value={row.return_1y_pct} />}</Td>
+                                        <Td numeric className="text-muted-foreground">{row.strength ?? "—"}</Td>
                                         <Td numeric className={row.rsi_14 == null ? "text-muted-foreground" : row.rsi_14 >= 70 ? "text-q-risk-high" : row.rsi_14 <= 30 ? "text-q-risk-low" : "text-muted-foreground"}>{row.rsi_14 == null ? "—" : Math.round(row.rsi_14)}</Td>
                                         <Td numeric className="text-muted-foreground">{pct1(row.from_high_52w_pct)}</Td>
                                         <Td numeric className="whitespace-nowrap text-muted-foreground">{row.turnover_1d == null ? "—" : traded(row.turnover_1d, row.ticker)}</Td>

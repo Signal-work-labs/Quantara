@@ -20,6 +20,8 @@ export interface StockSearchItem {
     profit_margin_pct?: number | null
     dividend_yield_pct?: number | null
     return_1y_pct?: number | null
+    /** 0-100: share of tracked NSE stocks this one beat over the past year */
+    strength?: number | null
     roce_pct?: number | null
     revenue_cagr_3y_pct?: number | null
     profit_cagr_3y_pct?: number | null

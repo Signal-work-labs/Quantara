@@ -457,7 +457,7 @@ test('technical presets send their filters and the table shows RSI and traded va
     seen.push(new URL(route.request().url()).searchParams);
     return route.fulfill({ json: { total_count: 1, stocks: [{
       ticker: 'HOT.NS', name: 'Hot Ltd', price: '₹100.00', cap: '₹1,000 Cr', risk: 50, signal: 'Neutral', status: 'up',
-      pe: 20, beta: 1, rsi_14: 76.4, from_high_52w_pct: -1.2, turnover_1d: 9.5e9, tracked: true,
+      pe: 20, beta: 1, rsi_14: 76.4, from_high_52w_pct: -1.2, turnover_1d: 9.5e9, tracked: true, strength: 87,
     }] } });
   });
   await page.goto('/explorer');
@@ -467,6 +467,7 @@ test('technical presets send their filters and the table shows RSI and traded va
   await expect(row).toContainText('76');
   await expect(row).toContainText('-1.2%');
   await expect(row).toContainText('₹950 Cr');
+  await expect(row.getByRole('cell').nth(await page.getByRole('columnheader').filter({ hasText: 'Strength' }).evaluate(th => th.cellIndex))).toHaveText('87');
 });
 
 test('markets lists the most traded stocks', async ({ page }) => {
