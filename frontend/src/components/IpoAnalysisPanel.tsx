@@ -8,6 +8,8 @@ interface IpoAnalysis {
         company: string | null; industry: string | null; price_range: string | null; lot: string | null
         fresh_issue_crore: number | null; offer_for_sale_crore: number | null; offer_for_sale_share: number | null
         subscription: Record<string, number>; rhp_url: string | null
+        /** From the prospectus read (when already done), so the model doesn't work out the P/E itself. */
+        valuation_worked_out?: { pe_at_upper_price: number; peers_median_pe: number | null; peers_with_pe: number; period: string | null }
     }
     summary: string; financials: string; valuation: string
     pros: string[]; cons: string[]
@@ -23,10 +25,11 @@ const TONE: Record<string, string> = {
 const SUBSCRIPTION = [["qib", "Institutions (QIB)"], ["nii", "HNI (NII)"], ["retail", "Retail"], ["employee", "Employees"], ["total", "Total"]]
 
 /** AI analysis of one NSE IPO: call, pros and cons, from issue data and the prospectus. */
-export default function IpoAnalysisPanel({ symbol, series }: { symbol: string; series: "EQ" | "SME" }) {
+export default function IpoAnalysisPanel({ symbol, series, filingId }: { symbol: string; series: "EQ" | "SME"; filingId?: string | null }) {
     const { data, isLoading, isError, error } = useQuery({
         queryKey: ["ipoAnalysis", symbol, series],
-        queryFn: async () => (await apiClient.get<IpoAnalysis>(`/market/ipos/${encodeURIComponent(symbol)}/analysis`, { params: { series } })).data,
+        queryFn: async () => (await apiClient.get<IpoAnalysis>(`/market/ipos/${encodeURIComponent(symbol)}/analysis`,
+            { params: { series, filing_id: filingId ?? undefined } })).data,
         staleTime: 60 * 60 * 1000,
         retry: false,
     })
@@ -35,6 +38,7 @@ export default function IpoAnalysisPanel({ symbol, series }: { symbol: string; s
 
     const { issue } = data
     const subs = SUBSCRIPTION.filter(([k]) => issue.subscription[k] !== undefined)
+    const worked = issue.valuation_worked_out
     return (
         <div className="space-y-4 text-sm">
             <div className="flex flex-wrap items-center gap-3">
@@ -59,7 +63,10 @@ export default function IpoAnalysisPanel({ symbol, series }: { symbol: string; s
             {(data.financials || data.valuation) && (
                 <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {data.financials && <div><dt className="font-semibold text-foreground">Financials</dt><dd className="text-muted-foreground">{data.financials}</dd></div>}
-                    {data.valuation && <div><dt className="font-semibold text-foreground">Valuation</dt><dd className="text-muted-foreground">{data.valuation}</dd></div>}
+                    {data.valuation && <div><dt className="font-semibold text-foreground">Valuation</dt><dd className="text-muted-foreground">
+                        {worked && <span className="block font-medium text-foreground">P/E {worked.pe_at_upper_price.toFixed(1)} at the upper price{worked.period ? ` (${worked.period} EPS)` : ""}
+                            {worked.peers_median_pe !== null && `, against ${worked.peers_median_pe.toFixed(1)} for its ${worked.peers_with_pe} listed peers' median`}: worked out from the prospectus, not by the AI.</span>}
+                        {data.valuation}</dd></div>}
                 </dl>
             )}
             <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">

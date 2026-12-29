@@ -245,11 +245,12 @@ test('an IPO can be analysed with a clear call, pros and cons', async ({ page })
   await signedIn(page);
   await page.route('**/api/v1/market/events', route => route.fulfill({ json: {
     earnings: [], corporate_actions: [],
-    ipos: [{ symbol: 'STEEL', company: 'Steel Co Limited', status: 'Open', start_date: '2026-11-10', end_date: '2026-11-12', listing_date: null, price: 'Rs.78 to Rs.82', segment: 'EQ', subscribed_times: 3.2 }],
+    ipos: [{ symbol: 'STEEL', company: 'Steel Co Limited', status: 'Open', start_date: '2026-11-10', end_date: '2026-11-12', listing_date: null, price: 'Rs.78 to Rs.82', segment: 'EQ', subscribed_times: 3.2, filing_id: '106002' }],
   } }));
   let asked = '';
   await page.route('**/api/v1/market/ipos/STEEL/analysis**', route => { asked = route.request().url(); return route.fulfill({ json: {
-    issue: { company: 'Steel Co Limited', industry: 'Steel', price_range: 'Rs. 78 to Rs. 82', lot: '182 Equity Shares', fresh_issue_crore: 183.06, offer_for_sale_crore: null, offer_for_sale_share: 0, subscription: { qib: 35.5, total: 60.8 }, rhp_url: 'https://nsearchives.nseindia.com/content/ipo/RHP_STEEL.zip' },
+    issue: { company: 'Steel Co Limited', industry: 'Steel', price_range: 'Rs. 78 to Rs. 82', lot: '182 Equity Shares', fresh_issue_crore: 183.06, offer_for_sale_crore: null, offer_for_sale_share: 0, subscription: { qib: 35.5, total: 60.8 }, rhp_url: 'https://nsearchives.nseindia.com/content/ipo/RHP_STEEL.zip',
+      valuation_worked_out: { pe_at_upper_price: 20, peers_median_pe: 32, peers_with_pe: 2, period: 'Fiscal 2026' } },
     summary: 'Makes coated steel.', financials: 'Revenue up 20% a year.', valuation: '19.5x vs peers at 28x.',
     pros: ['Institutions bid 35.5x their quota'], cons: ['Cyclical demand'],
     recommendation: 'Apply', reasoning: 'Cheaper than peers with strong demand.', confidence: 72, read_prospectus: true,
@@ -265,7 +266,9 @@ test('an IPO can be analysed with a clear call, pros and cons', async ({ page })
   await expect(page.getByText('Institutions bid 35.5x their quota')).toBeVisible();
   await expect(page.getByText('Qualified', { exact: false })).toHaveCount(0);
   await expect(page.getByText('Institutions (QIB) 35.5x · Total 60.8x')).toBeVisible();
+  await expect(page.getByText("P/E 20.0 at the upper price (Fiscal 2026 EPS), against 32.0 for its 2 listed peers' median")).toBeVisible();
   expect(asked).toContain('series=EQ');
+  expect(asked).toContain('filing_id=106002');  // so a cached prospectus read gives the P/E
 });
 
 

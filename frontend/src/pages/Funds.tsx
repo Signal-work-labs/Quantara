@@ -37,7 +37,7 @@ export default function Funds() {
     const q = useDeferredValue(query.trim())
     // group counts don't depend on the group filter, so the last answer's (kept while the next loads) list every type
     const [groups, setGroups] = useState<FundExplorer["groups"]>([])
-    const types = fundTypes(groups).filter(t => horizon === null || t.horizon === horizon)
+    const types = fundTypes(groups).filter(t => horizon === null || t.horizons.includes(horizon))
     const type = types.find(t => t.id === typeId)
     // a period with no matching types asks for a group that doesn't exist, so the list is empty rather than everything
     const group = type ? type.groups.join("|") : horizon ? types.flatMap(t => t.groups).join("|") || "-" : null

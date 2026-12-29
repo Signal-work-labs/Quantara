@@ -9,6 +9,7 @@ import asyncio
 import io
 import json
 import re
+import statistics
 import zipfile
 from typing import Any
 from urllib.parse import urlparse
@@ -175,8 +176,10 @@ Use only the data given. Do not invent numbers. If something isn't in the data, 
 Weigh: business quality and growth, profitability, valuation at the upper price band against listed
 peers (from the basis-for-price section), what the money is used for, how much is existing holders
 selling, demand by investor type, and the main risks.
-The prospectus often prints the price as [●]; when the latest EPS is in the data, compute the P/E at
-the upper end of the price band (upper price / EPS) yourself and compare it with the peers' P/E.
+When the issue data has "valuation_worked_out" (P/E at the upper price on the prospectus's own EPS,
+and the listed peers' median P/E), use those figures as given. Otherwise, when the latest EPS is in
+the data, compute the P/E at the upper end of the price band (upper price / EPS) and compare it with
+the peers' P/E. The prospectus often prints the price as [●].
 
 Return JSON:
 {
@@ -217,13 +220,35 @@ def _merge(first: list[str], second: Any) -> list[str]:
     return out[:8]
 
 
-async def analyze_ipo(symbol: str, series: str) -> dict:
-    """Full analysis; raises LookupError when NSE has no such issue, RuntimeError when the AI fails."""
+def _printed(value: Any) -> float | None:
+    """A figure as a prospectus prints it: "1,234.50" -> 1234.5, "(3.09)" -> -3.09."""
+    text = str(value or "").replace(",", "").strip()
+    return _num(f"-{text[1:-1]}" if text.startswith("(") and text.endswith(")") else text)
+
+
+def worked_out_valuation(price_range: str | None, facts: dict) -> dict | None:
+    """P/E at the upper price on the prospectus's basic EPS, and the listed peers' median P/E (both from the
+    grounded prospectus read); None without a price or a positive EPS."""
+    prices = [float(p) for p in re.findall(r"\d+(?:\.\d+)?", (price_range or "").replace(",", ""))]
+    eps = _printed((facts.get("eps") or {}).get("basic"))
+    if not prices or eps is None or eps <= 0:
+        return None
+    pes = [pe for p in facts.get("peers") or [] if (pe := _printed(p.get("pe"))) and pe > 0]
+    return {"upper_price": max(prices), "basic_eps": eps, "period": (facts.get("eps") or {}).get("period"),
+            "pe_at_upper_price": round(max(prices) / eps, 1),
+            "peers_median_pe": round(statistics.median(pes), 1) if pes else None, "peers_with_pe": len(pes)}
+
+
+async def analyze_ipo(symbol: str, series: str, prospectus_facts: dict | None = None) -> dict:
+    """Full analysis; raises LookupError when NSE has no such issue, RuntimeError when the AI fails.
+    `prospectus_facts` (the SEBI prospectus read, when already cached) gives the P/E instead of the model."""
     detail = await nse_market.nse_json(DETAIL_PATH.format(symbol=symbol, series=series), DETAIL_TTL)
     if not isinstance(detail, dict) or not detail.get("issueInfo"):
         raise LookupError(f"NSE has no IPO details for {symbol}")
     issue = parse_issue(detail)
     sections = await fetch_rhp_sections(issue["rhp_url"])
+    if prospectus_facts and (worked := worked_out_valuation(issue.get("price_range"), prospectus_facts)):
+        issue["valuation_worked_out"] = worked
     ai = await llm_analysis(issue, sections)
     rule_pros, rule_cons = issue_pros_cons(issue)
     recommendation = ai.get("recommendation") if ai.get("recommendation") in RECOMMENDATIONS else None

@@ -597,8 +597,10 @@ async def get_ipo_analysis(
     current_user: CurrentUser,
     redis: RedisClient,
     series: Literal["EQ", "SME"] = Query("EQ"),
+    filing_id: str | None = Query(None, pattern=r"^\d{3,9}$"),
 ) -> IpoAnalysisResponse:
-    """Pros, cons and Apply / Apply for listing gains / Avoid for one NSE IPO (cached for 6 hours)."""
+    """Pros, cons and Apply / Apply for listing gains / Avoid for one NSE IPO (cached for 6 hours). With the issue's
+    SEBI `filing_id`, an already-read prospectus gives the P/E (never a new read: that's another paid call)."""
     import json
 
     from app.services.ipo_analysis import analyze_ipo
@@ -611,7 +613,8 @@ async def get_ipo_analysis(
         return IpoAnalysisResponse(**json.loads(cached), cached=True)
     await enforce_rate_limit(redis, f"ipo-analysis:{current_user['id']}", IPO_ANALYSES_PER_HOUR, 3600)
     try:
-        result = await analyze_ipo(symbol, series)
+        facts = await redis.get(f"ipo-prospectus:v2:{filing_id}") if filing_id else None
+        result = await analyze_ipo(symbol, series, json.loads(facts) if facts else None)
     except LookupError as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail=str(e)) from e
     except RuntimeError as e:
