@@ -81,7 +81,7 @@ main { padding-bottom: 4rem; }
 }
 .home-note { margin: .75rem 0 0; font-size: .875rem; color: hsl(var(--muted-foreground)); }
 .home-demo { margin: 0; min-width: 0; }
-.home-demo-frame {
+.home-demo-frame, .walkthrough-frame {
   padding: .625rem; background: hsl(var(--accent)); border: 1px solid hsl(var(--primary) / .22);
   border-radius: .875rem;
 }
@@ -155,6 +155,7 @@ main { padding-bottom: 4rem; }
   .story-plan { grid-template-columns: minmax(0, .8fr) minmax(0, 1.55fr); }
 }
 
+.home-walkthrough { border-top: 1px solid hsl(var(--border)); padding-top: 1.75rem; max-width: 960px; }
 .home-tools { border-top: 1px solid hsl(var(--border)); padding-top: 1.75rem; scroll-margin-top: 1rem; }
 .home-tools-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .375rem 1.25rem; justify-content: space-between; }
 .home-tools h2 { font-size: clamp(1.375rem, 2.6vw, 1.75rem); letter-spacing: -.02em; }
