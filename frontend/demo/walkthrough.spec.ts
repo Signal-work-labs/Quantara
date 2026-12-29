@@ -3,11 +3,13 @@
  *   SITE=https://<your domain> node_modules/.bin/playwright test -c demo/live.config.ts demo/walkthrough.spec.ts
  * Writes a 1920x1080 WebM to demo/out/ and a still per step to demo/out/walk/. The site's address comes only from SITE.
  *
- * Captions carry the story (no sound). Kosh's answer is replayed, so no AI is called. The demo
+ * Narrated (macOS only; see demo/narration/): python3 demo/narration/voice.py, then record with
+ *   NARRATION=demo/out/voice/durs.json, then python3 demo/narration/mix.py demo/out/<video>.webm demo/out/walk/timings.json out.mp4
+ * Without NARRATION, captions carry the story (no sound). Kosh's answer is replayed, so no AI is called. The demo
  * account is read-only on the server, so nothing in it changes. Buy/Hold/Avoid labels on real stocks are blurred: a published
  * video shouldn't read as a call on a real company.
  */
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { test, type Locator, type Page } from '@playwright/test'
 
 const SITE = process.env.SITE ?? ''
@@ -209,6 +211,8 @@ const STEPS: Step[] = [
     } },
     { chip: 'Markets', title: 'Filings', text: 'Company announcements to the exchange, by day and by type, each with its PDF.', run: async page => {
         await go(page, 'Filings', 'Filings', '/filings')
+        await click(page, page.getByRole('radio', { name: '7 days' }).or(page.getByRole('button', { name: '7 days' })).or(page.getByRole('tab', { name: '7 days' })).first())
+        await page.waitForTimeout(1500)
         await click(page, page.getByRole('button', { name: /^Outcome of Board Meeting/ }).first())
         await page.waitForTimeout(1200)
     } },
@@ -395,8 +399,15 @@ async function card(page: Page, title: string, lines: string[], ms: number) {
     await page.evaluate(() => document.getElementById('walk-title')?.remove())
 }
 
+// NARRATION: a JSON of clip lengths in seconds ({ durs: { intro, '01'…, outro } }); each step is held until its clip ends,
+// and the time each clip should start is written to demo/out/walk/timings.json for mixing
+const VOICE: Record<string, number> = process.env.NARRATION ? JSON.parse(readFileSync(process.env.NARRATION, 'utf8')).durs : {}
+const said = (key: string) => (VOICE[key] ?? 0) * 1000 + (VOICE[key] ? 700 : 0)
+
 test('full walkthrough', async ({ page }) => {
     test.skip(!SITE, 'set SITE to the site to record')
+    const t0 = Date.now(), timings: { key: string; at: number }[] = []
+    const mark = (key: string) => timings.push({ key, at: (Date.now() - t0) / 1000 })
     test.setTimeout(20 * 60_000)
     mkdirSync('demo/out/walk', { recursive: true })
     await overlay(page)
@@ -404,6 +415,12 @@ test('full walkthrough', async ({ page }) => {
     await page.route('**/api/v1/chat/stream', async route => {
         await new Promise(r => setTimeout(r, 1500))
         await route.fulfill({ body: kosh, contentType: 'text/plain' })
+    })
+    // The demo is on the free plan, where Kosh is locked; the video shows it (with the replayed answer above)
+    await page.route('**/api/v1/users/me', async route => {
+        const res = await route.fetch()
+        const me = await res.json().catch(() => null)
+        await route.fulfill(me && Array.isArray(me.features) ? { response: res, json: { ...me, features: [...new Set([...me.features, 'kosh'])] } } : { response: res })
     })
     // The demo has no saved goals and can't save any: show two made-up ones
     const year = (n: number) => `${new Date().getFullYear() + n}-06-01`
@@ -415,21 +432,26 @@ test('full walkthrough', async ({ page }) => {
 
     await page.goto(`${SITE}/login`)
     await page.evaluate(() => localStorage.removeItem('walk-bar'))
+    mark('intro')
     await card(page, 'Quantara', ['A walkthrough of every page, from signing in to signing out.',
         'The investor shown is the made-up demo account. Kosh\'s answer is replayed, and Buy, Hold and Avoid labels on real stocks are blurred.',
-        'Research and learning, not financial advice.'], 6000)
+        'Research and learning, not financial advice.'], Math.max(6000, said('intro')))
 
-    for (const s of STEPS) {
+    for (const [i, s] of STEPS.entries()) {
         done += 1
+        const key = String(i + 1).padStart(2, '0')
         await bar(page, s.chip, s.title, s.text)
+        mark(key)
         const t = Date.now()
         const ran = await s.run(page).catch((e: Error) => { failed.push(`${done} ${s.title}: ${e.message.split('\n')[0]}`) })
-        if (ran === false) { total -= 1; done -= 1; continue }
+        if (ran === false) { total -= 1; done -= 1; timings.pop(); continue }
         await bar(page, s.chip, s.title, s.text)  // a page load clears the bar; put it back
         await page.screenshot({ path: `demo/out/walk/${String(done).padStart(2, '0')}.png` })
-        await page.waitForTimeout(Math.max(1200, (s.hold ?? 2800) - (Date.now() - t) / 3))
+        await page.waitForTimeout(Math.max(1200, (s.hold ?? 2800) - (Date.now() - t) / 3, said(key) - (Date.now() - t)))
     }
     await ring(page, null)
     console.log(failed.length ? `steps that failed:\n${failed.join('\n')}` : 'every step ran')
-    await card(page, 'Quantara', ['Try the demo from the sign-in page, no account needed.', 'Research and learning, not financial advice.'], 4000)
+    mark('outro')
+    await card(page, 'Quantara', ['Try the demo from the sign-in page, no account needed.', 'Research and learning, not financial advice.'], Math.max(4000, said('outro')))
+    writeFileSync('demo/out/walk/timings.json', JSON.stringify(timings))
 })
