@@ -21,7 +21,7 @@ async def test_explorer_filters_sorts_and_compares_with_peers(client, db_session
         *mids,
         fund(700010, "Example Mid 0 Fund - Regular Plan - Growth", r3=9.0),
         fund(700011, "Example Mid 0 Fund - Direct Plan - IDCW", r3=10.0),  # payout option: left out
-        fund(700012, "New Mid Fund - Direct Plan - Growth", nav=11.0, prev=10.0, r3=99.0, returns_as_of=today - timedelta(days=1)),  # unverified old return
+        fund(700012, "New Mid Fund - Direct Plan - Growth", nav=11.0, prev=10.0, r3=99.0, returns_as_of=today - timedelta(days=8)),  # too old a return
         fund(700013, "Example Liquid Fund - Direct Plan - Growth", "Debt Scheme - Liquid Fund", r3=6.5),
         fund(700014, "Closed Mid Fund - Direct Plan - Growth", r3=30.0, nav_date=today - timedelta(days=60)),
     ])

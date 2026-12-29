@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from math import isclose, isfinite
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utcnow
@@ -27,6 +27,9 @@ MFAPI = "https://api.mfapi.in/mf/{}"
 CHECK_EVERY = timedelta(days=7)
 RETRY_AFTER = timedelta(hours=2)
 MAX_RANK_NAV_AGE = timedelta(days=4)
+# mfapi.in's histories can trail AMFI's daily NAV file by days (they stopped at 24 Dec over Christmas 2026); a return
+# that recent is still a fair track record, so it counts, dated by the history's own last day
+SOURCE_LAG = timedelta(days=7)
 PER_PASS = 100  # funds fetched per background pass, so the price loop isn't held up
 PAUSE_SECONDS = 0.3
 MIN_PEERS = 5  # fewer funds than this with a track record: no verdict
@@ -93,7 +96,15 @@ def fund_rank_date() -> date:
 
 def verified_returns(fund: MutualFund, today: date | None = None) -> bool:
     today = today or fund_rank_date()
-    return fund.returns_as_of == fund.nav_date and today - MAX_RANK_NAV_AGE <= fund.nav_date <= today
+    return (fund.returns_as_of is not None and fund.nav_date - SOURCE_LAG <= fund.returns_as_of <= fund.nav_date
+            and today - MAX_RANK_NAV_AGE <= fund.nav_date <= today)
+
+
+def ranked_funds(today: date | None = None) -> ColumnElement[bool]:
+    """`verified_returns` as a query condition."""
+    today = today or fund_rank_date()
+    return and_(MutualFund.returns_as_of.between(MutualFund.nav_date - SOURCE_LAG, MutualFund.nav_date),
+                MutualFund.nav_date.between(today - MAX_RANK_NAV_AGE, today))
 
 
 def peer_median(fund: MutualFund, peers: Iterable[MutualFund]) -> tuple[int, float, int] | None:
@@ -149,15 +160,17 @@ async def refresh_fund_returns(db: AsyncSession, now: datetime | None = None, li
             except (httpx.HTTPError, ValueError) as e:
                 logger.warning(f"No NAV history for fund {fund.scheme_code}: {e}")
                 continue
+            if not history:
+                continue
+            last_day, last_nav = history[-1]
             if (
-                not history or history[-1][0] != fund.nav_date
-                or not isclose(history[-1][1], fund.nav, rel_tol=0, abs_tol=0.00005)
+                not fund.nav_date - SOURCE_LAG <= last_day <= fund.nav_date
+                or (last_day == fund.nav_date and not isclose(last_nav, fund.nav, rel_tol=0, abs_tol=0.00005))
                 or any(not isfinite(nav) or nav <= 0 for _, nav in history)
             ):
-                fund.returns_as_of = None
-                continue
+                continue  # keep the last good record; verified_returns drops it once it is too old
             fund.return_1y_pct, fund.return_3y_pct, fund.return_5y_pct = (cagr(history, y) for y in (1, 3, 5))
-            fund.returns_as_of = fund.nav_date
+            fund.returns_as_of = last_day
             updated += 1
             await asyncio.sleep(PAUSE_SECONDS)
     await db.commit()
