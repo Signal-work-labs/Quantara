@@ -39,7 +39,8 @@ test('a prospectus-only IPO opens its own page with dates, offer, peers, lots an
       price: 'Rs.100 to Rs.105', segment: 'Main board', subscribed_times: null, document_url: filing.document_url, analysable: false, filing_id: '106001' }] } }));
   await page.route('**/api/v1/market/ipos/filings/106001', route => route.fulfill({ json: filing }));
   await page.goto('/ipos');
-  await expect(page.getByRole('row', { name: /Example Foods Limited/ })).toContainText('₹100 to ₹105');
+  // a filed prospectus sits in its own section with just the filing date
+  await expect(page.getByRole('region', { name: 'Prospectus filed', exact: true }).getByRole('row', { name: /Example Foods Limited/ })).toContainText('19 Dec');
   await page.getByRole('link', { name: 'Example Foods Limited' }).click();
   await expect(page).toHaveURL(/\/ipos\/filing\/106001$/);
   await expect(page.getByRole('heading', { name: 'Example Foods Limited' })).toBeVisible();
@@ -113,6 +114,25 @@ test('an IPO offers a reminder only before it opens', async ({ page }) => {
     ipo('EXOPEN', 'Example Open Limited', 'Open', -1), ipo('EXSOON', 'Example Soon Limited', 'Upcoming', 3)] } }));
   await page.goto('/ipos');
   await expect(page.getByRole('row', { name: /Example Soon Limited/ }).getByRole('button', { name: 'Set reminder: Example Soon Limited IPO opens' })).toBeVisible();
-  await expect(page.getByRole('row', { name: /Example Open Limited/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Open now', exact: true }).getByRole('row', { name: /Example Open Limited/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Upcoming', exact: true }).getByRole('row', { name: /Example Soon Limited/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Recently listed', exact: true })).toHaveCount(0);  // empty stages are hidden
   await expect(page.getByRole('row', { name: /Example Open Limited/ }).getByRole('button', { name: /reminder/i })).toHaveCount(0);
+});
+
+test('a listed IPO links to its stock page and shows how the listing went', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [
+    { symbol: 'NEWCO', company: 'New Co Limited', status: 'Listed', start_date: '2026-12-15', end_date: '2026-12-17', listing_date: '2026-12-22',
+      price: 'Rs.400 to Rs.425', segment: 'EQ', subscribed_times: 12.5, document_url: null, analysable: false, filing_id: null }] } }));
+  await page.route('**/api/v1/market/ipos/listed', route => route.fulfill({ json: [
+    { symbol: 'NEWCO', company: 'New Co Limited', listing_date: '2026-12-22', issue_price: 425, listing_open: 509, listing_close: 503.8,
+      listing_gain_pct: 19.76, price: 480, return_pct: 12.94 }] }));
+  await page.goto('/ipos');
+  await expect(page.getByRole('region', { name: 'Recently listed', exact: true }).getByRole('row', { name: /New Co Limited/ })).toBeVisible();
+  await page.getByRole('link', { name: 'New Co Limited' }).click();
+  const trading = page.getByRole('region', { name: 'Now trading' });
+  await expect(trading).toContainText('19.76%');
+  await expect(trading.getByRole('link', { name: 'Open its stock page' })).toHaveAttribute('href', '/research/NEWCO.NS');
+  await expect(page.getByRole('button', { name: /reminder/i })).toHaveCount(0);
 });

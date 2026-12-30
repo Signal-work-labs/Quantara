@@ -1,12 +1,13 @@
 import { Link, useParams, useSearchParams } from "react-router-dom"
-import { ChevronLeft } from "lucide-react"
+import { ArrowRight, ChevronLeft } from "lucide-react"
 import IpoAnalysisPanel from "@/components/IpoAnalysisPanel"
 import LotCalculator from "@/components/LotCalculator"
 import { rupees, upperPrice } from "@/lib/ipo"
 import PageHeader from "@/components/PageHeader"
 import Panel from "@/components/Panel"
 import ReminderButton from "@/components/ReminderButton"
-import { ipoReminder, ipoSeries, useMarketEvents } from "@/hooks/useMarketEvents"
+import { Amount, Change } from "@/components/ui/data"
+import { ipoReminder, ipoSeries, useListedIpos, useMarketEvents } from "@/hooks/useMarketEvents"
 import { day } from "@/lib/format"
 
 /** One IPO: its dates and price, a reminder, and the AI read of the offer. */
@@ -21,11 +22,13 @@ export default function IpoDetail() {
         ["Opens", day(ipo.start_date)], ["Closes", day(ipo.end_date)], ["Lists", day(ipo.listing_date)],
         ["Price", rupees(ipo.price)], ["Segment", ipo.segment ?? "—"],
     ] : []
+    const listed = ipo?.status === "Listed" || ipo?.status === "New listing"
     return (
         <div className="mx-auto max-w-[1100px] space-y-6 p-4 md:p-6">
             <Link to="/ipos" className="inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline"><ChevronLeft className="size-4" aria-hidden="true" />All IPOs</Link>
             <PageHeader title={ipo?.company ?? symbol} description={`${symbol} · ${series === "SME" ? "SME" : "Mainboard"} IPO on NSE`}
                 actions={ipo && <ReminderButton event={ipoReminder(ipo)} />} />
+            {listed && <NowTrading symbol={ipo.symbol!} />}
             {ipo && (
                 <Panel id="ipo-facts" title="The issue" action={<span className="flex gap-4">
                     {ipo.filing_id && <Link to={`/ipos/filing/${ipo.filing_id}`} className="text-xs font-medium text-primary hover:underline">Checked facts from the prospectus</Link>}
@@ -52,5 +55,25 @@ export default function IpoDetail() {
                 </div>
             </Panel>
         </div>
+    )
+}
+
+/** A listed IPO is a stock now: link to its page, and how the listing went when NSE's listings archive has it. */
+function NowTrading({ symbol }: { symbol: string }) {
+    const { data } = useListedIpos()
+    const l = Array.isArray(data) ? data.find(x => x.symbol.toUpperCase() === symbol.toUpperCase()) : undefined
+    return (
+        <Panel id="ipo-trading" title="Now trading" description="This IPO has listed, so it trades like any other stock."
+            action={<Link to={`/research/${encodeURIComponent(symbol)}.NS`} className="inline-flex items-center gap-1 text-sm font-bold text-primary hover:underline">
+                Open its stock page<ArrowRight className="size-4" aria-hidden="true" /></Link>}>
+            {l && (
+                <dl className="grid grid-cols-2 gap-3 p-4 pt-3 sm:grid-cols-4">
+                    {([["Issue price", <Amount value={l.issue_price} />], ["Listing gain", <Change value={l.listing_gain_pct} arrow />],
+                       ["Price now", <Amount value={l.price} />], ["Return since", <Change value={l.return_pct} arrow />]] as const).map(([label, value]) => (
+                        <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="text-sm font-semibold text-foreground">{value}</dd></div>
+                    ))}
+                </dl>
+            )}
+        </Panel>
     )
 }
