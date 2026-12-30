@@ -751,7 +751,7 @@ async def get_formula_fields(current_user: CurrentUser) -> dict[str, str]:
 
 
 TEXT_SORTS = {"market_cap", "pe", "roe", "roce", "revenue_growth", "revenue_cagr_3y", "profit_cagr_3y", "profit_margin",
-              "dividend_yield", "return_1y", "promoter", "promoter_change", "risk", "rsi", "turnover", "from_high"}
+              "dividend_yield", "return_1y", "promoter", "promoter_change", "risk", "rsi", "turnover", "from_high", "strength"}
 TEXT_SCREENS_PER_HOUR = 30
 
 
