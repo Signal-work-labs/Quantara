@@ -22,13 +22,13 @@ export const useMarketEvents = () => useQuery({
 export const ipoSeries = (ipo: Pick<Ipo, 'segment'>) => ((ipo.segment ?? '').toUpperCase().includes('SME') ? 'SME' : 'EQ');
 const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-/** The IPO's next date worth a reminder: it opens, then closes, then lists. */
+/** A reminder for the day an upcoming IPO opens; none once it has opened. */
 export function ipoReminder(ipo: Ipo): ReminderInput | null {
     if (!ipo.symbol) return null;
     const name = ipo.company ?? ipo.symbol;
-    const next = ([[ipo.start_date, 'opens'], [ipo.end_date, 'closes'], [ipo.listing_date, 'lists']] as const)
-        .find(([d]) => d && d >= todayIst());
-    return next ? { ticker: ipo.symbol, kind: 'ipo', event_date: next[0]!, label: `${name} IPO ${next[1]}` } : null;
+    // Only before it opens: once bidding has started there's nothing to be reminded of (the reminder comes the afternoon before)
+    return ipo.start_date && ipo.start_date > todayIst()
+        ? { ticker: ipo.symbol, kind: 'ipo', event_date: ipo.start_date, label: `${name} IPO opens` } : null;
 }
 
 /** A listing of the last 90 days. issue_price is NSE's previous close on listing day (a demerger's base price). */
