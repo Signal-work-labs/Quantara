@@ -16,7 +16,7 @@ async def test_a_screen_in_words_comes_back_as_a_checked_formula(client, db_sess
     replies: list[dict | None] = []
 
     async def fake(text, fields, sorts, api_key):
-        assert "roe" in fields and "pe" in sorts  # the model is told the real field and sort names
+        assert "roe" in fields and "pe" in sorts and "strength" in sorts  # the real field and sort names
         return replies.pop(0)
 
     monkeypatch.setattr(screen_text, "formula_from_text", fake)
