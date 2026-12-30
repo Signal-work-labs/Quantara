@@ -60,7 +60,7 @@ test("static research pages have exact canonical, sourced educational copy and s
 test("every canonical public page has truthful branded social and structured metadata", () => {
     const xml = readFileSync("dist/sitemap.xml", "utf8")
     const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url))
-    assert.equal(urls.length, 22)
+    assert.equal(urls.length, 23)
     const origin = urls[0].origin
     const titles = new Set(), descriptions = new Set()
     const image = origin + "/site/media/quantara-share.jpg"
