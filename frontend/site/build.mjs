@@ -132,7 +132,7 @@ ${body}
 <footer class="foot">
   <div class="wrap">
     <p><strong>${BRAND}</strong> is for learning and research. Nothing here is investment advice or a recommendation to buy or sell. Market data may be delayed. Past returns don't predict future ones.</p>
-    <p><a href="/welcome/">Home</a> · <a href="/learn/">Learn</a> · <a href="${CALCULATOR_BASE}">Calculators</a> · <a href="${RESEARCH_BASE}">Research tools</a> · <a href="/login">Sign in</a></p>
+    <p><a href="/welcome/">Home</a> · <a href="/learn/">Learn</a> · <a href="${CALCULATOR_BASE}">Calculators</a> · <a href="${RESEARCH_BASE}">Research tools</a> · <a href="/learn/plans-and-access/">Plans and access</a> · <a href="/login">Sign in</a></p>
   </div>
 </footer>
 ${script === "research" ? '<script type="module" src="/site/research-client.js"></script>' : script ? '<script type="module" src="/site/calculators-client.js"></script>' : ""}
