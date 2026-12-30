@@ -103,3 +103,16 @@ test('recent listings show the issue price, listing gain and return since', asyn
   await expect(row).toContainText('19.76%');
   await expect(row).toContainText('12.94%');
 });
+
+test('an IPO offers a reminder only before it opens', async ({ page }) => {
+  await signedIn(page);
+  const day = (n: number) => new Date(Date.now() + n * 86400e3).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const ipo = (symbol: string, company: string, status: string, start: number) => ({ symbol, company, status, start_date: day(start), end_date: day(start + 2),
+    listing_date: day(start + 5), price: 'Rs.100 to Rs.105', segment: 'EQ', subscribed_times: null, document_url: null, analysable: false, filing_id: null });
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [
+    ipo('EXOPEN', 'Example Open Limited', 'Open', -1), ipo('EXSOON', 'Example Soon Limited', 'Upcoming', 3)] } }));
+  await page.goto('/ipos');
+  await expect(page.getByRole('row', { name: /Example Soon Limited/ }).getByRole('button', { name: 'Set reminder: Example Soon Limited IPO opens' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Example Open Limited/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Example Open Limited/ }).getByRole('button', { name: /reminder/i })).toHaveCount(0);
+});

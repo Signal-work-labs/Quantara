@@ -29,7 +29,8 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
                 {SECTIONS.map((s, i) => {
                     const active = s === current
                     const group = labels && s.group !== SECTIONS[i - 1]?.group ? s.group : null
-                    const open = labels && s.pages.length > 1 && (active || expandAll)
+                    // the current section opens to its pages; collapsed, they show as icons under it
+                    const open = s.pages.length > 1 && (active || (labels && expandAll))
                     const link = (
                         <Link to={s.href} aria-current={active && !open ? "page" : undefined}
                             className={cn("relative flex items-center gap-3 rounded-md px-2 py-2 text-sm transition-colors",
@@ -46,19 +47,22 @@ function SideNav({ path, labels, expandAll }: { path: string; labels: boolean; e
                             {group && <p className={cn("px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground", i > 0 && "pt-4")}>{group}</p>}
                             {labels ? link : <Tip label={s.name} side="right">{link}</Tip>}
                             {open && (
-                                <ul className="mb-2 ml-[19px] mt-0.5 space-y-0.5 border-l border-border pl-3">
+                                <ul className={cn("mb-2 mt-0.5 space-y-0.5", labels ? "ml-[19px] border-l border-border pl-3" : "border-t border-border pt-1")}>
                                     {s.pages.map(p => {
                                         const here = onPage(p.href, path) || (p === s.pages[0] && s.also?.some(a => onPage(a, path)))
-                                        return (
-                                            <li key={p.href}>
-                                                <Link to={p.href} aria-current={here ? "page" : undefined}
-                                                    className={cn("relative block rounded-md px-2 py-1.5 text-[13px] transition-colors",
-                                                        here ? "bg-accent/60 font-semibold text-accent-foreground before:absolute before:inset-y-1 before:-left-[13px] before:w-0.5 before:rounded before:bg-primary"
-                                                            : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
-                                                    {p.name}
-                                                </Link>
-                                            </li>
+                                        const sub = (
+                                            <Link to={p.href} aria-current={here ? "page" : undefined}
+                                                className={cn("relative flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] transition-colors hover:bg-muted",
+                                                    // the current page: a green bar only, no fill
+                                                    here ? "font-semibold text-foreground before:absolute before:inset-y-1 before:w-0.5 before:rounded before:bg-primary"
+                                                        : "text-muted-foreground hover:text-foreground",
+                                                    here && (labels ? "before:-left-[13px]" : "before:-left-2"),
+                                                    !labels && "justify-center")}>
+                                                <p.icon className={cn("size-4 shrink-0", here && "text-primary")} aria-hidden="true" />
+                                                {labels ? p.name : <span className="sr-only">{p.name}</span>}
+                                            </Link>
                                         )
+                                        return <li key={p.href}>{labels ? sub : <Tip label={p.name} side="right">{sub}</Tip>}</li>
                                     })}
                                 </ul>
                             )}

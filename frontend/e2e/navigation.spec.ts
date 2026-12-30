@@ -34,10 +34,12 @@ test('the sidebar has six sections and opens the current one to its pages', asyn
   await expect(page.getByRole('dialog', { name: 'Kosh, research assistant' })).toBeVisible();
   await page.getByRole('button', { name: 'Close assistant' }).click();
 
-  // Collapsing keeps every section reachable, by icon
+  // Collapsing keeps every section reachable, by icon, and the current section's pages too
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await expect(nav.getByRole('link', { name: 'Markets' })).toBeVisible();
-  await expect(nav.getByRole('link', { name: 'Find stocks' })).toHaveCount(0);
+  await expect(nav.getByRole('link', { name: 'Find stocks' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Find stocks' }).locator('svg')).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Monthly plan' })).toHaveCount(0);
 });
 
 test.describe('phone', () => {
