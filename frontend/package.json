@@ -41,7 +41,7 @@
     "react-router-dom": "^7.18.8",
     "read-excel-file": "9.3.30",
     "recharts": "^3.7.0",
-    "tailwind-merge": "^3.4.1",
+    "tailwind-merge": "^3.7.3",
     "tailwindcss-animate": "^1.0.7"
   },
   "devDependencies": {
