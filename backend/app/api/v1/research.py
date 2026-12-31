@@ -642,12 +642,16 @@ class PriceHistoryResponse(BaseModel):
 
 # range -> (yfinance period, interval); weekly bars keep 5Y responses small
 _HISTORY_RANGES: dict[str, tuple[str, str]] = {
+    "1D": ("1d", "5m"),  # the latest session; Yahoo keeps 5-minute bars for 60 days
+    "5D": ("5d", "15m"),
     "1M": ("1mo", "1d"),
     "6M": ("6mo", "1d"),
     "1Y": ("1y", "1d"),
     "5Y": ("5y", "1wk"),
 }
 _HISTORY_TTL_SECONDS = 15 * 60
+_INTRADAY_TTL_SECONDS = 2 * 60
+INTRADAY = {"1D", "5D"}
 _history_cache: dict[tuple[str, str], tuple[float, list[PricePoint]]] = {}
 
 
@@ -660,9 +664,10 @@ def _download_history(ticker: str, range_: str) -> list[PricePoint]:
         return []
     frame = frame.dropna(subset=["Close"])
     col = {k: frame[k] if k in frame else None for k in ("Open", "High", "Low", "Volume")}
+    fmt = "%Y-%m-%dT%H:%M" if range_ in INTRADAY else "%Y-%m-%d"  # intraday: the exchange's local time
     return [
         PricePoint(
-            date=ts.strftime("%Y-%m-%d"), close=round(float(close), 4),
+            date=ts.strftime(fmt), close=round(float(close), 4),
             **{k.lower(): _num(c[ts]) if c is not None else None for k, c in col.items()},
         )
         for ts, close in frame["Close"].items()
@@ -791,15 +796,15 @@ async def screen_from_text(body: TextScreenRequest, current_user: CurrentUser, r
 async def get_price_history(
     ticker: str,
     current_user: CurrentUser,
-    range: Annotated[Literal["1M", "6M", "1Y", "5Y"], Query()] = "1Y",
+    range: Annotated[Literal["1D", "5D", "1M", "6M", "1Y", "5Y"], Query()] = "1Y",
 ) -> PriceHistoryResponse:
-    """Closing price history for charts (cached for 15 minutes per ticker and range)."""
+    """Price history for charts: 5- or 15-minute bars for 1D/5D (cached 2 minutes), daily or weekly otherwise (15)."""
     import asyncio
     import time
 
     key = (ticker.upper(), range)
     cached = _history_cache.get(key)
-    if cached and time.monotonic() - cached[0] < _HISTORY_TTL_SECONDS:
+    if cached and time.monotonic() - cached[0] < (_INTRADAY_TTL_SECONDS if range in INTRADAY else _HISTORY_TTL_SECONDS):
         points = cached[1]
     else:
         try:
@@ -814,7 +819,8 @@ async def get_price_history(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"No price history found for {key[0]}",
         )
-    change = (points[-1].close / points[0].close - 1) * 100 if points[0].close else 0.0
+    start = points[0].open if range in INTRADAY and points[0].open else points[0].close  # intraday: from the first bar's open
+    change = (points[-1].close / start - 1) * 100 if start else 0.0
     return PriceHistoryResponse(
         ticker=key[0], range=range, points=points, change_pct=round(change, 2)
     )

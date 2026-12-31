@@ -180,6 +180,20 @@ def test_price_history_keeps_open_high_low_volume_for_candles(monkeypatch):
     ]
 
 
+def test_intraday_history_keeps_the_time_and_measures_from_the_first_open(monkeypatch):
+    import pandas as pd
+    import yfinance
+
+    idx = pd.to_datetime(["2026-01-05 09:15", "2026-01-05 09:20"]).tz_localize("Asia/Kolkata")
+    frame = pd.DataFrame({"Open": [100, 101], "High": [102, 103], "Low": [99, 100], "Close": [101, 104], "Volume": [10, 20]}, index=idx)
+    monkeypatch.setattr(yfinance, "Ticker", lambda _t: SimpleNamespace(history=lambda **kw: frame if kw["interval"] == "5m" else None))
+
+    from app.api.v1 import research
+
+    points = research._download_history("X.NS", "1D")
+    assert [p.date for p in points] == ["2026-01-05T09:15", "2026-01-05T09:20"]  # IST wall time, not UTC
+
+
 @pytest.mark.asyncio
 async def test_search_offers_shares_not_bonds_or_partly_paid_lines(client, db_session):
     from app.models.listed_security import ListedSecurity

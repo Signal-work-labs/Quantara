@@ -64,6 +64,12 @@ test("the price chart switches to candles with averages and volume", async ({ pa
     await page.getByRole("button", { name: "Candles" }).click()
     await expect(page.getByText("50-day average")).toBeVisible()
     await expect(page.locator(".recharts-bar-rectangle rect").first()).toBeAttached()
+    const intraday = page.waitForRequest(r => r.url().includes("/stocks/DEMO.NS/history?range=1D"))
+    await page.getByRole("group", { name: "Chart range" }).getByRole("button", { name: "1D" }).click()
+    await intraday
+    await expect(page.getByText("20-candle average")).toBeVisible()
+    await expect(page.getByText("latest session")).toBeVisible()
+    await page.getByRole("group", { name: "Chart range" }).getByRole("button", { name: "1Y" }).click()
     await page.getByText("50-day average").scrollIntoViewIfNeeded()
     await page.setViewportSize({ width: 390, height: 850 })
     await page.reload()
