@@ -71,3 +71,21 @@ export const useIpoFiling = (id: string) => useQuery({
     staleTime: 60 * 60 * 1000,
     retry: false,
 });
+
+/** NSE's issue data, served at once (no prospectus read, no AI): see GET /market/ipos/{symbol}/issue. */
+export interface IssueFacts {
+    lot_shares: number | null; start_date: string | null; end_date: string | null
+    timeline: { key: string; label: string; date: string }[]
+    subscription: Record<string, number>
+    price_range: string | null; fresh_issue_crore: number | null; offer_for_sale_crore: number | null
+    face_value: string | null; issue_type: string | null; lead_managers: string | null
+    registrar: string | null; registrar_address: string | null; registrar_contact: string | null
+    anchor_report_url: string | null; rhp_url: string | null
+}
+
+export function useIssueFacts(symbol: string, series: "EQ" | "SME", enabled: boolean) {
+    return useQuery({
+        queryKey: ["ipoIssue", symbol, series], enabled, retry: false, staleTime: 10 * 60 * 1000,
+        queryFn: async () => (await apiClient.get<IssueFacts>(`/market/ipos/${encodeURIComponent(symbol)}/issue`, { params: { series } })).data,
+    })
+}

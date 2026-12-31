@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import apiClient, { apiErrorDetail } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { rupees } from "@/lib/ipo"
 
 interface IpoAnalysis {
     issue: {
@@ -22,7 +21,6 @@ const TONE: Record<string, string> = {
     "Apply for listing gains": "text-q-warning border-q-warning/40 bg-q-warning/10",
     Avoid: "text-q-risk-high border-q-risk-high/40 bg-q-risk-high/10",
 }
-const SUBSCRIPTION = [["qib", "Institutions (QIB)"], ["nii", "HNI (NII)"], ["retail", "Retail"], ["employee", "Employees"], ["total", "Total"]]
 
 /** AI analysis of one NSE IPO: call, pros and cons, from issue data and the prospectus. */
 export default function IpoAnalysisPanel({ symbol, series, filingId }: { symbol: string; series: "EQ" | "SME"; filingId?: string | null }) {
@@ -37,7 +35,6 @@ export default function IpoAnalysisPanel({ symbol, series, filingId }: { symbol:
     if (isError || !data) return <p role="alert" className="text-sm text-muted-foreground">{apiErrorDetail(error) ?? "Couldn't analyse this IPO."}</p>
 
     const { issue } = data
-    const subs = SUBSCRIPTION.filter(([k]) => issue.subscription[k] !== undefined)
     const worked = issue.valuation_worked_out
     return (
         <div className="space-y-4 text-sm">
@@ -69,18 +66,6 @@ export default function IpoAnalysisPanel({ symbol, series, filingId }: { symbol:
                         {data.valuation}</dd></div>}
                 </dl>
             )}
-            <dl className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                <div><dt className="text-muted-foreground">Price band</dt><dd className="text-foreground">{rupees(issue.price_range)}</dd></div>
-                <div><dt className="text-muted-foreground">Lot</dt><dd className="text-foreground">{issue.lot ?? "—"}</dd></div>
-                <div><dt className="text-muted-foreground">Fresh issue / OFS</dt><dd className="text-foreground">
-                    {issue.fresh_issue_crore !== null || issue.offer_for_sale_crore !== null
-                        ? `₹${issue.fresh_issue_crore ?? 0} Cr / ₹${issue.offer_for_sale_crore ?? 0} Cr`
-                        : issue.offer_for_sale_share !== null ? `${Math.round(issue.offer_for_sale_share * 100)}% is OFS` : "—"}
-                </dd></div>
-                <div><dt className="text-muted-foreground">Subscription</dt><dd className="text-foreground">
-                    {subs.length ? subs.map(([k, label]) => `${label} ${+issue.subscription[k].toFixed(2)}x`).join(" · ") : "Not available"}
-                </dd></div>
-            </dl>
             <p className="text-[11px] text-muted-foreground">
                 AI analysis of NSE issue data{data.read_prospectus ? " and the prospectus" : ""}. Not investment advice; read the
                 {issue.rhp_url ? <> <a href={issue.rhp_url} target="_blank" rel="noreferrer" className="text-primary underline">red herring prospectus</a></> : " prospectus"} before applying.
