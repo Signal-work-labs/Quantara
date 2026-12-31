@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from app.api.v1 import google_auth
 from app.core.config import settings
+from app.models.access_request import AccessRequest
 from app.models.user import User
 
 ALLOWED = "friend@example.com"
@@ -158,3 +159,17 @@ async def test_a_recovery_code_works_and_wrong_codes_run_out(client, google, mon
     assert spent.status_code == 401 and "expired" in spent.json()["detail"]
     await _sign_in(client, google, email="test@quantara.com")
     assert (await client.post("/api/v1/auth/google/verify", json={"code": recovery[0]})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_an_approved_access_request_may_sign_in_but_a_pending_one_may_not(client, db_session, google, monkeypatch):
+    monkeypatch.setattr(settings, "google_allowed_emails", frozenset())  # nobody added by hand
+    db_session.add_all([AccessRequest(email="approved@example.com", status="approved"),
+                        AccessRequest(email="waiting@example.com", status="pending"),
+                        AccessRequest(email="declined@example.com", status="declined")])
+    await db_session.commit()
+    assert (await client.get("/api/v1/auth/google/enabled")).json() == {"enabled": True}
+    assert (await _sign_in(client, google, email="Approved@Example.com"))[1] == "done"
+    assert (await db_session.execute(select(User).where(User.email == "approved@example.com"))).scalar_one()
+    for email in ("waiting@example.com", "declined@example.com", "stranger@example.com"):
+        assert (await _sign_in(client, google, email=email))[1] == "not_allowed"
