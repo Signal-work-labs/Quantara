@@ -81,7 +81,7 @@ async def build_daily_digest(
             f"{name} {level:,.0f} ({change / (level - change) * 100:+.2f}%)" if level != change else f"{name} {level:,.0f}"
             for name, (level, change) in indices.items()
         ))
-    gainers, losers, _ = summarize_stocks(await _indian_stocks(db))
+    gainers, losers, _, _ = summarize_stocks(await _indian_stocks(db))
     for label, movers in (("Top gainers", gainers), ("Top losers", losers)):
         if movers:
             lines.append(f"{label}: " + ", ".join(f"{m.name or m.ticker} {m.change_pct:+.1f}%" for m in movers[:MOVERS_IN_DIGEST]))

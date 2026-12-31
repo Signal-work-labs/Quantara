@@ -1,14 +1,27 @@
 """Every live mutual fund: search, filter by peer group and plan, sort by track record."""
 
+import json
 import statistics
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal
 
-from fastapi import APIRouter, Query
+import httpx
+from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
+from sqlalchemy import select
 
-from app.core.dependencies import CurrentUser, DBSession
-from app.services.fund_returns import by_group, fund_rank_date, live_funds, plan, verified_returns
+from app.core.dependencies import CurrentUser, DBSession, RedisClient
+from app.models.mutual_fund import FundHolding, MutualFund
+from app.services.fund_returns import (
+    by_group,
+    fetch_history,
+    fund_rank_date,
+    is_growth,
+    live_funds,
+    peer_group,
+    plan,
+    verified_returns,
+)
 
 router = APIRouter()
 
@@ -97,4 +110,97 @@ async def explore_funds(
         funds=rows[offset:offset + limit],
         groups=[GroupCount(group=g, count=n) for g, n in sorted(counts.items(), key=lambda kv: -kv[1])],
         with_returns=sum(r.return_1y_pct is not None or r.return_3y_pct is not None for r in rows),
+    )
+
+
+class NavPoint(BaseModel):
+    date: str
+    nav: float
+
+
+class Holding(BaseModel):
+    name: str
+    ticker: str | None
+    kind: str
+    sector: str | None
+    weight: float
+
+
+class Slice(BaseModel):
+    name: str
+    weight: float
+
+
+class FundDetail(BaseModel):
+    fund: FundRow
+    isin: str | None
+    peers: int  # funds in the same peer group and plan with a track record
+    peer_median_3y: float | None
+    rank_3y: int | None  # 1 = best 3-year return among those peers
+    history: list[NavPoint] | None  # up to five years of NAVs; None when the source is down
+    holdings_as_of: str | None
+    holdings: list[Holding]  # largest first
+    sectors: list[Slice]  # equity only
+    kinds: list[Slice]  # equity, debt, cash, gold, other
+
+
+HISTORY_TTL = 12 * 3600
+HOLDINGS_SHOWN = 15
+
+
+def _split(rows: list[tuple[str, float]]) -> list[Slice]:
+    totals: dict[str, float] = {}
+    for name, weight in rows:
+        totals[name] = totals.get(name, 0) + weight
+    return [Slice(name=k, weight=round(v, 2)) for k, v in sorted(totals.items(), key=lambda kv: -kv[1])]
+
+
+@router.get("/{scheme_code}", response_model=FundDetail)
+async def fund_detail(scheme_code: int, current_user: CurrentUser, db: DBSession, redis: RedisClient) -> FundDetail:
+    """One fund: its NAV over time, how it ranks among its peers, and what it holds."""
+    fund = await db.get(MutualFund, scheme_code)
+    if fund is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No fund with that scheme code")
+    today = fund_rank_date()
+    group = peer_group(fund.name, fund.category)
+    fund_plan = plan(fund.name)
+    peers = [f for f in await live_funds(db, today)
+             if is_growth(f.name) and plan(f.name) == fund_plan and peer_group(f.name, f.category) == group
+             and verified_returns(f, today) and f.return_3y_pct is not None and f.nav_date == fund.nav_date] if group else []
+    median = statistics.median(f.return_3y_pct for f in peers if f.return_3y_pct is not None) if len(peers) >= 5 else None
+    valid = verified_returns(fund, today)
+    ranked = sorted(peers, key=lambda f: -(f.return_3y_pct or 0))
+    rank = next((i + 1 for i, f in enumerate(ranked) if f.scheme_code == scheme_code), None)
+
+    key = f"fund-history:v1:{scheme_code}"
+    history: list[NavPoint] | None
+    if cached := await redis.get(key):
+        history = [NavPoint(**p) for p in json.loads(cached)]
+    else:
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                points = await fetch_history(client, scheme_code)
+            start = (points[-1][0] if points else today) - timedelta(days=5 * 365 + 2)
+            history = [NavPoint(date=d.isoformat(), nav=v) for d, v in points if d >= start]
+            await redis.set(key, json.dumps([h.model_dump() for h in history]), ex=HISTORY_TTL)
+        except (httpx.HTTPError, ValueError, KeyError):
+            history = None  # mfapi.in down or changed: show the rest of the page
+
+    lines = (await db.execute(select(FundHolding).where(FundHolding.scheme_code == scheme_code)
+                              .order_by(FundHolding.weight.desc()))).scalars().all()
+    return FundDetail(
+        fund=FundRow(
+            scheme_code=fund.scheme_code, name=fund.name, category=fund.category, group=group or "other", plan=fund_plan,
+            nav=fund.nav, nav_date=fund.nav_date.isoformat(),
+            day_change_pct=round((fund.nav / fund.prev_nav - 1) * 100, 2) if fund.prev_nav else None,
+            return_1y_pct=fund.return_1y_pct if valid else None, return_3y_pct=fund.return_3y_pct if valid else None,
+            return_5y_pct=fund.return_5y_pct if valid else None,
+            vs_peers_3y=round(fund.return_3y_pct - median, 2) if valid and fund.return_3y_pct is not None and median is not None else None,
+        ),
+        isin=fund.isin, peers=len(peers), peer_median_3y=round(median, 2) if median is not None else None,
+        rank_3y=rank if median is not None else None, history=history,
+        holdings_as_of=fund.holdings_as_of.isoformat() if fund.holdings_as_of else None,
+        holdings=[Holding(name=h.name, ticker=h.ticker, kind=h.kind, sector=h.sector, weight=h.weight) for h in lines[:HOLDINGS_SHOWN]],
+        sectors=_split([(h.sector or "Other", h.weight) for h in lines if h.kind == "equity"]),
+        kinds=_split([(h.kind, h.weight) for h in lines]),
     )

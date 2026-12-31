@@ -172,11 +172,12 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
 
     from app.core.config import settings
 
-    # Rate-limit counters persist in Redis across tests; start each test clean.
+    # Rate-limit counters and fund histories persist in Redis across tests; start each test clean.
     redis = Redis.from_url(settings.redis_url)
     try:
-        async for key in redis.scan_iter("ratelimit:*"):
-            await redis.delete(key)
+        for pattern in ("ratelimit:*", "fund-history:*"):
+            async for key in redis.scan_iter(pattern):
+                await redis.delete(key)
     except Exception:
         pass
     finally:

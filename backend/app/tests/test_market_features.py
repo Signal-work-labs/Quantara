@@ -120,6 +120,25 @@ async def test_overview_movers_skip_stale_prices_and_report_a_missing_feed(clien
     assert data["sectors"] == [{"sector": "IT", "stocks": 2, "avg_change_pct": 0.0, "avg_pe": 20.0}]
 
 
+def test_size_classes_follow_sebis_rank_cutoffs():
+    stocks = [Stock(ticker=f"S{i}.NS", name=f"S{i}", market_cap=1e12 - i * 1e9) for i in range(300)]
+    stocks.append(Stock(ticker="NOCAP.NS", name="No cap", market_cap=None))
+    sizes = market.size_classes(stocks)
+    assert (sizes["S0.NS"], sizes["S99.NS"], sizes["S100.NS"], sizes["S249.NS"], sizes["S250.NS"]) == ("large", "large", "mid", "mid", "small")
+    assert "NOCAP.NS" not in sizes  # no cap, no class
+
+
+def test_movers_by_size_only_rank_within_each_size():
+    now = utcnow()
+    big = [Stock(ticker=f"BIG{i}.NS", name=f"Big {i}", market_cap=1e13 - i * 1e10, price=101 + i % 3, previous_close=100,
+                 price_updated_at=now, turnover_1d=2e7) for i in range(100)]
+    small = Stock(ticker="TINY.NS", name="Tiny", market_cap=1e8, price=150, previous_close=100, price_updated_at=now, turnover_1d=2e7)
+    gainers, _, _, by_size = market.summarize_stocks([*big, small])
+    assert gainers[0].ticker == "TINY.NS" and gainers[0].size == "mid" and gainers[0].market_cap == 1e8  # 101st by cap
+    assert all(m.size == "large" for m in by_size["large"].gainers) and len(by_size["large"].gainers) == market.MOVERS_SHOWN
+    assert [m.ticker for m in by_size["mid"].gainers] == ["TINY.NS"] and by_size["small"].gainers == []
+
+
 @pytest.mark.asyncio
 async def test_a_saved_screen_is_followed_forward_against_the_nifty(client, db_session, second_browser, monkeypatch):
     levels = iter([20000.0, 21000.0])

@@ -1,5 +1,6 @@
+import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useMarketOverview, type Mover } from "@/hooks/useMarketOverview"
+import { crore, useMarketOverview, type Mover, type Overview, type Size } from "@/hooks/useMarketOverview"
 import { Link } from "react-router-dom"
 import apiClient from "@/lib/api"
 import { ChevronRight } from "lucide-react"
@@ -11,6 +12,7 @@ import { Notice } from "@/components/ui/feedback"
 import { cn } from "@/lib/utils"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { Term } from "@/components/ui/info"
+import { Segmented } from "@/components/ui/tabs"
 import { cleanTickerDisplay } from "@/lib/currency"
 import { indexLevel } from "@/lib/format"
 import { useSessionLabel } from "@/hooks/useDataHealth"
@@ -32,11 +34,19 @@ const StockLink = ({ ticker }: { ticker: string }) => (
 )
 
 /** Gainers or losers as a row of cards: easier to scan than a table, like a market app's movers strip. */
-function MoverCards({ title, rows }: { title: string; rows: Mover[] }) {
+const SIZES = [
+    { value: "all", label: "All" }, { value: "large", label: "Large" }, { value: "mid", label: "Mid" }, { value: "small", label: "Small" },
+] as const
+const SIZE_WORD: Record<Size, string> = { large: "Large cap", mid: "Mid cap", small: "Small cap" }
+
+function MoverCards({ title, data, side }: { title: string; data: Overview; side: "gainers" | "losers" }) {
     const day = useSessionLabel()
+    const [size, setSize] = useState<Size | "all">("all")
+    const rows = size === "all" ? data[side] : data.by_size?.[size]?.[side] ?? []
     return (
-        <Panel id={`movers-${slug(title)}`} info="Only stocks with at least ₹1 Cr traded in the session, so thinly traded stocks don't crowd the list." title={title}
-            description={`${day}, among tracked NSE stocks with at least ₹1 Cr traded`}>
+        <Panel id={`movers-${slug(title)}`} info="Only stocks with at least ₹1 Cr traded in the session. Large caps are the 100 biggest tracked NSE companies by market cap, mid caps the next 150, small caps the rest (SEBI's split)." title={title}
+            description={`${day}, among tracked NSE stocks with at least ₹1 Cr traded`}
+            action={data.by_size && <Segmented label={`${title} by company size`} size="xs" value={size} onValueChange={setSize} items={SIZES} />}>
             {rows.length === 0 ? <PanelMessage>No recent prices.</PanelMessage> : (
                 <ul className="grid grid-cols-2 gap-3 p-4 pt-2 sm:grid-cols-3 lg:grid-cols-5">
                     {rows.map(m => (
@@ -47,6 +57,11 @@ function MoverCards({ title, rows }: { title: string; rows: Mover[] }) {
                                     <span className="block truncate text-sm font-medium text-foreground">{m.name || cleanTickerDisplay(m.ticker)}</span>
                                     <span className="block text-xs text-muted-foreground">{cleanTickerDisplay(m.ticker)}</span>
                                 </span>
+                                {crore(m.market_cap) && (
+                                    <span className="text-xs text-muted-foreground">
+                                        <span className="tabular-nums text-foreground">{crore(m.market_cap)}</span>{m.size && ` · ${SIZE_WORD[m.size]}`}
+                                    </span>
+                                )}
                                 <span className="mt-auto">
                                     <span className="block text-sm tabular-nums text-foreground">₹{number(m.price)}</span>
                                     <Change value={m.change_pct} arrow className="text-sm font-medium" />
@@ -168,8 +183,8 @@ export default function Markets() {
                         </ul>
                     )}
 
-                    <MoverCards title="Top gainers" rows={data.gainers} />
-                    <MoverCards title="Top losers" rows={data.losers} />
+                    <MoverCards title="Top gainers" data={data} side="gainers" />
+                    <MoverCards title="Top losers" data={data} side="losers" />
                     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
                         <div className="space-y-6 lg:col-span-2">
                             <SectorHeatmap showLink={false} />

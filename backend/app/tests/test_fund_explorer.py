@@ -50,3 +50,41 @@ async def test_explorer_filters_sorts_and_compares_with_peers(client, db_session
     assert len(page["funds"]) == 2 and page["total"] == 7
     assert (await client.get("/api/v1/funds?sort=bogus", headers=headers)).status_code == 422
     assert (await client.get("/api/v1/funds")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_fund_page_ranks_among_peers_and_shows_holdings(client, db_session, monkeypatch):
+    from datetime import date as d
+
+    from app.api.v1 import funds as funds_api
+    from app.models.mutual_fund import FundHolding
+
+    today = date.today()
+    db_session.add_all([MutualFund(scheme_code=710000 + i, name=f"Example Mid {i} Fund - Direct Plan - Growth",
+                                   category="Equity Scheme - Mid Cap Fund", nav=10.0 + i, prev_nav=10.0, nav_date=today,
+                                   returns_as_of=today, return_3y_pct=10.0 + i) for i in range(5)])
+    await db_session.flush()
+    db_session.add_all([
+        FundHolding(scheme_code=710003, name="Example Bank", ticker="EXBANK.NS", kind="equity", sector="Financial Services", weight=8.0),
+        FundHolding(scheme_code=710003, name="Example Soft", ticker=None, kind="equity", sector="Information Technology", weight=5.0),
+        FundHolding(scheme_code=710003, name="Other Bank", ticker=None, kind="equity", sector="Financial Services", weight=4.0),
+        FundHolding(scheme_code=710003, name="Cash and equivalents", ticker=None, kind="cash", sector=None, weight=3.0),
+    ])
+    await db_session.commit()
+    calls = []
+
+    async def history(client, code):
+        calls.append(code)
+        return [(d(2020, 1, 1), 5.0), (today - timedelta(days=30), 12.0), (today, 13.0)]
+
+    monkeypatch.setattr(funds_api, "fetch_history", history)
+    headers = await _auth_headers(client)
+    data = (await client.get("/api/v1/funds/710003", headers=headers)).json()
+    assert data["fund"]["return_3y_pct"] == 13.0 and data["peers"] == 5 and data["peer_median_3y"] == 12.0 and data["rank_3y"] == 2
+    assert [p["nav"] for p in data["history"]] == [12.0, 13.0]  # five years at most
+    assert [h["name"] for h in data["holdings"]][0] == "Example Bank"
+    assert data["sectors"][0] == {"name": "Financial Services", "weight": 12.0}
+    assert {"name": "cash", "weight": 3.0} in data["kinds"]
+    await client.get("/api/v1/funds/710003", headers=headers)
+    assert calls == [710003]  # the history is cached
+    assert (await client.get("/api/v1/funds/999999", headers=headers)).status_code == 404

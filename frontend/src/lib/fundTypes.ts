@@ -55,6 +55,9 @@ const BY_GROUP = new Map(TYPES.flatMap(type => type.groups.map(g => [g, type] as
 
 const title = (g: string) => (g || "Uncategorised").replace(/\b\w/g, c => c.toUpperCase())
 
+/** "Example Mid Cap Fund - Direct Plan - Growth" → "Example Mid Cap Fund" */
+export const shortName = (n: string) => n.replace(/\s*-\s*(direct|regular)\s+plan.*$/i, "").replace(/\s*-\s*growth.*$/i, "")
+
 export function fundType(group: string): FundType {
     return BY_GROUP.get(group) ?? (group.endsWith(" index") ? BY_GROUP.get("index")! : { id: group, label: title(group), horizons: ["other"], groups: [group] })
 }
