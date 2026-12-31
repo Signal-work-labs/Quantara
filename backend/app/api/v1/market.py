@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import yfinance as yf
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.core.clock import utcnow
@@ -323,6 +323,22 @@ class SectorSummary(BaseModel):
     avg_pe: float | None
 
 
+class MoodPart(BaseModel):
+    label: str
+    score: int = Field(description="0 = fearful, 100 = greedy")
+    detail: str
+
+
+class MarketMood(BaseModel):
+    """Fear to greed across tracked NSE stocks: today's breadth, trend, 52-week highs vs lows, and momentum."""
+
+    score: int
+    zone: Literal["Extreme fear", "Fear", "Neutral", "Greed", "Extreme greed"]
+    stocks: int
+    parts: list[MoodPart]
+
+
+
 class MarketOverviewResponse(BaseModel):
     """None for a section means its source is unavailable right now."""
 
@@ -335,6 +351,46 @@ class MarketOverviewResponse(BaseModel):
     sectors: list[SectorSummary]
     most_traded: list[Mover] = []
     by_size: dict[str, SizeMovers] = {}  # gainers and losers among large, mid and small caps
+    mood: MarketMood | None = None  # None when too few stocks have the numbers
+
+
+MOOD_MIN_STOCKS = 50  # fewer and one sector's day decides the reading
+MOOD_ZONES = ((25, "Extreme fear"), (45, "Fear"), (55, "Neutral"), (75, "Greed"), (101, "Extreme greed"))
+
+
+def market_mood(stocks: list[Stock]) -> MarketMood | None:
+    """Averages four 0-100 readings; each needs MOOD_MIN_STOCKS stocks with that number, else it's left out."""
+    now = utcnow()
+    parts: list[MoodPart] = []
+    moved = [s.price > s.previous_close for s in stocks
+             if s.price and s.previous_close and quote_fresh(s.ticker, s.price_updated_at, now)]
+    if len(moved) >= MOOD_MIN_STOCKS:
+        up = sum(moved)
+        parts.append(MoodPart(label="Rising today", score=round(up / len(moved) * 100),
+                              detail=f"{up} of {len(moved)} stocks are up on the day"))
+    trend = [s.sma200_gap_pct > 0 for s in stocks if s.sma200_gap_pct is not None]
+    if len(trend) >= MOOD_MIN_STOCKS:
+        above = sum(trend)
+        parts.append(MoodPart(label="Above 200-day average", score=round(above / len(trend) * 100),
+                              detail=f"{above} of {len(trend)} stocks trade above their 200-day average"))
+    ranged = [s for s in stocks if s.from_high_52w_pct is not None and s.from_low_52w_pct is not None]
+    if len(ranged) >= MOOD_MIN_STOCKS:
+        highs = sum(s.from_high_52w_pct >= -5 for s in ranged)  # type: ignore[operator]
+        lows = sum(s.from_low_52w_pct <= 5 for s in ranged)  # type: ignore[operator]
+        parts.append(MoodPart(label="Near 52-week highs vs lows",
+                              score=round(highs / (highs + lows) * 100) if highs + lows else 50,
+                              detail=f"{highs} within 5% of their 52-week high, {lows} within 5% of their low"))
+    rsis = sorted(s.rsi_14 for s in stocks if s.rsi_14 is not None)
+    if len(rsis) >= MOOD_MIN_STOCKS:
+        median = rsis[len(rsis) // 2]
+        # RSI 30 (oversold) reads 0, 70 (overbought) reads 100
+        parts.append(MoodPart(label="Momentum", score=round(min(max((median - 30) / 40, 0), 1) * 100),
+                              detail=f"The middle stock's 14-day RSI is {median:.0f}"))
+    if not parts:
+        return None
+    score = round(sum(p.score for p in parts) / len(parts))
+    zone = next(z for cut, z in MOOD_ZONES if score < cut)
+    return MarketMood(score=score, zone=zone, stocks=len(stocks), parts=parts)  # type: ignore[arg-type]
 
 
 MOVERS_SHOWN = 10
@@ -437,6 +493,7 @@ async def get_market_overview(current_user: CurrentUser, db: DBSession) -> Marke
         sectors=sectors,
         most_traded=most_traded(stocks),
         by_size=by_size,
+        mood=market_mood(stocks),
     )
 
 

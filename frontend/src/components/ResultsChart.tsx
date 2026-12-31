@@ -2,7 +2,10 @@ import { useQuery } from "@tanstack/react-query"
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/feedback"
+import { Download } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import api from "@/lib/api"
+import { exportToCsv } from "@/lib/export"
 
 interface ResultQuarter {
     quarter_end: string
@@ -24,6 +27,21 @@ const crore = (v: number) => `₹${(v / 1e7).toLocaleString("en-IN", { maximumFr
 const quarter = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", year: "2-digit", timeZone: "UTC" })
 const yoy = (pct: number | null) => pct === null ? null : `${pct >= 0 ? "+" : ""}${pct.toFixed(0)}% YoY`
 
+// Rupees in crore, as filed; one row per quarter, oldest first
+function download(data: ResultsHistory) {
+    const cr = (v: number | null) => v === null ? null : (v / 1e7).toFixed(2)
+    exportToCsv(`${data.ticker}-quarterly-results.csv`, data.quarters.map(q => ({
+        ...q, revenue: cr(q.revenue), profit: cr(q.profit),
+    })), [
+        { key: "quarter_end", label: "Quarter end" },
+        { key: "revenue", label: "Sales (₹ Cr)" },
+        { key: "profit", label: "Profit (₹ Cr)" },
+        { key: "margin_pct", label: "Net margin %" },
+        { key: "revenue_yoy_pct", label: "Sales YoY %" },
+        { key: "profit_yoy_pct", label: "Profit YoY %" },
+    ])
+}
+
 /** Quarterly sales and profit with the net margin over them: is the business growing, and keeping what it sells? */
 export default function ResultsChart({ ticker }: { ticker: string }) {
     const { data, isLoading, isError } = useQuery({
@@ -43,7 +61,7 @@ export default function ResultsChart({ ticker }: { ticker: string }) {
 
     return (
         <Card className="bg-card border-border shadow-none rounded-lg">
-            <CardHeader className="p-4 pb-2 space-y-0">
+            <CardHeader className="p-4 pb-2 space-y-0 flex flex-row items-start justify-between gap-3">
                 <CardTitle className="text-sm font-semibold flex flex-wrap items-baseline gap-x-3 gap-y-1">
                     Sales and profit
                     {latest && (
@@ -55,6 +73,11 @@ export default function ResultsChart({ ticker }: { ticker: string }) {
                         </span>
                     )}
                 </CardTitle>
+                {data?.quarters?.length ? (
+                    <Button variant="outline" size="sm" className="shrink-0" onClick={() => download(data)}>
+                        <Download aria-hidden="true" />CSV
+                    </Button>
+                ) : null}
             </CardHeader>
             <CardContent className="p-4 pt-0">
                 <div className="h-64">

@@ -20,6 +20,13 @@ export interface Overview {
     sectors: Sector[]
     most_traded?: Mover[]
     by_size?: Partial<Record<Size, { gainers: Mover[]; losers: Mover[] }>>
+    mood?: Mood | null
+}
+export interface Mood {
+    score: number
+    zone: "Extreme fear" | "Fear" | "Neutral" | "Greed" | "Extreme greed"
+    stocks: number
+    parts: { label: string; score: number; detail: string }[]
 }
 
 /** Rupees as crore, or lakh crore when huge (₹19.2 L Cr, ₹8,450 Cr). */

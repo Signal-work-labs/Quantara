@@ -191,3 +191,34 @@ def data_call(stock: Stock, risk_level: str = "Moderate", signal_score: float | 
         inputs=inputs,
         adjustments=adjustments,
     )
+
+
+# The verdict's numbers grouped the way a scorecard reads them; financials skip debt/equity, as the verdict does
+SCORE_AREAS = {
+    "Profitability": ("roe_pct", "roce_pct", "profit_margin_pct"),
+    "Growth": ("revenue_cagr_3y_pct", "profit_cagr_3y_pct", "revenue_growth_pct"),
+    "Valuation": ("pe_ratio", "dividend_yield_pct"),
+    "Financial health": ("debt_to_equity", "promoter_change_pp"),
+    "Price trend": ("return_1y_pct",),
+}
+
+
+@dataclass
+class ScoreArea:
+    name: str
+    grade: str  # Strong | Average | Weak | No data
+    inputs: list[ScoreInput]
+
+
+def scorecard(call: StockCall) -> list[ScoreArea]:
+    """Each area's grade from the points its known numbers earned in the verdict: above zero Strong, below Weak."""
+    by_label = {i.label: i for i in call.inputs}
+    areas = []
+    for name, keys in SCORE_AREAS.items():
+        items = [by_label[METRICS[k]] for k in keys if METRICS[k] in by_label]
+        used = [i for i in items if i.state == "used"]
+        total = sum(i.points or 0 for i in used)
+        grade = "No data" if not used else "Strong" if total > 0 else "Weak" if total < 0 else "Average"
+        areas.append(ScoreArea(name, grade, items))
+    return areas
+

@@ -3,7 +3,7 @@
 import pytest
 
 from app.models.stock import Stock
-from app.services.stock_call import data_call
+from app.services.stock_call import data_call, scorecard
 
 
 def _stock(**kw) -> Stock:
@@ -38,6 +38,16 @@ def test_risk_profile_caps_a_buy_and_banks_skip_debt():
     assert not any("debt" in c.lower() for c in bank.cons)
 
 
+def test_scorecard_grades_each_area_from_its_numbers():
+    call = data_call(_stock(roe_pct=24, roce_pct=26, revenue_cagr_3y_pct=-5, pe_ratio=30, debt_to_equity=0.8))
+    grades = {a.name: a.grade for a in scorecard(call)}
+    # P/E 30 earns no points; debt/equity 0.8 neither: known but neutral reads Average
+    assert grades == {"Profitability": "Strong", "Growth": "Weak", "Valuation": "Average",
+                      "Financial health": "Average", "Price trend": "No data"}
+    bank = scorecard(data_call(_stock(sector="Financial Services", debt_to_equity=8.0, roe_pct=20)))
+    assert [i.label for i in next(a for a in bank if a.name == "Financial health").inputs] == ["Promoter stake change"]
+
+
 @pytest.mark.asyncio
 async def test_verdict_falls_back_to_the_data_call_and_search_shows_it(client, db_session):
     db_session.add(Stock(ticker="GOOD.NS", name="Good Co", price=100.0, roe_pct=24, roce_pct=26,
@@ -47,5 +57,6 @@ async def test_verdict_falls_back_to_the_data_call_and_search_shows_it(client, d
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     v = (await client.get("/api/v1/recommendations/GOOD.NS/verdict", headers=headers)).json()
     assert v["verdict"] == "Buy" and v["basis"] == "data" and v["pros"] and v["missing"]
+    assert v["scorecard"][0]["name"] == "Profitability" and v["scorecard"][0]["grade"] == "Strong"
     unknown = (await client.get("/api/v1/recommendations/NOPE.NS/verdict", headers=headers)).json()
     assert unknown["verdict"] == "Unrated"

@@ -19,7 +19,7 @@ from app.services.recommendation_engine import (
     StockRecommendation,
     signal_score,
 )
-from app.services.stock_call import ScoreAdjustment, ScoreInput
+from app.services.stock_call import ScoreAdjustment, ScoreArea, ScoreInput, scorecard
 
 router = APIRouter()
 logger = get_logger(__name__)
@@ -262,6 +262,7 @@ class VerdictResponse(BaseModel):
     adjustments: list[ScoreAdjustment] = []
     sourced: bool = False
     you: ForYou | None = None
+    scorecard: list[ScoreArea] = []  # the stock's numbers by area, graded; given whatever the verdict's basis
 
 
 @router.get("/{ticker}/verdict", response_model=VerdictResponse)
@@ -290,7 +291,7 @@ async def get_verdict(ticker: str, current_user: CurrentUser, db: DBSession) -> 
         return VerdictResponse(ticker=stock.ticker, verdict=call.verdict, final_score=call.score, reasons=[],
                                missing=missing, user_risk_level=user_risk_level, basis="data",
                                pros=call.pros, cons=call.cons, inputs=call.inputs, adjustments=call.adjustments,
-                               sourced=sourced_for(stock.ticker),
+                               sourced=sourced_for(stock.ticker), scorecard=scorecard(call),
                                you=_for_you(await _owned(db, current_user), stock.ticker, stock.sector, call.verdict, True))
 
     from app.services.verdict_tracking import verdict_for
@@ -301,12 +302,12 @@ async def get_verdict(ticker: str, current_user: CurrentUser, db: DBSession) -> 
     report = report if isinstance(report, dict) else {}
     pros = [str(x) for x in report.get("strengths") or []][:4]
     cons = [str(x) for x in (report.get("weaknesses") or []) + (report.get("threats") or [])][:4]
+    call = live_data_call(stock, user_risk_level, signal)
     if not pros and not cons:  # an older report without them: fall back to what the numbers say
-        call = live_data_call(stock, user_risk_level, signal)
         pros, cons = call.pros, call.cons
     return VerdictResponse(ticker=stock.ticker, verdict=v.verdict, final_score=round(v.final_score, 1),
                            reasons=v.reasons, missing=[], user_risk_level=user_risk_level,
-                           pros=pros, cons=cons,
+                           pros=pros, cons=cons, scorecard=scorecard(call),
                            you=_for_you(await _owned(db, current_user), stock.ticker, stock.sector, v.verdict, False))
 
 

@@ -21,6 +21,7 @@ import StockBadge from "@/components/ui/StockBadge"
 import Sparkline from "@/components/ui/Sparkline"
 import SectorHeatmap from "@/components/dashboard/SectorHeatmap"
 import MarketPulse from "@/components/dashboard/MarketPulse"
+import MarketMood from "@/components/dashboard/MarketMood"
 
 // Yahoo symbols for the index cards that get a month's trend line; the others show the level alone
 const INDEX_TICKERS: Record<string, string> = { "NIFTY 50": "^NSEI", SENSEX: "^BSESN", "NIFTY BANK": "^NSEBANK" }
@@ -190,6 +191,7 @@ export default function Markets() {
                             <SectorHeatmap showLink={false} />
                         </div>
                         <div className="space-y-6">
+                            {data.mood && <MarketMood mood={data.mood} />}
                             <MarketPulse />
                             <LatestFilings />
                         </div>
