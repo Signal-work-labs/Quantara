@@ -71,7 +71,7 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
                     <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                         <span><span className="mr-1 inline-block h-0.5 w-4 align-middle bg-primary" aria-hidden="true" />
                             {metric === "pe" ? "P/E (numbers on the left)" : "Price over book value per share, from the latest balance sheet"}</span>
-                        {metric === "pe" && <span><span className="mr-1 inline-block size-2.5 align-middle bg-muted-foreground/25" aria-hidden="true" />Earnings per share over 12 months, to show how they moved (hover for figures)</span>}
+                        {metric === "pe" && <span><span className="mr-1 inline-block size-2.5 align-middle" style={{ backgroundColor: "hsl(var(--chart-2) / 0.25)" }} aria-hidden="true" />Earnings per share over 12 months, to show how they moved (hover for figures)</span>}
                     </p>
                 ) : null}
                 <div className="h-64">
@@ -94,7 +94,7 @@ export default function ValuationChart({ ticker }: { ticker: string }) {
                                     labelFormatter={(d) => `${data?.weekly ? "Week of " : ""}${new Date(`${d}T00:00:00Z`).toLocaleDateString()}`}
                                     formatter={(v, name) => v == null ? ["—", name] : name === "EPS (12 months)" ? [`₹${Number(v).toFixed(2)}`, name] : [Number(v).toFixed(1), name]}
                                 />
-                                {metric === "pe" && <Bar yAxisId="eps" dataKey="eps" name="EPS (12 months)" fill="hsl(var(--muted-foreground))" opacity={0.25} isAnimationActive={false} />}
+                                {metric === "pe" && <Bar yAxisId="eps" dataKey="eps" name="EPS (12 months)" fill="hsl(var(--chart-2))" opacity={0.25} isAnimationActive={false} />}
                                 {median != null && (
                                     <ReferenceLine yAxisId="pe" y={median} stroke="hsl(var(--muted-foreground))" strokeDasharray="4 4"
                                         label={{ value: `Median ${median.toFixed(1)}`, position: "insideTopLeft", fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />

@@ -26,6 +26,7 @@ import YourPosition from "@/components/stock/YourPosition"
 import ResearchReport from "@/components/stock/ResearchReport"
 import { useResearch } from "@/hooks/useResearch"
 import { quotePrice, quoteTime, useLiveQuote } from "@/hooks/useLiveQuote"
+import StockBadge from "@/components/ui/StockBadge"
 
 /** One stock: what it is and costs, the call, how risky it is, how it has moved, and the research behind it. */
 // The page is long: these jump to each part (the ids are on wrappers here, not inside the cards)
@@ -111,6 +112,8 @@ export default function StockDetail() {
             {stockError && <Notice tone="error" onRetry={() => void refetchStock()}>Couldn't load stock details.</Notice>}
 
             <header className="flex flex-wrap items-end justify-between gap-4 rounded-xl border border-border bg-card p-4 md:p-5">
+                <div className="flex min-w-0 items-start gap-4">
+                <StockBadge ticker={ticker} name={stock?.name} size="lg" className="mt-0.5 hidden sm:inline-flex" />
                 <div className="min-w-0 space-y-1">
                     <h1 className="flex flex-wrap items-baseline gap-x-2 text-2xl font-semibold text-foreground">
                         {isLoading ? ticker : stock?.name || ticker}
@@ -128,6 +131,7 @@ export default function StockDetail() {
                         )}
                     </p>
                     <p className="text-xs text-muted-foreground">Market cap {stock?.cap && stock.cap !== "N/A" ? stock.cap : "—"}</p>
+                </div>
                 </div>
                 <div className="flex flex-col items-start gap-2 sm:items-end">
                     <VerdictBadge ticker={ticker} version={`${report?.generated_at ?? ""}|${stock?.risk ?? ""}`} />

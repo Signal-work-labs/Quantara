@@ -109,7 +109,7 @@ export default function PriceChart({ ticker }: { ticker: string }) {
                                     tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
                                 {/* volume fills the bottom quarter */}
                                 <YAxis yAxisId="v" hide domain={[0, maxVolume * 4 || 1]} />
-                                <Bar yAxisId="v" dataKey="volume" fill="hsl(var(--muted-foreground))" opacity={0.25} isAnimationActive={false} />
+                                <Bar yAxisId="v" dataKey="volume" fill="hsl(var(--chart-2))" opacity={0.25} isAnimationActive={false} />
                                 <Bar yAxisId="p" dataKey="range" shape={CandleShape} isAnimationActive={false} />
                                 <Line yAxisId="p" dataKey="sma20" stroke="hsl(var(--primary))" strokeWidth={1.25} dot={false} isAnimationActive={false} connectNulls={false} />
                                 <Line yAxisId="p" dataKey="sma50" stroke="hsl(var(--q-warning))" strokeWidth={1.25} dot={false} isAnimationActive={false} connectNulls={false} />

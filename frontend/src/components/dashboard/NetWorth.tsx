@@ -4,18 +4,56 @@ import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
 import { Button } from "@/components/ui/button"
 import { Amount, Change, Stat } from "@/components/ui/data"
 import { EmptyState } from "@/components/ui/feedback"
-import { StackedBar } from "@/components/ui/meter"
+import { useQuery } from "@tanstack/react-query"
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
+import apiClient from "@/lib/api"
+import Donut from "@/components/ui/Donut"
 import { useOtherAssets, usePortfolioBalance, usePortfolioUpdates } from "@/hooks/usePortfolios"
 import { dayPct, money, sumTotals } from "@/lib/money"
 import { quoteTime } from "@/hooks/useLiveQuote"
 import { useSessionLabel } from "@/hooks/useDataHealth"
 
 const MIX = [
-    { key: "equity", label: "Equity", className: "bg-primary" },
-    { key: "debt", label: "Debt", className: "bg-primary/45" },
-    { key: "gold", label: "Gold", className: "bg-q-warning" },
-    { key: "cash", label: "Cash", className: "bg-muted-foreground/50" },
+    { key: "equity", label: "Equity" },
+    { key: "debt", label: "Debt" },
+    { key: "gold", label: "Gold" },
+    { key: "cash", label: "Cash" },
 ] as const
+
+interface ValueSeries { currency: "INR" | "USD"; points: { day: string; value: number }[] }
+const shortDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+
+/** All portfolios' rupee value day by day, as a filled line. Shares the Portfolios page's query. */
+function ValueTrend() {
+    const { data } = useQuery({
+        queryKey: ["valueHistory", "all"],
+        queryFn: async () => (await apiClient.get<ValueSeries[]>("/portfolio/value-history")).data,
+        staleTime: 10 * 60 * 1000,
+    })
+    const points = (Array.isArray(data) ? data : []).find(s => s.currency === "INR")?.points ?? []
+    if (points.length < 2) return null
+    const up = points[points.length - 1].value >= points[0].value
+    const colour = up ? "hsl(var(--q-positive))" : "hsl(var(--q-risk))"
+    return (
+        <figure className="h-36" aria-label={`Value since ${shortDay(points[0].day)}`}>
+            <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={points} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
+                    <defs>
+                        <linearGradient id="net-worth-fill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={colour} stopOpacity={0.3} />
+                            <stop offset="100%" stopColor={colour} stopOpacity={0} />
+                        </linearGradient>
+                    </defs>
+                    <XAxis dataKey="day" tickFormatter={shortDay} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} minTickGap={40} />
+                    <YAxis hide domain={["auto", "auto"]} />
+                    <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", fontSize: "12px" }}
+                        labelFormatter={d => shortDay(String(d))} formatter={v => [money(Number(v), "INR"), "Value"]} />
+                    <Area type="monotone" dataKey="value" stroke={colour} strokeWidth={2} fill="url(#net-worth-fill)" isAnimationActive={false} />
+                </AreaChart>
+            </ResponsiveContainer>
+        </figure>
+    )
+}
 
 const isoDay = (daysAhead: number) => new Date(Date.now() + daysAhead * 864e5).toISOString().slice(0, 10)
 
@@ -63,13 +101,14 @@ export default function NetWorth() {
                                 sub={<span className="text-muted-foreground">with <Link to="/portfolios#other-assets" className="underline">{money(extra, "INR")} in other savings</Link></span>} />}
                         </div>
                         {asOf && <p className="-mt-3 text-xs text-muted-foreground">Prices as of {quoteTime(asOf)}</p>}
+                        <ValueTrend />
                         {mix && (
-                            <div className="space-y-1.5 border-t border-border pt-4">
+                            <div className="border-t border-border pt-3">
                                 <div className="flex items-baseline justify-between text-xs">
                                     <span className="font-medium text-muted-foreground">Mix</span>
-                                    {balance?.target && <span className="text-muted-foreground">target {MIX.map(m => `${balance.target[m.key]}%`).join(" / ")}</span>}
+                                    {balance?.target && <span className="text-muted-foreground">target {MIX.map(m => `${m.label} ${balance.target[m.key]}%`).join(" · ")}</span>}
                                 </div>
-                                <StackedBar label="Asset mix" segments={MIX.map(m => ({ label: m.label, pct: mix[m.key] ?? 0, className: m.className }))} />
+                                <Donut label="Asset mix" segments={MIX.map(m => ({ name: m.label, share: mix[m.key] ?? 0 }))} />
                             </div>
                         )}
                         {maturing.length > 0 && (

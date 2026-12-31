@@ -127,3 +127,7 @@
     padding-right: 2rem;
   }
 }
+
+/* Company initials badge (StockBadge): one hue per company, tinted so it reads in both themes. */
+.stock-badge { background-color: hsl(var(--badge-h) 60% 45% / 0.14); color: hsl(var(--badge-h) 65% 30%); }
+.dark .stock-badge { background-color: hsl(var(--badge-h) 50% 55% / 0.18); color: hsl(var(--badge-h) 60% 72%); }

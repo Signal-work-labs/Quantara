@@ -84,9 +84,9 @@ export default function ResultsChart({ ticker }: { ticker: string }) {
                                     }}
                                 />
                                 <Legend wrapperStyle={{ fontSize: "11px" }} iconSize={8} />
-                                <Bar yAxisId="cr" dataKey="revenueCr" name="Sales" fill="hsl(var(--muted-foreground))" opacity={0.35} isAnimationActive={false} />
+                                <Bar yAxisId="cr" dataKey="revenueCr" name="Sales" fill="hsl(var(--chart-2))" opacity={0.45} isAnimationActive={false} />
                                 <Bar yAxisId="cr" dataKey="profitCr" name="Profit" fill="hsl(var(--primary))" isAnimationActive={false} />
-                                <Line yAxisId="pct" type="linear" dataKey="margin_pct" name="Net margin" stroke="hsl(var(--foreground))"
+                                <Line yAxisId="pct" type="linear" dataKey="margin_pct" name="Net margin" stroke="hsl(var(--chart-3))"
                                     strokeWidth={1.5} dot={{ r: 2 }} connectNulls={false} isAnimationActive={false} />
                             </ComposedChart>
                         </ResponsiveContainer>

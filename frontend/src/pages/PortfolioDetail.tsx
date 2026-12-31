@@ -16,6 +16,8 @@ import { cleanTickerDisplay } from "@/lib/currency"
 import { usePortfolioPerformance, usePortfolios, type CurrencyTotals, type HoldingPerformance } from "@/hooks/usePortfolios"
 import { dayPct, money, price, pct, tone } from "@/lib/money"
 import { useSessionLabel } from "@/hooks/useDataHealth"
+import Donut from "@/components/ui/Donut"
+import StockBadge from "@/components/ui/StockBadge"
 
 function Kpi({ label, value, sub, className }: { label: string; value: string; sub?: string; className?: string }) {
     return (
@@ -43,23 +45,30 @@ function Totals({ t, holdings }: { t: CurrencyTotals; holdings: number }) {
     )
 }
 
-/** Where the money sits, by sector, one bar each. */
-function Sectors({ t }: { t: CurrencyTotals }) {
-    const sectors = Object.entries(t.sector_allocation ?? {}).sort((a, b) => b[1] - a[1])
-    if (sectors.length === 0) return null
+/** Where the money sits: by sector, and by stocks against funds when the portfolio holds both. */
+function Sectors({ t, holdings }: { t: CurrencyTotals; holdings: HoldingPerformance[] }) {
+    const sectors = Object.entries(t.sector_allocation ?? {}).map(([name, share]) => ({ name, share }))
+    const mine = holdings.filter(h => h.currency === t.currency && h.market_value)
+    const total = mine.reduce((s, h) => s + (h.market_value ?? 0), 0)
+    const kinds = total > 0 ? (["stock", "fund"] as const).map(kind => ({
+        name: kind === "fund" ? "Mutual funds" : "Stocks",
+        share: (mine.filter(h => h.kind === kind).reduce((s, h) => s + (h.market_value ?? 0), 0) / total) * 100,
+    })).filter(k => k.share > 0) : []
+    if (sectors.length === 0 && kinds.length < 2) return null
+    const usd = t.currency === "USD" ? " (USD)" : ""
     return (
-        <Panel id={`sectors-${t.currency}`} info="Share of the portfolio's value in each sector, at the latest prices." title={`By sector${t.currency === "USD" ? " (USD)" : ""}`}>
-            <div className="space-y-2 p-4 pt-2">
-                {sectors.map(([sector, share]) => (
-                    <div key={sector} className="text-sm">
-                        <div className="flex justify-between"><span>{sector}</span><span className="text-xs tabular-nums">{share.toFixed(1)}%</span></div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                            <div className="h-full bg-primary" style={{ width: `${share}%` }} />
-                        </div>
-                    </div>
-                ))}
-            </div>
-        </Panel>
+        <>
+            {kinds.length > 1 && (
+                <Panel id={`kinds-${t.currency}`} info="Share of the portfolio's value in stocks and in mutual funds, at the latest prices." title={`Stocks and funds${usd}`}>
+                    <Donut label="Share of value in stocks and in mutual funds" segments={kinds} />
+                </Panel>
+            )}
+            {sectors.length > 0 && (
+                <Panel id={`sectors-${t.currency}`} info="Share of the portfolio's value in each sector, at the latest prices." title={`By sector${usd}`}>
+                    <Donut label="Share of value in each sector" segments={sectors} />
+                </Panel>
+            )}
+        </>
     )
 }
 
@@ -139,6 +148,9 @@ export default function PortfolioDetail() {
                                     {sortHoldings(perf.holdings, sort.key, sort.ascending).map(h => (
                                         <Tr key={`${h.kind}-${h.ticker}`}>
                                             <Td sticky rowHeader>
+                                                <span className="flex items-center gap-3">
+                                                <StockBadge ticker={h.ticker} name={h.name} className="hidden sm:inline-flex" />
+                                                <span className="min-w-0">
                                                 {h.kind === "fund" ? (
                                                     <span className="font-display font-semibold text-foreground">{h.name}</span>
                                                 ) : (
@@ -146,6 +158,8 @@ export default function PortfolioDetail() {
                                                 )}
                                                 <span className="block tabular-nums text-xs text-muted-foreground">
                                                     {h.kind === "fund" ? `AMFI · Mutual fund${h.sector ? ` · ${h.sector}` : ""}` : `${cleanTickerDisplay(h.ticker)}${h.sector ? ` · ${h.sector}` : ""}`}
+                                                </span>
+                                                </span>
                                                 </span>
                                             </Td>
                                             <Td numeric>{h.shares.toLocaleString()}</Td>
@@ -170,7 +184,7 @@ export default function PortfolioDetail() {
                         {perf.totals.length > 0 && (
                             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
                                 <div className="lg:col-span-2"><ValueHistoryCard portfolioId={Number(id)} /></div>
-                                <div className="space-y-6">{perf.totals.map(t => <Sectors key={t.currency} t={t} />)}</div>
+                                <div className="space-y-6">{perf.totals.map(t => <Sectors key={t.currency} t={t} holdings={perf.holdings} />)}</div>
                             </div>
                         )}
                         {perf.totals.length > 0 && <BalanceCheck id={id} />}
