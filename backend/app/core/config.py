@@ -76,8 +76,9 @@ class Settings(BaseSettings):
     # The shared, read-only demo account anyone can open from /welcome/ (seed it: python -m app.services.demo).
     # Empty turns the demo off.
     demo_email: str = ""
-    # Sign in with Google: OAuth client from Google Cloud (Web application). Only GOOGLE_ALLOWED_EMAILS
-    # (comma-separated) may use it, and it creates their account on first sign-in. Any of the three unset: off.
+    # Sign in with Google: OAuth client from Google Cloud (Web application). Approved access requests and
+    # GOOGLE_ALLOWED_EMAILS (comma-separated, for people added by hand) may use it; it creates their account on
+    # first sign-in. Client id or secret unset: off.
     google_client_id: str | None = None
     google_client_secret: str | None = None
     google_allowed_emails: str = ""
