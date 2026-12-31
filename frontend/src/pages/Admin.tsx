@@ -57,7 +57,7 @@ function Requests() {
     }
 
     return (
-        <Panel id="access-requests" title="Access requests" description="Approving creates a one-time invite link that works for 7 days.">
+        <Panel id="access-requests" title="Access requests" description="Approving creates a one-time invite link that works for 7 days, and lets that address sign in with Google.">
             {approved && (
                 <div className="p-4 pb-0">
                     <Notice tone="success" title={approved.emailed ? `Invite emailed to ${approved.email}` : `Send this link to ${approved.email}`} onDismiss={() => setApproved(null)}>

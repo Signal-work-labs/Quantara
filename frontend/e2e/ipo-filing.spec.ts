@@ -39,7 +39,8 @@ test('a prospectus-only IPO opens its own page with dates, offer, peers, lots an
       price: 'Rs.100 to Rs.105', segment: 'Main board', subscribed_times: null, document_url: filing.document_url, analysable: false, filing_id: '106001' }] } }));
   await page.route('**/api/v1/market/ipos/filings/106001', route => route.fulfill({ json: filing }));
   await page.goto('/ipos');
-  await expect(page.getByRole('row', { name: /Example Foods Limited/ })).toContainText('₹100 to ₹105');
+  // a filed prospectus sits in its own section with just the filing date
+  await expect(page.getByRole('region', { name: 'Prospectus filed', exact: true }).getByRole('row', { name: /Example Foods Limited/ })).toContainText('19 Dec');
   await page.getByRole('link', { name: 'Example Foods Limited' }).click();
   await expect(page).toHaveURL(/\/ipos\/filing\/106001$/);
   await expect(page.getByRole('heading', { name: 'Example Foods Limited' })).toBeVisible();
@@ -113,6 +114,75 @@ test('an IPO offers a reminder only before it opens', async ({ page }) => {
     ipo('EXOPEN', 'Example Open Limited', 'Open', -1), ipo('EXSOON', 'Example Soon Limited', 'Upcoming', 3)] } }));
   await page.goto('/ipos');
   await expect(page.getByRole('row', { name: /Example Soon Limited/ }).getByRole('button', { name: 'Set reminder: Example Soon Limited IPO opens' })).toBeVisible();
-  await expect(page.getByRole('row', { name: /Example Open Limited/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Open now', exact: true }).getByRole('row', { name: /Example Open Limited/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Upcoming', exact: true }).getByRole('row', { name: /Example Soon Limited/ })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Recently listed', exact: true })).toHaveCount(0);  // empty stages are hidden
   await expect(page.getByRole('row', { name: /Example Open Limited/ }).getByRole('button', { name: /reminder/i })).toHaveCount(0);
+});
+
+test('a listed IPO links to its stock page and shows how the listing went', async ({ page }) => {
+  await signedIn(page);
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [
+    { symbol: 'NEWCO', company: 'New Co Limited', status: 'Listed', start_date: '2026-12-15', end_date: '2026-12-17', listing_date: '2026-12-22',
+      price: 'Rs.400 to Rs.425', segment: 'EQ', subscribed_times: 12.5, document_url: null, analysable: false, filing_id: null }] } }));
+  await page.route('**/api/v1/market/ipos/listed', route => route.fulfill({ json: [
+    { symbol: 'NEWCO', company: 'New Co Limited', listing_date: '2026-12-22', issue_price: 425, listing_open: 509, listing_close: 503.8,
+      listing_gain_pct: 19.76, price: 480, return_pct: 12.94 }] }));
+  await page.goto('/ipos');
+  // it's in both Recently listed (its IPO page) and How recent listings did (its stock page)
+  await page.getByRole('region', { name: 'Recently listed', exact: true }).getByRole('link', { name: 'New Co Limited' }).click();
+  const trading = page.getByRole('region', { name: 'Now trading' });
+  await expect(trading).toContainText('19.76%');
+  await expect(trading.getByRole('link', { name: 'Open its stock page' })).toHaveAttribute('href', '/research/NEWCO.NS');
+  await expect(page.getByRole('button', { name: /reminder/i })).toHaveCount(0);
+});
+
+test('an IPO page shows the issue, timeline, subscription, lots, anchors and company at once', async ({ page }) => {
+  await signedIn(page);
+  const day = (n: number) => new Date(Date.now() + n * 86400e3).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  await page.route('**/api/v1/market/events', route => route.fulfill({ json: { earnings: [], corporate_actions: [], ipos: [
+    { symbol: 'STEEL', company: 'Steel Co Limited', status: 'Open', start_date: day(-2), end_date: day(0), listing_date: null,
+      price: 'Rs.78 to Rs.82', segment: 'EQ', subscribed_times: 3.2, document_url: null, analysable: true, filing_id: null },
+    { symbol: 'SMALLCO', company: 'Small Co Limited', status: 'Upcoming', start_date: day(5), end_date: day(7), listing_date: null,
+      price: 'Rs.77 to Rs.81', segment: 'SME', subscribed_times: null, document_url: null, analysable: true, filing_id: null }] } }));
+  await page.route('**/api/v1/market/ipos/STEEL/issue**', route => route.fulfill({ json: {
+    lot_shares: 182, start_date: day(-2), end_date: day(0), price_range: 'Rs. 78 to Rs. 82 per Equity Share',
+    timeline: [{ key: 'allotment', label: 'Allotment', date: day(1) }, { key: 'refunds', label: 'Refunds', date: day(2) },
+               { key: 'demat', label: 'Shares in demat', date: day(2) }, { key: 'listing', label: 'Listing', date: day(3) }],
+    subscription: { qib: 1.44, nii: 14.01, nii_big: 14.3, nii_small: 13.44, retail: 4.89, total: 5.89 },
+    fresh_issue_crore: 300, offer_for_sale_crore: null, face_value: 'Rs. 5 per Equity Share', lead_managers: 'Example Capital Advisors',
+    registrar: 'Example Registry Private Limited', registrar_contact: 'A Person, +91 22 0000 0000',
+    anchor_report_url: 'https://nsearchives.nseindia.com/content/ipo/ANCHOR_STEEL.zip', rhp_url: 'https://nsearchives.nseindia.com/content/ipo/RHP_STEEL.zip' } }));
+  await page.route('**/api/v1/market/ipos/STEEL/company**', route => route.fulfill({ json: {
+    cin: 'U27100MH2010PLC123456', address: '12 Example Road, Mumbai - 400 069, Maharashtra, India', email: 'cs@example.com', phone: '+91 22 1234 5678',
+    website: 'www.example.com', promoters: 'A PERSON AND B PERSON', about: 'We make steel tubes for builders.' } }));
+  await page.route('**/api/v1/market/ipos/*/analysis**', route => route.fulfill({ status: 503, json: { detail: 'AI unavailable' } }));
+  await page.goto('/ipos/STEEL?series=EQ');
+
+  await expect(page.getByRole('region', { name: 'The issue' })).toContainText('182 shares (₹14,924)');
+  await expect(page.getByRole('region', { name: 'The issue' })).toContainText('₹300 Cr new shares');
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  await expect(timeline.getByRole('listitem').filter({ hasText: 'Opens' })).toContainText('Done');
+  await expect(timeline.getByRole('listitem').filter({ hasText: 'Closes' })).toContainText('Today');
+  await expect(timeline.getByRole('listitem').filter({ hasText: 'Listing' })).toContainText('Expected');
+  const subs = page.getByRole('region', { name: 'Subscription by category' });
+  await expect(subs.getByRole('row', { name: /Big HNIs/ })).toContainText('14.3x');
+  // NSE's lot and the top of the band fill the calculator: ₹2 lakh / ₹14,924 a lot = 13 retail lots
+  const lots = page.getByRole('region', { name: 'Lots by investor category' });
+  await expect(lots.getByRole('row', { name: /Retail/ })).toContainText('1 to 13');
+  await expect(page.getByRole('link', { name: 'Anchor allocation report (NSE)' })).toHaveAttribute('href', /nsearchives\.nseindia\.com/);
+  const company = page.getByRole('region', { name: 'About the company' });
+  await expect(company).toContainText('We make steel tubes for builders.');
+  await expect(company.getByRole('link', { name: 'www.example.com' })).toHaveAttribute('href', 'https://www.example.com');
+  await expect(company).toContainText('A Person and B Person');
+  await expect(company).toContainText('Example Registry Private Limited');
+  await expect(page.getByText('AI unavailable')).toBeVisible();  // the facts don't wait on, or fail with, the analysis
+
+  // SME: individuals apply for exactly two lots, HNIs from three
+  await page.route('**/api/v1/market/ipos/SMALLCO/issue**', route => route.fulfill({ json: { lot_shares: 1600, price_range: 'Rs. 77 to Rs. 81', timeline: [], subscription: {} } }));
+  await page.goto('/ipos/SMALLCO?series=SME');
+  const smeLots = page.getByRole('region', { name: 'Lots by investor category' });
+  await expect(smeLots.getByRole('row', { name: /Individual investors/ })).toContainText('2');
+  await expect(smeLots.getByRole('row', { name: /Small HNI/ })).toContainText('3 to 7');
+  await expect(page.getByRole('region', { name: 'Subscription by category' })).toHaveCount(0);  // nothing bid yet: a message, not a table
 });

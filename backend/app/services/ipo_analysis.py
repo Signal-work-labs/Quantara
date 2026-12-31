@@ -11,6 +11,7 @@ import json
 import re
 import statistics
 import zipfile
+from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
@@ -20,6 +21,7 @@ from pypdf import PdfReader
 
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.core.market_hours import trading_day
 from app.services import nse_market
 
 logger = get_logger(__name__)
@@ -62,9 +64,13 @@ def _part(text: str, label: str) -> tuple[float | None, float | None]:
     return crore, _num(shares.group(1)) if shares else None
 
 
+def _info(detail: dict) -> dict[str, str]:
+    return {str(r.get("title")).strip(): str(r.get("value") or "").strip('" ') for r in (detail.get("issueInfo") or {}).get("dataList", []) if r.get("title")}
+
+
 def parse_issue(detail: dict) -> dict:
     """Terms, the fresh / offer-for-sale split and subscription from NSE's ipo-detail response."""
-    info = {str(r.get("title")): str(r.get("value") or "").strip('" ') for r in (detail.get("issueInfo") or {}).get("dataList", []) if r.get("title")}
+    info = _info(detail)
     meta = detail.get("metaInfo") or {}
     size = info.get("Issue Size", "")
     fresh_cr, fresh_sh = _part(size, r"Fresh Issue")
@@ -83,6 +89,8 @@ def parse_issue(detail: dict) -> dict:
         if times is None:
             continue
         for key, word in (("qib", "Qualified Institutional"), ("nii", "Non Institutional Investors"), ("retail", "Retail Individual"),
+                          ("nii_big", "Non Institutional Investors(Bid amount of more than Ten"),
+                          ("nii_small", "Non Institutional Investors(Bid amount of more than Two"),
                           ("employee", "Employee"), ("total", "Total")):
             if category.startswith(word) and key not in subscription:
                 subscription[key] = round(times, 2)
@@ -148,27 +156,32 @@ def _pdf_pages(data: bytes) -> list[str]:
 
 async def fetch_rhp_sections(url: str | None) -> str:
     """Key sections of the RHP NSE links (a zip holding the PDF); empty when it can't be read."""
+    return rhp_sections(await fetch_rhp_pages(url))
+
+
+async def fetch_rhp_pages(url: str | None) -> list[str]:
+    """Page texts of the RHP NSE links (a zip holding the PDF); empty when it can't be read."""
     parsed = urlparse(url or "")
     if parsed.scheme != "https" or not (parsed.hostname or "").endswith("nseindia.com"):
-        return ""  # only NSE's own archive, never a link from elsewhere
+        return []  # only NSE's own archive, never a link from elsewhere
     try:
         async with httpx.AsyncClient(timeout=120, headers={"User-Agent": "Mozilla/5.0", "Referer": nse_market.BASE}) as client:
             resp = await client.get(url or "")
             resp.raise_for_status()
         if len(resp.content) > MAX_RHP_BYTES:
-            return ""
+            return []
         data = resp.content
         if data[:2] == b"PK":
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 pdfs = sorted((i for i in z.infolist() if i.filename.lower().endswith(".pdf")), key=lambda i: -i.file_size)
                 rhp = next((i for i in pdfs if "rhp" in i.filename.lower()), pdfs[0] if pdfs else None)
                 if rhp is None or rhp.file_size > MAX_RHP_BYTES:
-                    return ""
+                    return []
                 data = z.read(rhp)
-        return rhp_sections(await asyncio.to_thread(_pdf_pages, data))
+        return await asyncio.to_thread(_pdf_pages, data)
     except (httpx.HTTPError, zipfile.BadZipFile, ValueError, OSError) as e:
         logger.warning(f"RHP unreadable ({url}): {e}")
-        return ""
+        return []
 
 
 _PROMPT = """You are an equity analyst assessing an Indian IPO for a retail investor.
@@ -264,4 +277,91 @@ async def analyze_ipo(symbol: str, series: str, prospectus_facts: dict | None = 
         "reasoning": str(ai.get("reasoning") or ""),
         "confidence": max(0.0, min(100.0, confidence)) if confidence is not None else None,
         "read_prospectus": bool(sections),
+    }
+
+
+# What the issue page shows straight away, from NSE's detail response: no prospectus read, no model call
+_FACT_KEYS = {
+    "face_value": "Face Value", "issue_type": "Issue Type", "min_order": "Minimum Order Quantity",
+    "retail_max_amount": "Maximum Subscription Amount for Retail Investor", "lead_managers": "Book Running Lead Managers",
+    "registrar": "Name of the Registrar", "registrar_address": "Address of the Registrar", "registrar_contact": "Contact person name number and Email id",
+}
+_LINK_KEYS = {"anchor_report_url": "Anchor Allocation Report", "ratios_url": "Ratios / Basis of Issue Price"}
+
+
+def _plain(text: str | None) -> str | None:
+    cleaned = " ".join(re.sub(r"<[^>]+>", " ", text or "").replace('"', " ").split())
+    return cleaned or None
+
+
+def _nse_link(text: str | None) -> str | None:
+    """Only NSE's own archive links, so the page never sends anyone to an address NSE's data didn't come from."""
+    url = (text or "").strip()
+    host = urlparse(url).hostname or ""
+    return url if urlparse(url).scheme == "https" and (host == "nseindia.com" or host.endswith(".nseindia.com")) else None
+
+
+def _day(text: str) -> date | None:
+    try:
+        return datetime.strptime(text.strip(), "%d-%b-%Y").date()
+    except ValueError:
+        return None
+
+
+def _add_trading_days(day: date, n: int) -> date:
+    while n:
+        day += timedelta(days=1)
+        n -= trading_day(day)
+    return day
+
+
+def ipo_timeline(end: date | None) -> list[dict]:
+    """SEBI's T+3 schedule from the closing day: allotment T+1, refunds and demat credit T+2, listing T+3 (trading days)."""
+    if end is None:
+        return []
+    steps = (("allotment", "Allotment", 1), ("refunds", "Refunds", 2), ("demat", "Shares in demat", 2), ("listing", "Listing", 3))
+    return [{"key": k, "label": label, "date": _add_trading_days(end, n).isoformat()} for k, label, n in steps]
+
+
+def issue_facts(detail: dict) -> dict:
+    """The issue's terms, dates, schedule after closing, subscription and contacts, from NSE's ipo-detail response."""
+    info = _info(detail)
+    lot = re.search(r"[\d,]+", info.get("Bid Lot") or info.get("Lot Size") or "")
+    period = re.findall(r"\d{1,2}-[A-Za-z]{3}-\d{4}", info.get("Issue Period", ""))
+    start, end = (_day(period[0]), _day(period[-1])) if period else (None, None)
+    return {
+        **parse_issue(detail),
+        "lot_shares": int(lot.group().replace(",", "")) if lot else None,
+        "start_date": start.isoformat() if start else None,
+        "end_date": end.isoformat() if end else None,
+        "timeline": ipo_timeline(end),
+        **{k: _plain(info.get(v)) for k, v in _FACT_KEYS.items()},
+        **{k: _nse_link(info.get(v)) for k, v in _LINK_KEYS.items()},
+    }
+
+
+def _first(pattern: str, text: str) -> str | None:
+    m = re.search(pattern, text, re.I)
+    return m.group(1).strip(" .,;:/") if m else None
+
+
+def company_profile(pages: list[str]) -> dict:
+    """Contact details from the RHP's cover page and the opening of its business overview; any field can be None."""
+    cover = " ".join(" ".join(pages[:3]).split())
+    about = None
+    start = next((i for i, text in enumerate(pages) if i > 5 and re.search(r"^\s*OUR BUSINESS\s*$", text[:400], re.M)), None)
+    if start is not None:
+        text = " ".join(" ".join(pages[start:start + 2]).split())
+        # the heading, not "Industry Overview" in the section's opening cross-references
+        m = re.search(r"\bOVERVIEW\b:?\s*(.+)", text) or re.search(r"(?<!Industry )\bOverview\b(?![”\"])\s*:?\s*(.+)", text)
+        body = (m.group(1) if m else text)[:900]
+        about = body[: body.rfind(". ") + 1] or body  # end on a full sentence
+    return {
+        "cin": _first(r"\b([LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6})\b", cover),
+        "address": _first(r"REGISTERED (?:AND CORPORATE )?OFFICE.*?WEBSITE\s+(.{10,240}?India\.?(?:\s*\d{3}\s?\d{3})?)", cover),
+        "email": _first(r"([\w.+-]+@[\w-]+(?:\.[\w-]+)+)", cover),
+        "phone": _first(r"(?:Tel(?:ephone)?|Phone)(?:\s*No)?[.:\s-]*(\+?\d[\d\s()/-]{6,20}\d)", cover),
+        "website": _first(r"((?:https?://)?www\.[\w-]+(?:\.[\w-]+)+|https?://[\w-]+(?:\.[\w-]+)+)", cover),
+        "promoters": _first(r"PROMOTERS?(?: OF (?:OUR|THE) COMPANY)?\s*:\s*(.+?)\s+(?:DETAILS OF|THE OFFER|THE ISSUE)", cover),
+        "about": about,
     }

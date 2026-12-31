@@ -1,6 +1,7 @@
-"""Sign in with Google (OpenID Connect, authorization code + PKCE), for allowlisted emails only.
+"""Sign in with Google (OpenID Connect, authorization code + PKCE), for allowed emails only.
 
-Only addresses in GOOGLE_ALLOWED_EMAILS (server .env) may use it; the allowlist stands in for an invite. Google
+An address may use it when an admin has approved its access request on /admin, or it is in GOOGLE_ALLOWED_EMAILS
+(server .env, for people added by hand); either stands in for an invite. Google
 must say the email is verified. An account with two-factor login on still needs its code: Google only gets it as far
 as a short-lived, single-use, this-browser-only ticket, which POST /verify trades for a session with a valid code.
 
@@ -28,6 +29,7 @@ from app.core.config import settings
 from app.core.dependencies import DBSession, RedisClient, enforce_rate_limit
 from app.core.security import get_password_hash
 from app.core.two_factor import verify_second_factor
+from app.models.access_request import AccessRequest
 from app.models.user import User
 
 router = APIRouter()
@@ -45,7 +47,14 @@ EXPIRED = "That Google sign-in expired. Choose Continue with Google again."
 
 
 def enabled() -> bool:
-    return bool(settings.google_client_id and settings.google_client_secret and settings.google_allowed_emails)
+    return bool(settings.google_client_id and settings.google_client_secret)
+
+
+async def allowed(db: DBSession, email: str) -> bool:
+    """On the .env allowlist, or an access request an admin approved (stored lowercased)."""
+    if email in settings.google_allowed_emails:
+        return True
+    return await db.scalar(select(AccessRequest.id).where(AccessRequest.email == email, AccessRequest.status == "approved")) is not None
 
 
 def redirect_uri() -> str:
@@ -134,9 +143,9 @@ async def callback(request: Request, db: DBSession, redis: RedisClient) -> Redir
             or not secrets.compare_digest(str(claims.get("nonce", "")), pending["nonce"])
             or claims.get("email_verified") is not True or not email):
         return _back_to_login("failed")
-    if email not in settings.google_allowed_emails:
+    if not await allowed(db, email):
         await create_audit_log(db, user_id=None, action="login", entity="user", status="failure",
-                               error_message="Google account not on the allowlist", data={"email": email})
+                               error_message="Google account not approved", data={"email": email})
         return _back_to_login("not_allowed")
 
     user = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()

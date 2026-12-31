@@ -66,7 +66,7 @@ async def approve_request(request_id: int, admin: AdminUser, db: DBSession, redi
     emailed = await send_email(
         row.email, "Your Quantara invite",
         f"Your request to join Quantara was approved.\n\nCreate your account with this link. It works once, "
-        f"for {DEFAULT_DAYS} days:\n{link}\n",
+        f"for {DEFAULT_DAYS} days:\n{link}\n\nOr choose Sign in with Google on the sign-in page, with this address.\n",
     )
     await create_audit_log(db, user_id=int(admin["id"]), action="approve_access", entity="access_request",
                            entity_id=str(row.id), data={"emailed": emailed})
