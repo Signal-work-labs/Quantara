@@ -8,7 +8,7 @@ export default function Donut({ label, segments }: { label: string; segments: { 
     const shown = sorted.length > 6 ? [...sorted.slice(0, 5), { name: "Other", share: sorted.slice(5).reduce((t, s) => t + s.share, 0) }] : sorted
     if (shown.length === 0) return null
     return (
-        <figure className="flex items-center gap-4 p-4 pt-2">
+        <figure className="flex max-w-md items-center gap-4 p-4 pt-2">
             <div className="size-28 shrink-0" aria-hidden="true">
                 <ResponsiveContainer width="100%" height="100%">
                     <PieChart>

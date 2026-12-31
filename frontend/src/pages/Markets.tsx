@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { useMarketRefetch } from "@/hooks/useMarketStatus"
+import { useMarketOverview, type Mover } from "@/hooks/useMarketOverview"
 import { Link } from "react-router-dom"
 import apiClient from "@/lib/api"
 import { ChevronRight } from "lucide-react"
@@ -8,7 +8,6 @@ import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
 import { Button } from "@/components/ui/button"
 import { Change } from "@/components/ui/data"
 import { Notice } from "@/components/ui/feedback"
-import { StackedBar } from "@/components/ui/meter"
 import { cn } from "@/lib/utils"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { Term } from "@/components/ui/info"
@@ -18,24 +17,12 @@ import { useSessionLabel } from "@/hooks/useDataHealth"
 import { tone } from "@/lib/money"
 import StockBadge from "@/components/ui/StockBadge"
 import Sparkline from "@/components/ui/Sparkline"
+import SectorHeatmap from "@/components/dashboard/SectorHeatmap"
+import MarketPulse from "@/components/dashboard/MarketPulse"
 
 // Yahoo symbols for the index cards that get a month's trend line; the others show the level alone
 const INDEX_TICKERS: Record<string, string> = { "NIFTY 50": "^NSEI", SENSEX: "^BSESN", "NIFTY BANK": "^NSEBANK" }
 
-interface IndexQuote { name: string; last: number | null; change: number | null; change_pct: number | null }
-interface Flow { category: string; date: string | null; buy: number | null; sell: number | null; net: number | null }
-interface Mover { ticker: string; name: string | null; price: number; change_pct: number; turnover?: number | null }
-interface Sector { sector: string; stocks: number; avg_change_pct: number; avg_pe: number | null }
-interface Overview {
-    indices: IndexQuote[] | null
-    sector_indices: IndexQuote[] | null
-    breadth: { advances: number; declines: number; unchanged: number } | null
-    flows: Flow[] | null
-    gainers: Mover[]
-    losers: Mover[]
-    sectors: Sector[]
-    most_traded?: Mover[]
-}
 interface ThemeMember { ticker: string; name: string | null; change_pct: number | null; return_1y_pct: number | null }
 interface Theme { name: string; members: ThemeMember[]; avg_change_pct: number | null }
 
@@ -128,21 +115,14 @@ function LatestFilings() {
 const chipTone = (v: number | null) => (!v ? "bg-muted" : v > 0 ? "bg-q-risk-low/10" : "bg-q-risk-high/10")
 
 export default function Markets() {
-    const refetchInterval = useMarketRefetch()
     const day = useSessionLabel()
-    const { data, isLoading, isError, refetch } = useQuery({
-        queryKey: ["market", "overview"],
-        queryFn: async () => (await apiClient.get<Overview>("/market/overview")).data,
-        refetchInterval,
-    })
+    const { data, isLoading, isError, refetch } = useMarketOverview()
     const { data: themes, isError: themesError, refetch: refetchThemes } = useQuery({
         queryKey: ["market", "themes"],
         queryFn: async () => (await apiClient.get<Theme[]>("/market/themes")).data,
         staleTime: 10 * 60 * 1000,
     })
     const breadth = data?.breadth
-    const breadthTotal = breadth ? breadth.advances + breadth.declines + breadth.unchanged : 0
-    const flowDate = data?.flows?.[0]?.date
     const orderedThemes = [...(themes ?? [])].sort((a, b) => (b.avg_change_pct ?? -Infinity) - (a.avg_change_pct ?? -Infinity))
 
     // Sections that come from NSE's own feeds; when NSE doesn't answer they're named once at the top, not shown empty
@@ -192,55 +172,10 @@ export default function Markets() {
                     <MoverCards title="Top losers" rows={data.losers} />
                     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
                         <div className="space-y-6 lg:col-span-2">
-                            {data.sector_indices && (
-                                <Panel id="sector-indices" title="Sector indices" description="NSE sector indices, best first" info="Today's change in NSE's official sector indices, such as Nifty Bank and Nifty IT.">
-                                    <Table className="mt-2">
-                                        <THead><tr><Th>Sector index</Th><Th numeric>Close</Th><Th numeric>1D</Th></tr></THead>
-                                        <TBody>
-                                            {data.sector_indices.map(x => (
-                                                <Tr key={x.name}>
-                                                    <Td className="font-display font-semibold text-foreground">{x.name}</Td>
-                                                    <Td numeric>{indexLevel(x.last)}</Td>
-                                                    <Td numeric><Change value={x.change_pct} /></Td>
-                                                </Tr>
-                                            ))}
-                                        </TBody>
-                                    </Table>
-                                </Panel>
-                            )}
+                            <SectorHeatmap showLink={false} />
                         </div>
                         <div className="space-y-6">
-                            {breadth && (
-                                <Panel id="breadth" title="Market breadth" description={`Nifty 500 stocks up and down ${day === "Today" ? "today" : `on ${day}`}`} info="How many stocks rose versus fell. More rising than falling means the move is broad, not carried by a few large stocks.">
-                                    <div className="p-4">
-                                        <StackedBar label="Market breadth" segments={[
-                                            { label: "Up", pct: breadth.advances / breadthTotal * 100, className: "bg-q-risk-low" },
-                                            { label: "Flat", pct: breadth.unchanged / breadthTotal * 100, className: "bg-muted-foreground/40" },
-                                            { label: "Down", pct: breadth.declines / breadthTotal * 100, className: "bg-q-risk-high" },
-                                        ]} />
-                                        <p className="mt-3 flex justify-between text-xs tabular-nums">
-                                            <span className="text-q-risk-low">{breadth.advances} up</span>
-                                            <span className="text-muted-foreground">{breadth.unchanged} flat</span>
-                                            <span className="text-q-risk-high">{breadth.declines} down</span>
-                                        </p>
-                                    </div>
-                                </Panel>
-                            )}
-                            {data.flows && (
-                                <Panel id="flows" title="Institutional flows" info="Net buying by foreign (FII/FPI) and domestic (DII) institutions in the cash market, as reported by NSE. Positive means they bought more than they sold." description={`Cash market, ₹ crore${flowDate ? `, ${flowDate}` : ""}. Net above zero means they bought more than they sold.`}>
-                                    <dl className="grid grid-cols-1 gap-3 p-4 pt-3 sm:grid-cols-2">
-                                        {data.flows.map(f => (
-                                            <div key={f.category} className="rounded-lg bg-muted/60 p-3">
-                                                <dt className="text-sm font-bold text-foreground">{f.category} net</dt>
-                                                <dd className={cn("font-display text-lg font-semibold tabular-nums", (f.net ?? 0) >= 0 ? "text-q-risk-low" : "text-q-risk-high")}>
-                                                    {(f.net ?? 0) > 0 ? "+" : (f.net ?? 0) < 0 ? "−" : ""}₹{number(f.net === null ? null : Math.abs(f.net))} Cr
-                                                </dd>
-                                                <dd className="tabular-nums text-xs text-muted-foreground">Bought {number(f.buy)} · Sold {number(f.sell)}</dd>
-                                            </div>
-                                        ))}
-                                    </dl>
-                                </Panel>
-                            )}
+                            <MarketPulse />
                             <LatestFilings />
                         </div>
                     </div>

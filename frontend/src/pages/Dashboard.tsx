@@ -10,6 +10,9 @@ import SinceLastVisit from "@/components/dashboard/SinceLastVisit"
 import WatchlistPanel from "@/components/dashboard/WatchlistPanel"
 import SignalsPanel from "@/components/dashboard/SignalsPanel"
 import IdeasPanel from "@/components/dashboard/IdeasPanel"
+import MarketPulse from "@/components/dashboard/MarketPulse"
+import MoversChart from "@/components/dashboard/MoversChart"
+import SectorHeatmap from "@/components/dashboard/SectorHeatmap"
 import { Notice } from "@/components/ui/feedback"
 import { cn } from "@/lib/utils"
 import { useUserProfile } from "@/hooks/useUserProfile"
@@ -46,6 +49,16 @@ export default function Dashboard() {
             <GetStarted />
             <MarketToday />
 
+            <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+                <div className="lg:col-span-2"><NetWorth /></div>
+                <MarketPulse />
+            </div>
+
+            <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+                <div className="lg:col-span-2"><SectorHeatmap /></div>
+                <MoversChart />
+            </div>
+
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
                 <section aria-labelledby="following" className="space-y-4 lg:col-span-2">
                     <h2 id="following" className="text-xl font-semibold text-foreground">What you follow</h2>
@@ -58,7 +71,6 @@ export default function Dashboard() {
                 </section>
             </div>
 
-            <NetWorth />
             <PortfolioUpdatesCard />
 
             <section aria-labelledby="investigate" className="space-y-3">
