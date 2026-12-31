@@ -1,10 +1,11 @@
-"""Admin page: approve or decline access requests (approving emails an invite link), and set each user's plan."""
+"""Admin page: approve or decline access requests (approving emails an invite link), add someone directly, and set
+each user's plan."""
 
 from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, status
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 
 from app.api.v1.audit import create_audit_log
@@ -29,6 +30,10 @@ class AccessRequestOut(BaseModel):
 class Approved(BaseModel):
     link: str
     emailed: bool
+
+
+class AddAccess(BaseModel):
+    email: EmailStr
 
 
 class UserRow(BaseModel):
@@ -58,7 +63,24 @@ async def list_requests(admin: AdminUser, db: DBSession) -> list[AccessRequest]:
 
 @router.post("/requests/{request_id}/approve", response_model=Approved)
 async def approve_request(request_id: int, admin: AdminUser, db: DBSession, redis: RedisClient) -> Approved:
-    row = await _pending(db, request_id)
+    return await _approve(await _pending(db, request_id), admin, db, redis)
+
+
+@router.post("/access", response_model=Approved)
+async def add_access(body: AddAccess, admin: AdminUser, db: DBSession, redis: RedisClient) -> Approved:
+    """Let someone in without waiting for them to ask: approves their pending request, or records a new one."""
+    email = body.email.lower()
+    if await db.scalar(select(User.id).where(User.email == email)) is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That address already has an account")
+    row = await db.scalar(select(AccessRequest).where(AccessRequest.email == email, AccessRequest.status == "pending"))
+    if row is None:
+        row = AccessRequest(email=email, note="Added by an admin", status="pending")
+        db.add(row)
+        await db.flush()
+    return await _approve(row, admin, db, redis)
+
+
+async def _approve(row: AccessRequest, admin: AdminUser, db: DBSession, redis: RedisClient) -> Approved:
     code = await create_invite(redis, note=row.email)
     link = f"{settings.frontend_url.rstrip('/')}/register?invite={code}"
     row.status, row.decided_at = "approved", utcnow()

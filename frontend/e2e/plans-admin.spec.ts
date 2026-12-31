@@ -88,3 +88,21 @@ test('the admin page turns away everyone else', async ({ page }) => {
   await page.getByRole('button', { name: 'Account menu' }).click();
   await expect(page.getByRole('menuitem', { name: 'Admin' })).toHaveCount(0);
 });
+
+test('an admin adds someone who never asked', async ({ page }) => {
+  await signedIn(page, { plan: 'premium', features: [], is_admin: true });
+  let sent: unknown = null;
+  await page.route('**/api/v1/admin/requests', route => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/admin/users', route => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/admin/access', route => {
+    sent = route.request().postDataJSON();
+    return route.fulfill({ json: { link: 'https://example.com/register?invite=xyz', emailed: false } });
+  });
+  await page.goto('/admin');
+  await page.getByLabel('Add someone').fill('friend@example.com');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('Send this link to friend@example.com')).toBeVisible();
+  await expect(page.getByLabel('Invite link')).toHaveValue('https://example.com/register?invite=xyz');
+  await expect(page.getByLabel('Add someone')).toHaveValue('');
+  expect(sent).toEqual({ email: 'friend@example.com' });
+});

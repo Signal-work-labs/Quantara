@@ -37,6 +37,23 @@ function Requests() {
     const [approved, setApproved] = useState<{ email: string; link: string; emailed: boolean } | null>(null)
     const [busy, setBusy] = useState<number | null>(null)
     const [error, setError] = useState<string | null>(null)
+    const [email, setEmail] = useState("")
+
+    const add = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setBusy(0)
+        setError(null)
+        try {
+            const { data } = await api.post<{ link: string; emailed: boolean }>("/admin/access", { email: email.trim() })
+            setApproved({ email: email.trim(), ...data })
+            setEmail("")
+            await queryClient.invalidateQueries({ queryKey: ["admin", "requests"] })
+        } catch (err) {
+            setError(apiErrorDetail(err) ?? "Couldn't add them. Please try again.")
+        } finally {
+            setBusy(null)
+        }
+    }
 
     const decide = async (r: AccessRequest, approve: boolean) => {
         setBusy(r.id)
@@ -58,6 +75,13 @@ function Requests() {
 
     return (
         <Panel id="access-requests" title="Access requests" description="Approving creates a one-time invite link that works for 7 days, and lets that address sign in with Google.">
+            <form onSubmit={e => void add(e)} className="flex flex-wrap items-end gap-2 p-4 pb-0">
+                <label className="min-w-0 flex-1 text-sm">
+                    <span className="mb-1 block font-medium">Add someone</span>
+                    <Input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" className="h-9" />
+                </label>
+                <Button type="submit" size="sm" loading={busy === 0} disabled={busy !== null}>Add</Button>
+            </form>
             {approved && (
                 <div className="p-4 pb-0">
                     <Notice tone="success" title={approved.emailed ? `Invite emailed to ${approved.email}` : `Send this link to ${approved.email}`} onDismiss={() => setApproved(null)}>
