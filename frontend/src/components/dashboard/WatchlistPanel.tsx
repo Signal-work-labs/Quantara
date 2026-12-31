@@ -28,7 +28,7 @@ export default function WatchlistPanel() {
                 <EmptyState icon={Star} title="Nothing starred yet">Star a stock on its page or in Find stocks to follow it here.</EmptyState>
             ) : (
                 <Table className="mt-2">
-                    <THead><tr><Th>Instrument</Th><Th className="hidden sm:table-cell">Source & freshness</Th><Th numeric>Price</Th><Th className="hidden w-24 lg:table-cell"><span className="sr-only">Last month</span></Th><Th numeric>{day === "Today" ? "1D change" : `Change, ${day}`}</Th><Th numeric className="hidden md:table-cell">Risk</Th></tr></THead>
+                    <THead><tr><Th>Instrument</Th><Th className="hidden sm:table-cell">Source & freshness</Th><Th numeric>Price</Th><Th className="hidden w-24 lg:table-cell"><abbr title="Last month" className="no-underline">1M</abbr></Th><Th numeric>{day === "Today" ? "1D change" : `Change, ${day}`}</Th><Th numeric className="hidden md:table-cell">Risk</Th></tr></THead>
                     <TBody>
                         {items.map(w => (
                             <Tr key={w.ticker}>

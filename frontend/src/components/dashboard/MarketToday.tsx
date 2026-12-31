@@ -25,7 +25,7 @@ function IndexCard({ label, source, value, change, note, ticker }: {
                 ? <p className="mt-3 text-sm text-muted-foreground">Not available right now</p>
                 : <p className={cn("mt-3 font-display text-2xl font-semibold tabular-nums", ticker && change ? tone(change) : "text-foreground")}>{indexLevel(value)}</p>}
             {note && <p className="mt-0.5 text-xs text-muted-foreground">{note}</p>}
-            {ticker && <Sparkline ticker={ticker} className="mt-2" />}
+            {ticker && <Sparkline ticker={ticker} className="mt-2" labelled />}
         </li>
     )
 }
