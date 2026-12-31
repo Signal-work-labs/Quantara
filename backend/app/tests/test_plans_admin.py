@@ -96,3 +96,22 @@ async def test_only_admins_approve_requests_and_set_plans(client: AsyncClient, d
     assert (await client.get("/api/v1/users/me", headers=headers)).json()["features"] == []
     bad = await client.put(f"/api/v1/admin/users/{me['id']}/plan", json={"plan": "gold"}, headers=headers)
     assert bad.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_an_admin_can_add_someone_who_never_asked(client: AsyncClient, db_session, monkeypatch):
+    headers = await _headers(client)
+    assert (await client.post("/api/v1/admin/access", json={"email": "new@example.com"}, headers=headers)).status_code == 403
+    monkeypatch.setattr(settings, "admin_emails", "test@quantara.com")
+    await client.post("/api/v1/auth/request-access", json={"email": "asked@example.com"})
+
+    for email in ("New@Example.com", "asked@example.com"):
+        added = await client.post("/api/v1/admin/access", json={"email": email}, headers=headers)
+        assert added.status_code == 200 and "invite=" in added.json()["link"]
+    rows = (await db_session.execute(select(AccessRequest.email, AccessRequest.status).order_by(AccessRequest.email))).all()
+    assert rows == [("asked@example.com", "approved"), ("new@example.com", "approved")]  # the pending one was reused
+    assert (await client.get("/api/v1/admin/requests", headers=headers)).json() == []
+
+    taken = await client.post("/api/v1/admin/access", json={"email": "test@quantara.com"}, headers=headers)
+    assert taken.status_code == 409
+    assert (await client.post("/api/v1/admin/access", json={"email": "not-an-email"}, headers=headers)).status_code == 422
