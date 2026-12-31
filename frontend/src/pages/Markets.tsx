@@ -162,7 +162,7 @@ export default function Markets() {
                                     </div>
                                     <p className={cn("mt-2 font-display text-2xl font-semibold tabular-nums", i.name.includes("VIX") ? "text-foreground" : tone(i.change_pct))}>{indexLevel(i.last)}</p>
                                     {i.change != null && <p className="tabular-nums text-xs text-muted-foreground">{i.change > 0 ? "+" : ""}{number(i.change)} · NSE</p>}
-                                    {INDEX_TICKERS[i.name] && <Sparkline ticker={INDEX_TICKERS[i.name]} className="mt-2" />}
+                                    {INDEX_TICKERS[i.name] && <Sparkline ticker={INDEX_TICKERS[i.name]} className="mt-2" labelled />}
                                 </li>
                             ))}
                         </ul>
