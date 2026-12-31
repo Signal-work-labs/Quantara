@@ -384,6 +384,10 @@ test('the verdict says what it means for you: owned or not, and how crowded its 
   await sections.getByRole('link', { name: 'Research & filings' }).click();
   await expect(page).toHaveURL(/#s-research$/);
   await expect(page.locator('#s-research')).toBeInViewport();
+  // the tapped link is the marked one, even where the last section can't scroll to the top
+  await expect(sections.getByRole('link', { name: 'Research & filings' })).toHaveAttribute('aria-current', 'location');
+  await sections.getByRole('link', { name: 'Charts' }).click();
+  await expect(sections.getByRole('link', { name: 'Charts' })).toHaveAttribute('aria-current', 'location');
   await expect(card).toContainText('You own it');
   await expect(card.getByRole('listitem').filter({ hasText: 'This stock' })).toContainText('24% of your portfolio · limit 20% · over');
   await expect(card.getByRole('listitem').filter({ hasText: 'Technology' })).toContainText('30% of your portfolio · limit 35%');
