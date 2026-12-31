@@ -12,7 +12,7 @@ export default function Sparkline({ ticker, className }: { ticker: string; class
         staleTime: 15 * 60 * 1000,
         retry: false,
     })
-    const closes = data?.points.map(p => p.close) ?? []
+    const closes = Array.isArray(data?.points) ? data.points.map(p => p.close) : []
     if (closes.length < 2) return <span aria-hidden="true" className={cn("block h-8", className)} />
     const lo = Math.min(...closes), span = Math.max(...closes) - lo || 1
     const line = closes.map((c, i) => `${(i / (closes.length - 1)) * 100},${28 - ((c - lo) / span) * 26}`).join(" ")
