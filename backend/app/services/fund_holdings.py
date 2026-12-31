@@ -100,7 +100,7 @@ async def fetch_scheme(client: httpx.AsyncClient, fund: MutualFund) -> tuple[str
     return None
 
 
-async def _ticker_index(db: AsyncSession) -> dict[str, str]:
+async def ticker_index(db: AsyncSession) -> dict[str, str]:
     """Normalised company name -> ticker for Indian listings, NSE preferred over BSE."""
     rows = (await db.execute(select(ListedSecurity.ticker, ListedSecurity.name).where(
         or_(ListedSecurity.ticker.like("%.NS"), ListedSecurity.ticker.like("%.BO")), ListedSecurity.is_etf.is_(False),
@@ -109,6 +109,28 @@ async def _ticker_index(db: AsyncSession) -> dict[str, str]:
     for ticker, name in sorted(rows, key=lambda r: r[0].endswith(".NS")):  # .NS last, so it wins
         index[norm_company(name)] = ticker
     return index
+
+
+def holdings_due(fund: MutualFund, now: datetime) -> bool:
+    return fund.holdings_checked_at is None or fund.holdings_checked_at < now - CHECK_EVERY
+
+
+async def refresh_one(db: AsyncSession, client: httpx.AsyncClient, fund: MutualFund, index: dict[str, str], now: datetime) -> bool:
+    """Replace one fund's holdings with Groww's latest portfolio; True when it found one. The caller commits."""
+    fund.holdings_checked_at = now  # found or not, the next try is a week away
+    got = await fetch_scheme(client, fund)
+    if got is None:
+        logger.warning(f"No Groww holdings found for fund {fund.scheme_code}")
+        return False
+    fund.groww_id, data = got
+    as_of, rows = parse_scheme(data)
+    if not rows:
+        return False
+    await db.execute(delete(FundHolding).where(FundHolding.scheme_code == fund.scheme_code))
+    db.add_all(FundHolding(scheme_code=fund.scheme_code, ticker=index.get(norm_company(r["name"])) if r["kind"] == "equity" else None,
+                           **r) for r in rows)
+    fund.holdings_as_of = as_of
+    return True
 
 
 async def refresh_fund_holdings(db: AsyncSession, now: datetime | None = None) -> int:
@@ -121,24 +143,11 @@ async def refresh_fund_holdings(db: AsyncSession, now: datetime | None = None) -
     ))).scalars().all()
     if not due:
         return 0
-    index = await _ticker_index(db)
+    index = await ticker_index(db)
     updated = 0
     async with httpx.AsyncClient(timeout=15, headers=HEADERS) as client:
         for fund in due:
-            fund.holdings_checked_at = now  # found or not, the next try is a week away
-            got = await fetch_scheme(client, fund)
-            if got is None:
-                logger.warning(f"No Groww holdings found for fund {fund.scheme_code}")
-                continue
-            fund.groww_id, data = got
-            as_of, rows = parse_scheme(data)
-            if not rows:
-                continue
-            await db.execute(delete(FundHolding).where(FundHolding.scheme_code == fund.scheme_code))
-            db.add_all(FundHolding(scheme_code=fund.scheme_code, ticker=index.get(norm_company(r["name"])) if r["kind"] == "equity" else None,
-                                   **r) for r in rows)
-            fund.holdings_as_of = as_of
-            updated += 1
+            updated += await refresh_one(db, client, fund, index, now)
     await db.commit()
     if updated:
         logger.info(f"Refreshed holdings for {updated}/{len(due)} mutual funds")

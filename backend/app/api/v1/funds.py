@@ -10,8 +10,10 @@ from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
-from app.core.dependencies import CurrentUser, DBSession, RedisClient
+from app.core.clock import utcnow
+from app.core.dependencies import CurrentUser, DBSession, RedisClient, enforce_rate_limit
 from app.models.mutual_fund import FundHolding, MutualFund
+from app.services import fund_holdings
 from app.services.fund_returns import (
     by_group,
     fetch_history,
@@ -138,14 +140,17 @@ class FundDetail(BaseModel):
     peer_median_3y: float | None
     rank_3y: int | None  # 1 = best 3-year return among those peers
     history: list[NavPoint] | None  # up to five years of NAVs; None when the source is down
-    holdings_as_of: str | None
-    holdings: list[Holding]  # largest first
+
+
+class FundHoldings(BaseModel):
+    as_of: str | None
+    holdings: list[Holding]  # every line, largest first
     sectors: list[Slice]  # equity only
     kinds: list[Slice]  # equity, debt, cash, gold, other
 
 
 HISTORY_TTL = 12 * 3600
-HOLDINGS_SHOWN = 15
+HOLDINGS_FETCHES_PER_HOUR = 20  # each one is a few requests to Groww
 
 
 def _split(rows: list[tuple[str, float]]) -> list[Slice]:
@@ -186,8 +191,6 @@ async def fund_detail(scheme_code: int, current_user: CurrentUser, db: DBSession
         except (httpx.HTTPError, ValueError, KeyError):
             history = None  # mfapi.in down or changed: show the rest of the page
 
-    lines = (await db.execute(select(FundHolding).where(FundHolding.scheme_code == scheme_code)
-                              .order_by(FundHolding.weight.desc()))).scalars().all()
     return FundDetail(
         fund=FundRow(
             scheme_code=fund.scheme_code, name=fund.name, category=fund.category, group=group or "other", plan=fund_plan,
@@ -199,8 +202,32 @@ async def fund_detail(scheme_code: int, current_user: CurrentUser, db: DBSession
         ),
         isin=fund.isin, peers=len(peers), peer_median_3y=round(median, 2) if median is not None else None,
         rank_3y=rank if median is not None else None, history=history,
-        holdings_as_of=fund.holdings_as_of.isoformat() if fund.holdings_as_of else None,
-        holdings=[Holding(name=h.name, ticker=h.ticker, kind=h.kind, sector=h.sector, weight=h.weight) for h in lines[:HOLDINGS_SHOWN]],
+    )
+
+
+@router.get("/{scheme_code}/holdings", response_model=FundHoldings)
+async def fund_holdings_detail(scheme_code: int, current_user: CurrentUser, db: DBSession, redis: RedisClient) -> FundHoldings:
+    """What the fund owns, from its latest monthly portfolio. Fetched from Groww the first time anyone opens the fund,
+    then again after a week, so funds nobody holds have holdings too."""
+    fund = await db.get(MutualFund, scheme_code)
+    if fund is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No fund with that scheme code")
+    now = utcnow()
+    if fund_holdings.holdings_due(fund, now):
+        try:
+            await enforce_rate_limit(redis, f"fund-holdings:{current_user['id']}", HOLDINGS_FETCHES_PER_HOUR, 3600)
+        except HTTPException:
+            pass  # over the limit: show what we have rather than an error
+        else:
+            index = await fund_holdings.ticker_index(db)
+            async with httpx.AsyncClient(timeout=15, headers=fund_holdings.HEADERS) as client:
+                await fund_holdings.refresh_one(db, client, fund, index, now)
+            await db.commit()
+    lines = (await db.execute(select(FundHolding).where(FundHolding.scheme_code == scheme_code)
+                              .order_by(FundHolding.weight.desc()))).scalars().all()
+    return FundHoldings(
+        as_of=fund.holdings_as_of.isoformat() if fund.holdings_as_of else None,
+        holdings=[Holding(name=h.name, ticker=h.ticker, kind=h.kind, sector=h.sector, weight=h.weight) for h in lines],
         sectors=_split([(h.sector or "Other", h.weight) for h in lines if h.kind == "equity"]),
         kinds=_split([(h.kind, h.weight) for h in lines]),
     )
