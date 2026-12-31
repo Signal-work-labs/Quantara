@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useQuery } from "@tanstack/react-query"
 import apiClient from "@/lib/api"
@@ -34,11 +34,16 @@ const SECTIONS = [["s-verdict", "Verdict"], ["s-charts", "Charts"], ["s-peers", 
     ["s-holders", "Technicals & holders"], ["s-research", "Research & filings"]] as const
 const SECTION_IDS = SECTIONS.map(([id]) => id)
 
-/** The section being read, for the sticky links: the first one showing below them. `ready` re-finds the sections
+/** The section being read, for the sticky links: the first one showing below them. A tapped link stays marked until
+ *  the reader scrolls themselves, since the last section can't always reach the top. `ready` re-finds the sections
  *  once the page has loaded. */
-function useSectionInView(ready: unknown): string {
+function useSectionInView(ready: unknown): [string, (id: string) => void] {
     const [inView, setInView] = useState<string>(SECTION_IDS[0])
+    const picked = useRef(false)
     useEffect(() => {
+        const nav = document.querySelector<HTMLElement>("nav[aria-label='Sections of this page']")
+        // where the sticky links end once stuck: the scrolling area's top (below the app header on phones) plus their height
+        const below = Math.round((nav?.closest("main")?.getBoundingClientRect().top ?? 0) + (nav?.offsetHeight ?? 44)) + 8
         const showing = new Set<string>()
         const io = new IntersectionObserver(entries => {
             for (const e of entries) {
@@ -46,15 +51,22 @@ function useSectionInView(ready: unknown): string {
                 else showing.delete(e.target.id)
             }
             const first = SECTION_IDS.find(id => showing.has(id))
-            if (first) setInView(first)
-        }, { rootMargin: "-56px 0px -55% 0px" })  // below the sticky links, in the top part of the screen
+            if (first && !picked.current) setInView(first)
+        }, { rootMargin: `-${below}px 0px -55% 0px` })  // below the sticky links, in the top part of the screen
         for (const id of SECTION_IDS) {
             const el = document.getElementById(id)
             if (el) io.observe(el)
         }
-        return () => io.disconnect()
+        const release = () => { picked.current = false }
+        const opts = { capture: true, passive: true }
+        for (const ev of ["wheel", "touchstart", "keydown"] as const) window.addEventListener(ev, release, opts)
+        return () => {
+            io.disconnect()
+            for (const ev of ["wheel", "touchstart", "keydown"] as const) window.removeEventListener(ev, release, opts)
+        }
     }, [ready])
-    return inView
+    const pick = (id: string) => { picked.current = true; setInView(id) }
+    return [inView, pick]
 }
 
 export default function StockDetail() {
@@ -71,7 +83,7 @@ export default function StockDetail() {
         },
         enabled: !!ticker,
     })
-    const inView = useSectionInView(isLoading)
+    const [inView, pickSection] = useSectionInView(isLoading)
     const { data: risk } = useQuery({
         queryKey: ["stockRisk", ticker],
         queryFn: async () => (await apiClient.get<RiskAnalysis>(`/stocks/${ticker}/risk`)).data,
@@ -144,7 +156,7 @@ export default function StockDetail() {
 
             <nav aria-label="Sections of this page" className="max-md:fade-x sticky top-0 z-10 -mx-4 flex gap-6 overflow-x-auto border-b border-border bg-background px-4 md:-mx-6 md:px-6">
                 {SECTIONS.map(([id, label]) => (
-                    <a key={id} href={`#${id}`} aria-current={inView === id ? "location" : undefined}
+                    <a key={id} href={`#${id}`} onClick={() => pickSection(id)} aria-current={inView === id ? "location" : undefined}
                         className={cn("shrink-0 border-b-2 py-2.5 font-display text-sm font-semibold transition-colors",
                             inView === id ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:border-border hover:text-foreground")}>{label}</a>
                 ))}
