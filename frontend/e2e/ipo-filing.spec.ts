@@ -129,8 +129,8 @@ test('a listed IPO links to its stock page and shows how the listing went', asyn
     { symbol: 'NEWCO', company: 'New Co Limited', listing_date: '2026-12-22', issue_price: 425, listing_open: 509, listing_close: 503.8,
       listing_gain_pct: 19.76, price: 480, return_pct: 12.94 }] }));
   await page.goto('/ipos');
-  await expect(page.getByRole('region', { name: 'Recently listed', exact: true }).getByRole('row', { name: /New Co Limited/ })).toBeVisible();
-  await page.getByRole('link', { name: 'New Co Limited' }).click();
+  // it's in both Recently listed (its IPO page) and How recent listings did (its stock page)
+  await page.getByRole('region', { name: 'Recently listed', exact: true }).getByRole('link', { name: 'New Co Limited' }).click();
   const trading = page.getByRole('region', { name: 'Now trading' });
   await expect(trading).toContainText('19.76%');
   await expect(trading.getByRole('link', { name: 'Open its stock page' })).toHaveAttribute('href', '/research/NEWCO.NS');
