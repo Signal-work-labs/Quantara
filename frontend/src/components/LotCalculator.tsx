@@ -12,15 +12,14 @@ export default function LotCalculator({ price: initialPrice, lot: initialLot, sm
     const price = priceText ?? own, setPrice = onPriceText ?? setOwn
     const [lot, setLot] = useState(initialLot ? String(initialLot) : "")
     const p = Number(price), l = Math.round(Number(lot))
-    const bands = p > 0 && l > 0 ? lotBands(p, l) : []
+    const bands = p > 0 && l > 0 ? lotBands(p, l, sme) : []
     return (
         <div className="space-y-3 p-4 pt-3">
             <div className="flex flex-wrap gap-3">
                 <Field label="Upper price" className="w-40"><InputGroup id="lot-price" prefix="₹" type="number" inputMode="decimal" min={0} value={price} onChange={e => setPrice(e.target.value)} /></Field>
                 <Field label="Shares per lot" className="w-40"><InputGroup id="lot-size" type="number" inputMode="numeric" min={1} value={lot} onChange={e => setLot(e.target.value)} /></Field>
             </div>
-            {sme ? <p className="text-xs text-muted-foreground">SME issues have their own minimum application, set in the issue's price band notice.</p>
-                : bands.length === 0 ? <p className="text-xs text-muted-foreground">Enter the price band's upper price and the lot size, from the issue's price band notice.</p> : (
+            {bands.length === 0 ? <p className="text-xs text-muted-foreground">Enter the price band's upper price and the lot size, from the issue's price band notice.</p> : (
                 <Table label="Lots by investor category">
                     <THead><tr><Th>Category</Th><Th numeric>Lots</Th><Th numeric>Shares</Th><Th numeric>Amount</Th></tr></THead>
                     <TBody>{bands.map(b => (
@@ -33,6 +32,7 @@ export default function LotCalculator({ price: initialPrice, lot: initialLot, sm
                     ))}</TBody>
                 </Table>
             )}
+            {sme && bands.length > 0 && <p className="text-xs text-muted-foreground">SME rules: individuals apply for exactly two lots. The issue's prospectus is final.</p>}
         </div>
     )
 }

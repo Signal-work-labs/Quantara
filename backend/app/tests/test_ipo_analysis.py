@@ -4,6 +4,9 @@ import pytest
 
 from app.services import ipo_analysis, nse_market
 from app.services.ipo_analysis import (
+    company_profile,
+    ipo_timeline,
+    issue_facts,
     issue_pros_cons,
     parse_issue,
     rhp_sections,
@@ -34,7 +37,7 @@ CATS = [("Qualified Institutional Buyers(QIBs)", "35.49"), ("Foreign Institution
 def test_fresh_issue_in_rupees_and_strong_demand():
     issue = parse_issue(_detail("Initial Public Offer comprising of Fresh Issue aggregating upto Rs. 1,830.57 million (including Anchor portion)", CATS))
     assert issue["fresh_issue_crore"] == 183.06 and issue["offer_for_sale_share"] == 0
-    assert issue["subscription"] == {"qib": 35.49, "nii": 158.31, "retail": 33.73, "total": 60.77}
+    assert issue["subscription"] == {"qib": 35.49, "nii": 158.31, "nii_big": 183.5, "retail": 33.73, "total": 60.77}
     pros, cons = issue_pros_cons(issue)
     assert "Institutions bid 35.5x their quota" in pros and any("no existing holder is selling" in p for p in pros) and cons == []
 
@@ -112,3 +115,89 @@ async def _check(client, headers, first, calls):
     again = await client.get("/api/v1/market/ipos/STEEL/analysis", headers=headers)
     assert again.json()["cached"] is True and calls["llm"] == 1
     assert (await client.get("/api/v1/market/ipos/BAD$/analysis", headers=headers)).status_code in (404, 422)
+
+
+def test_issue_facts_give_lot_dates_contacts_and_only_nse_links():
+    d = _detail("Fresh Issue aggregating upto Rs. 1,830.57 million", CATS)
+    d["issueInfo"]["dataList"] += [
+        {"title": "Issue Period", "value": "06-Jan-2027 to 08-Jan-2027"},
+        {"title": "Face Value", "value": "Rs. 5 per Equity Share"},
+        {"title": "Name of the Registrar", "value": '"Example Registry Private Limited"'},
+        {"title": "Book Running Lead Managers", "value": "Example Capital Advisors"},
+        {"title": "Anchor Allocation Report", "value": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_STEEL.zip"},
+        {"title": "Ratios / Basis of Issue Price", "value": "https://example.com/not-nse.zip"},
+        {"title": "Remark", "value": "<a href=https://example.com target=new>ignored</a>"},
+    ]
+    f = issue_facts(d)
+    assert f["lot_shares"] == 182 and f["start_date"] == "2027-01-06" and f["end_date"] == "2027-01-08"
+    assert f["registrar"] == "Example Registry Private Limited" and f["lead_managers"] == "Example Capital Advisors"
+    assert f["anchor_report_url"].endswith("ANCHOR_STEEL.zip") and f["ratios_url"] is None  # never a link off NSE
+    assert [s["key"] for s in f["timeline"]] == ["allotment", "refunds", "demat", "listing"]
+    sme = _detail("Fresh Issue of up to 10,00,000 Equity Shares", [], "SME")
+    sme["issueInfo"]["dataList"] = [{"title": "Lot Size", "value": "1600 Equity Shares"}]
+    assert issue_facts(sme)["lot_shares"] == 1600 and issue_facts(sme)["timeline"] == []
+
+
+def test_timeline_counts_trading_days_past_weekends_and_holidays():
+    from datetime import date
+
+    from app.core import market_hours
+
+    market_hours.set_holidays({date(2027, 1, 11)})
+    try:
+        # closes Friday 8 Jan: allotment Monday 11 is a holiday, so Tuesday 12; listing T+3 is Thursday 14
+        steps = {s["key"]: s["date"] for s in ipo_timeline(date(2027, 1, 8))}
+        assert steps == {"allotment": "2027-01-12", "refunds": "2027-01-13", "demat": "2027-01-13", "listing": "2027-01-14"}
+    finally:
+        market_hours.set_holidays(set())
+
+
+def test_company_profile_reads_the_cover_and_skips_industry_overview():
+    cover = ("EXAMPLE STEEL LIMITED CORPORATE IDENTITY NUMBER: U27100MH2010PLC123456 REGISTERED OFFICE CONTACT PERSON "
+             "TELEPHONE AND EMAIL WEBSITE 12 Example Road, Andheri East, Mumbai - 400 069, Maharashtra, India. "
+             "A Person, Company Secretary E-mail: cs@example.com Telephone: +91 22 1234 5678 www.example.com "
+             "OUR PROMOTERS: A PERSON AND B PERSON DETAILS OF THE OFFER TYPE")
+    business = ("OUR BUSINESS\nSee Industry Overview on page 100. OVERVIEW We make steel tubes for builders. "
+                "We sell across India and export to two countries. More text")
+    c = company_profile([cover] + ["filler"] * 7 + [business])
+    assert c == {"cin": "U27100MH2010PLC123456", "address": "12 Example Road, Andheri East, Mumbai - 400 069, Maharashtra, India",
+                 "email": "cs@example.com", "phone": "+91 22 1234 5678", "website": "www.example.com",
+                 "promoters": "A PERSON AND B PERSON",
+                 "about": "We make steel tubes for builders. We sell across India and export to two countries."}
+    assert company_profile([]) == dict.fromkeys(c, None)
+
+
+@pytest.mark.asyncio
+async def test_issue_and_company_endpoints(client, monkeypatch):
+    reads = {"rhp": 0}
+
+    async def detail(path: str, ttl: float = 0) -> dict:
+        return _detail("Fresh Issue aggregating upto Rs. 1,830.57 million", CATS) if "STEEL" in path else {}
+
+    async def pages(url):
+        reads["rhp"] += 1
+        assert url.endswith("RHP_STEEL.zip")
+        return ["CIN: U27100MH2010PLC123456 Telephone: 022 1234 5678"]
+
+    monkeypatch.setattr(nse_market, "nse_json", detail)
+    monkeypatch.setattr(ipo_analysis, "fetch_rhp_pages", pages)
+    login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    from redis.asyncio import Redis
+
+    from app.core.config import settings
+
+    redis = Redis.from_url(settings.redis_url)
+    await redis.delete("ipo-company:STEEL:EQ")
+    try:
+        issue = await client.get("/api/v1/market/ipos/steel/issue", headers=headers)
+        assert issue.status_code == 200 and issue.json()["lot_shares"] == 182
+        assert (await client.get("/api/v1/market/ipos/NOPE/issue", headers=headers)).status_code == 404
+        for _ in range(2):
+            company = await client.get("/api/v1/market/ipos/STEEL/company", headers=headers)
+            assert company.status_code == 200 and company.json()["cin"] == "U27100MH2010PLC123456"
+        assert reads["rhp"] == 1  # the second came from the cache
+        assert (await client.get("/api/v1/market/ipos/STEEL/issue")).status_code == 401
+    finally:
+        await redis.delete("ipo-company:STEEL:EQ")
+        await redis.aclose()

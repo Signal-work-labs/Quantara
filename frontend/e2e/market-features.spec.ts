@@ -284,6 +284,7 @@ test('an IPO can be analysed with a clear call, pros and cons', async ({ page })
     pros: ['Institutions bid 35.5x their quota'], cons: ['Cyclical demand'],
     recommendation: 'Apply', reasoning: 'Cheaper than peers with strong demand.', confidence: 72, read_prospectus: true,
   } }); });
+  await page.route('**/api/v1/market/ipos/STEEL/issue**', route => route.fulfill({ json: { lot_shares: 182, timeline: [], subscription: { qib: 35.5, total: 60.8 } } }));
   await page.goto('/events?tab=ipos');  // old link: IPOs moved under Markets
   await expect(page).toHaveURL(/\/ipos$/);
   await page.getByLabel('Search IPOs').fill('steel');
@@ -294,7 +295,9 @@ test('an IPO can be analysed with a clear call, pros and cons', async ({ page })
   await expect(page.getByText('Cheaper than peers with strong demand.')).toBeVisible();
   await expect(page.getByText('Institutions bid 35.5x their quota')).toBeVisible();
   await expect(page.getByText('Qualified', { exact: false })).toHaveCount(0);
-  await expect(page.getByText('Institutions (QIB) 35.5x · Total 60.8x')).toBeVisible();
+  const subs = page.getByRole('region', { name: 'Subscription by category' });
+  await expect(subs.getByRole('row', { name: /Institutions \(QIB\)/ })).toContainText('35.5x');
+  await expect(subs.getByRole('row', { name: /Total/ })).toContainText('60.8x');
   await expect(page.getByText("P/E 20.0 at the upper price (Fiscal 2026 EPS), against 32.0 for its 2 listed peers' median")).toBeVisible();
   expect(asked).toContain('series=EQ');
   expect(asked).toContain('filing_id=106002');  // so a cached prospectus read gives the P/E

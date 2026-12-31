@@ -591,6 +591,55 @@ IPO_ANALYSIS_TTL = 6 * 3600  # demand changes daily while bidding; the prospectu
 IPO_ANALYSES_PER_HOUR = 10  # each fresh one is a paid model call on the server's key
 
 
+IPO_COMPANY_TTL = 7 * 86400  # the prospectus doesn't change
+IPO_COMPANY_READS_PER_HOUR = 20  # each uncached one downloads and reads a prospectus of several hundred pages
+
+
+def _nse_symbol(symbol: str) -> str:
+    symbol = symbol.upper()
+    if not re.fullmatch(r"[A-Z0-9&-]{1,20}", symbol):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Not an NSE symbol")
+    return symbol
+
+
+async def _issue_detail(symbol: str, series: str) -> dict:
+    from app.services.ipo_analysis import DETAIL_PATH, DETAIL_TTL
+
+    detail = await nse_market.nse_json(DETAIL_PATH.format(symbol=symbol, series=series), DETAIL_TTL)
+    if not isinstance(detail, dict) or not detail.get("issueInfo"):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=f"NSE has no IPO details for {symbol}")
+    return detail
+
+
+@router.get("/ipos/{symbol}/issue")
+async def get_ipo_issue(symbol: str, current_user: CurrentUser, series: Literal["EQ", "SME"] = Query("EQ")) -> dict[str, Any]:
+    """The issue's terms, dates, schedule after closing, subscription by category and contacts, straight from NSE's
+    issue data: no prospectus read and no model call, so the page can show it at once."""
+    from app.services.ipo_analysis import issue_facts
+
+    return issue_facts(await _issue_detail(_nse_symbol(symbol), series))
+
+
+@router.get("/ipos/{symbol}/company")
+async def get_ipo_company(symbol: str, current_user: CurrentUser, redis: RedisClient, series: Literal["EQ", "SME"] = Query("EQ")) -> dict[str, Any]:
+    """Registered office, contacts, promoters and a short business overview, read from the RHP NSE links (cached a week)."""
+    import json
+
+    from app.services.ipo_analysis import _info, company_profile, fetch_rhp_pages
+
+    symbol = _nse_symbol(symbol)
+    key = f"ipo-company:{symbol}:{series}"
+    if cached := await redis.get(key):
+        return dict(json.loads(cached))
+    await enforce_rate_limit(redis, f"ipo-company:{current_user['id']}", IPO_COMPANY_READS_PER_HOUR, 3600)
+    pages = await fetch_rhp_pages(_info(await _issue_detail(symbol, series)).get("Red Herring Prospectus"))
+    if not pages:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="NSE's copy of the prospectus couldn't be read")
+    profile = company_profile(pages)
+    await redis.set(key, json.dumps(profile), ex=IPO_COMPANY_TTL)
+    return profile
+
+
 @router.get("/ipos/{symbol}/analysis", response_model=IpoAnalysisResponse)
 async def get_ipo_analysis(
     symbol: str,
