@@ -8,8 +8,13 @@ import { Segmented } from "@/components/ui/tabs"
 import { getCurrencySymbol } from "@/lib/currency"
 import api from "@/lib/api"
 
-const RANGES = ["1M", "6M", "1Y", "5Y"] as const
+const RANGES = ["1D", "5D", "1M", "6M", "1Y", "5Y"] as const
 type Range = (typeof RANGES)[number]
+const INTRADAY: readonly Range[] = ["1D", "5D"]
+// Dates come as "2026-12-31" or, intraday, "2026-12-31T09:15" in the exchange's local time: read both as UTC and
+// format in UTC, so the exchange's clock shows whatever the viewer's time zone.
+const asDate = (d: string) => new Date(d.includes("T") ? `${d}:00Z` : `${d}T00:00:00Z`)
+const fmt = (d: string, o: Intl.DateTimeFormatOptions) => asDate(d).toLocaleString(undefined, { ...o, timeZone: "UTC" })
 
 interface PriceHistory {
     ticker: string
@@ -64,7 +69,7 @@ export default function PriceChart({ ticker }: { ticker: string }) {
         queryKey: ["priceHistory", ticker, range],
         queryFn: async () => (await api.get<PriceHistory>(`/stocks/${ticker}/history`, { params: { range } })).data,
         enabled: !!ticker,
-        staleTime: 15 * 60 * 1000,
+        staleTime: (INTRADAY.includes(range) ? 2 : 15) * 60 * 1000,
     })
     const sym = getCurrencySymbol(ticker)
     const up = (data?.change_pct ?? 0) >= 0
@@ -72,11 +77,12 @@ export default function PriceChart({ ticker }: { ticker: string }) {
     const hasCandles = !!data?.points?.some(p => p.open != null && p.high != null && p.low != null)
     const showCandles = view === "candles" && hasCandles
     const candles = showCandles && data ? toCandles(data.points) : []
-    const unit = range === "5Y" ? "week" : "day"
+    const unit = INTRADAY.includes(range) ? "candle" : range === "5Y" ? "week" : "day"  // candles: 5 minutes on 1D, 15 on 5D
     const maxVolume = Math.max(0, ...candles.map(c => c.volume ?? 0))
     const price = (v: number) => `${sym}${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    const fmtDate = (d: string) =>
-        new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, range === "5Y" || range === "1Y" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" })
+    const fmtDate = (d: string) => fmt(d, range === "1D" ? { hour: "2-digit", minute: "2-digit" }
+        : range === "5Y" || range === "1Y" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" })
+    const fmtWhen = (d: string) => fmt(d, d.includes("T") ? { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", year: "numeric" })
 
     return (
         <Card className="bg-card border-border shadow-none rounded-lg">
@@ -84,9 +90,9 @@ export default function PriceChart({ ticker }: { ticker: string }) {
                 <CardTitle className="text-sm font-semibold flex items-center gap-3">
                     Price
                     {data && <DayChange pct={data.change_pct} className="text-xs normal-case" />}
-                    {data && <span className="text-[11px] text-muted-foreground font-normal normal-case">over {range}</span>}
+                    {data && <span className="text-[11px] text-muted-foreground font-normal normal-case">{range === "1D" ? "latest session" : `over ${range}`}</span>}
                 </CardTitle>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     {hasCandles && <Segmented label="Chart type" size="xs" value={view} onValueChange={setView}
                         items={[{ value: "line", label: "Line" }, { value: "candles", label: "Candles" }]} />}
                     <Segmented label="Chart range" size="xs" value={range} onValueChange={setRange} items={RANGES.map(r => ({ value: r, label: r }))} />
@@ -120,7 +126,7 @@ export default function PriceChart({ ticker }: { ticker: string }) {
                                         if (!c) return null
                                         return (
                                             <div className="rounded-md border border-border bg-card px-2 py-1.5 text-[11px] tabular-nums space-y-0.5">
-                                                <div className="text-muted-foreground">{new Date(`${c.date}T00:00:00Z`).toLocaleDateString()}</div>
+                                                <div className="text-muted-foreground">{fmtWhen(c.date)}</div>
                                                 {c.open != null && <div>Open {price(c.open)} · High {price(c.high ?? c.close)} · Low {price(c.low ?? c.close)}</div>}
                                                 <div>Close <span className="font-medium">{price(c.close)}</span>{c.volume ? ` · Volume ${Math.round(c.volume).toLocaleString()}` : ""}</div>
                                                 {c.sma20 != null && <div className="text-muted-foreground">20-{unit} avg {price(c.sma20)}{c.sma50 != null ? ` · 50-${unit} ${price(c.sma50)}` : ""}</div>}
@@ -153,7 +159,7 @@ export default function PriceChart({ ticker }: { ticker: string }) {
                                 tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} />
                             <Tooltip
                                 contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", fontSize: "11px" }}
-                                labelFormatter={(d) => new Date(`${d}T00:00:00Z`).toLocaleDateString()}
+                                labelFormatter={(d) => fmtWhen(String(d))}
                                 formatter={(v) => [`${sym}${Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, "Close"]}
                             />
                             <Area type="monotone" dataKey="close" stroke={color} strokeWidth={2} fill="url(#priceFill)" isAnimationActive={false} />
