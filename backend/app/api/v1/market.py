@@ -307,6 +307,13 @@ class Mover(BaseModel):
     price: float
     change_pct: float
     turnover: float | None = None  # last session's traded value (most-traded list)
+    market_cap: float | None = None  # rupees
+    size: Literal["large", "mid", "small"] | None = None
+
+
+class SizeMovers(BaseModel):
+    gainers: list[Mover]
+    losers: list[Mover]
 
 
 class SectorSummary(BaseModel):
@@ -327,6 +334,7 @@ class MarketOverviewResponse(BaseModel):
     losers: list[Mover]
     sectors: list[SectorSummary]
     most_traded: list[Mover] = []
+    by_size: dict[str, SizeMovers] = {}  # gainers and losers among large, mid and small caps
 
 
 MOVERS_SHOWN = 10
@@ -334,8 +342,30 @@ MOVERS_SHOWN = 10
 MOVER_MIN_TURNOVER = 1e7  # ₹1 crore in the last session
 
 
-def summarize_stocks(stocks: list[Stock]) -> tuple[list[Mover], list[Mover], list[SectorSummary]]:
-    """Top movers and per-sector averages among stocks with a recent price and previous close."""
+# SEBI's size cut-offs by market-cap rank: the top 100 are large caps, the next 150 mid caps, the rest small caps.
+# shortcut: ranks today's cap among tracked NSE stocks, where SEBI averages six months over every listed company
+SIZE_CUTOFFS = (("large", 100), ("mid", 250))
+
+
+def size_classes(stocks: list[Stock]) -> dict[str, str]:
+    ranked = sorted((s for s in stocks if s.market_cap and s.market_cap > 0), key=lambda s: s.market_cap or 0, reverse=True)
+    return {s.ticker: next((name for name, cut in SIZE_CUTOFFS if i < cut), "small") for i, s in enumerate(ranked)}
+
+
+def _mover(s: Stock, pct: float, sizes: dict[str, str], turnover: float | None = None) -> Mover:
+    return Mover(ticker=s.ticker, name=s.name, price=float(s.price or 0), change_pct=pct, turnover=turnover,
+                 market_cap=s.market_cap, size=sizes.get(s.ticker))  # type: ignore[arg-type]
+
+
+def _top(liquid: list[tuple[Stock, float]], sizes: dict[str, str]) -> tuple[list[Mover], list[Mover]]:
+    """The biggest risers and fallers of an already sorted (best first) list."""
+    return ([_mover(s, p, sizes) for s, p in liquid[:MOVERS_SHOWN] if p > 0],
+            [_mover(s, p, sizes) for s, p in reversed(liquid[-MOVERS_SHOWN:]) if p < 0])
+
+
+def summarize_stocks(stocks: list[Stock]) -> tuple[list[Mover], list[Mover], list[SectorSummary], dict[str, SizeMovers]]:
+    """Top movers (overall and per size) and per-sector averages among stocks with a recent price and previous close."""
+    sizes = size_classes(stocks)
     moved: list[tuple[Stock, float]] = []
     now = utcnow()
     for s in stocks:
@@ -343,12 +373,12 @@ def summarize_stocks(stocks: list[Stock]) -> tuple[list[Mover], list[Mover], lis
             moved.append((s, round((s.price / s.previous_close - 1) * 100, 2)))
     moved.sort(key=lambda m: m[1], reverse=True)
 
-    def mover(s: Stock, pct: float) -> Mover:
-        return Mover(ticker=s.ticker, name=s.name, price=float(s.price or 0), change_pct=pct)
-
     liquid = [(s, p) for s, p in moved if (s.turnover_1d or 0) >= MOVER_MIN_TURNOVER]
-    gainers = [mover(s, p) for s, p in liquid[:MOVERS_SHOWN] if p > 0]
-    losers = [mover(s, p) for s, p in reversed(liquid[-MOVERS_SHOWN:]) if p < 0]
+    gainers, losers = _top(liquid, sizes)
+    by_size = {}
+    for size in ("large", "mid", "small"):
+        up, down = _top([(s, p) for s, p in liquid if sizes.get(s.ticker) == size], sizes)
+        by_size[size] = SizeMovers(gainers=up, losers=down)
 
     groups: dict[str, list[tuple[Stock, float]]] = {}
     for s, pct in moved:
@@ -364,7 +394,7 @@ def summarize_stocks(stocks: list[Stock]) -> tuple[list[Mover], list[Mover], lis
             avg_pe=round(sum(pes) / len(pes), 1) if pes else None,
         ))
     sectors.sort(key=lambda x: x.avg_change_pct, reverse=True)
-    return gainers, losers, sectors
+    return gainers, losers, sectors, by_size
 
 
 def most_traded(stocks: list[Stock]) -> list[Mover]:
@@ -374,9 +404,9 @@ def most_traded(stocks: list[Stock]) -> list[Mover]:
         (s for s in stocks if s.turnover_1d and s.price and quote_fresh(s.ticker, s.price_updated_at, now)),
         key=lambda s: s.turnover_1d or 0, reverse=True,
     )[:MOVERS_SHOWN]
+    sizes = size_classes(stocks)
     return [
-        Mover(ticker=s.ticker, name=s.name, price=float(s.price or 0), turnover=s.turnover_1d,
-              change_pct=round((s.price / s.previous_close - 1) * 100, 2) if s.price and s.previous_close else 0.0)
+        _mover(s, round((s.price / s.previous_close - 1) * 100, 2) if s.price and s.previous_close else 0.0, sizes, s.turnover_1d)
         for s in ranked
     ]
 
@@ -396,7 +426,7 @@ async def get_market_overview(current_user: CurrentUser, db: DBSession) -> Marke
     if indices is not None and sensex != _FALLBACK_QUOTES["^BSESN"]:
         indices = [{"name": "SENSEX", "last": sensex[0], "change": sensex[1], "change_pct": _pct(*sensex)}, *indices]
     stocks = await _indian_stocks(db)
-    gainers, losers, sectors = summarize_stocks(stocks)
+    gainers, losers, sectors, by_size = summarize_stocks(stocks)
     return MarketOverviewResponse(
         indices=indices,
         sector_indices=feed["sectors"] if feed else None,
@@ -406,6 +436,7 @@ async def get_market_overview(current_user: CurrentUser, db: DBSession) -> Marke
         losers=losers,
         sectors=sectors,
         most_traded=most_traded(stocks),
+        by_size=by_size,
     )
 
 

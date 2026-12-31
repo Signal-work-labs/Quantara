@@ -4,7 +4,11 @@ import { useMarketRefetch } from "@/hooks/useMarketStatus"
 
 export interface IndexQuote { name: string; last: number | null; change: number | null; change_pct: number | null }
 export interface Flow { category: string; date: string | null; buy: number | null; sell: number | null; net: number | null }
-export interface Mover { ticker: string; name: string | null; price: number; change_pct: number; turnover?: number | null }
+export type Size = "large" | "mid" | "small"
+export interface Mover {
+    ticker: string; name: string | null; price: number; change_pct: number; turnover?: number | null
+    market_cap?: number | null; size?: Size | null
+}
 export interface Sector { sector: string; stocks: number; avg_change_pct: number; avg_pe: number | null }
 export interface Overview {
     indices: IndexQuote[] | null
@@ -15,6 +19,14 @@ export interface Overview {
     losers: Mover[]
     sectors: Sector[]
     most_traded?: Mover[]
+    by_size?: Partial<Record<Size, { gainers: Mover[]; losers: Mover[] }>>
+}
+
+/** Rupees as crore, or lakh crore when huge (₹19.2 L Cr, ₹8,450 Cr). */
+export function crore(v: number | null | undefined): string | null {
+    if (v == null) return null
+    const cr = v / 1e7
+    return cr >= 1e5 ? `₹${(cr / 1e5).toFixed(2)} L Cr` : `₹${cr.toLocaleString("en-IN", { maximumFractionDigits: cr >= 100 ? 0 : 1 })} Cr`
 }
 
 /** The Indian market today (indices, breadth, flows, movers, sectors). Markets and Home share this one fetch. */

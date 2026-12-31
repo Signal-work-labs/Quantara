@@ -10,6 +10,7 @@ export default function KeyNumbers({ ticker, stock, riskScore }: { ticker: strin
     const beta = stock?.beta ?? null
     const rows: [string, string, string][] = [
         ["Risk", riskScore === null ? "—" : `${riskWord(riskScore)} · ${Math.round(riskScore)}/100`, "Price swings, debt, earnings and valuation combined; higher is riskier"],
+        ["Market cap", stock?.cap && stock.cap !== "N/A" ? stock.cap : "—", "What the whole company is worth at today's price"],
         ["P/E", stock?.pe ? `${stock.pe.toFixed(1)}×` : "—", "Price for each rupee of yearly profit"],
         ["Return on equity", pctText(stock?.roe_pct), "Profit made on shareholders' money each year"],
         ["Debt to equity", stock?.debt_to_equity != null ? stock.debt_to_equity.toFixed(2) : "—", "Borrowing compared with shareholders' money"],

@@ -11,7 +11,8 @@ import { Select } from "@/components/ui/select"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { Term } from "@/components/ui/info"
 import { Chips, Segmented } from "@/components/ui/tabs"
-import { fundType, fundTypes, HORIZONS, type Horizon } from "@/lib/fundTypes"
+import { Link } from "react-router-dom"
+import { fundType, fundTypes, HORIZONS, shortName, type Horizon } from "@/lib/fundTypes"
 
 interface FundRow {
     scheme_code: number; name: string; category: string | null; group: string; plan: string; nav: number; nav_date: string
@@ -24,7 +25,6 @@ type Sort = "return_3y" | "return_1y" | "return_5y" | "name"
 type Plan = "direct" | "regular" | "all"
 const PAGE = 50
 // AMFI names carry the plan and option; the table's columns already say them
-const shortName = (n: string) => n.replace(/\s*-\s*(direct|regular)\s+plan.*$/i, "").replace(/\s*-\s*growth.*$/i, "")
 
 /** Every live mutual fund: search, narrow by how long the money stays invested and then by fund type, sort by track record. */
 export default function Funds() {
@@ -94,7 +94,7 @@ export default function Funds() {
                                 {data.funds.map(f => (
                                     <Tr key={f.scheme_code}>
                                         <Td rowHeader className="max-w-[22rem]">
-                                            <span className="block truncate font-medium text-foreground" title={f.name}>{shortName(f.name)}</span>
+                                            <Link to={`/funds/${f.scheme_code}`} className="block truncate font-medium text-foreground hover:text-primary hover:underline" title={f.name}>{shortName(f.name)}</Link>
                                             <span className="text-xs text-muted-foreground">{f.plan === "direct" ? "Direct" : "Regular"} · Growth</span>
                                         </Td>
                                         <Td className="text-muted-foreground whitespace-nowrap">{fundType(f.group).label}</Td>

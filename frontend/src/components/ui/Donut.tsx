@@ -4,8 +4,12 @@ const COLOURS = [1, 2, 3, 4, 5, 6].map(n => `hsl(var(--chart-${n}))`)
 
 /** Shares of a whole as a ring with a legend beside it. The six largest get their own colour; the rest are "Other". */
 export default function Donut({ label, segments }: { label: string; segments: { name: string; share: number }[] }) {
-    const sorted = [...segments].filter(s => s.share > 0).sort((a, b) => b.share - a.share)
-    const shown = sorted.length > 6 ? [...sorted.slice(0, 5), { name: "Other", share: sorted.slice(5).reduce((t, s) => t + s.share, 0) }] : sorted
+    const positive = segments.filter(s => s.share > 0)
+    const other = positive.filter(s => s.name === "Other").reduce((t, s) => t + s.share, 0)  // fold a given "Other" into ours
+    const sorted = positive.filter(s => s.name !== "Other").sort((a, b) => b.share - a.share)
+    const top = sorted.length + (other > 0 ? 1 : 0) > 6 ? sorted.slice(0, 5) : sorted
+    const rest = other + sorted.slice(top.length).reduce((t, s) => t + s.share, 0)
+    const shown = rest > 0 ? [...top, { name: "Other", share: rest }] : top
     if (shown.length === 0) return null
     return (
         <figure className="flex max-w-md items-center gap-4 p-4 pt-2">
