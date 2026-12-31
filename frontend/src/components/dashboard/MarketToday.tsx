@@ -13,7 +13,7 @@ function IndexCard({ label, source, value, change, note, ticker }: {
     label: string; source: string; value: number | null | undefined; change?: number | null; note?: string; ticker?: string
 }) {
     return (
-        <li className="rounded-xl border border-border bg-card p-4">
+        <li className={cn("rounded-xl border border-border bg-card p-4", ticker && change ? (change > 0 ? "bg-gradient-to-b from-q-risk-low/10 to-card to-70%" : "bg-gradient-to-b from-q-risk-high/10 to-card to-70%") : "")}>
             <div className="flex items-start justify-between gap-2">
                 <span className="min-w-0">
                     <span className="block font-display text-sm font-semibold uppercase leading-tight text-foreground">{label}</span>

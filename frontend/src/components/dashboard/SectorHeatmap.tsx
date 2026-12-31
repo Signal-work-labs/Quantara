@@ -27,10 +27,11 @@ export default function SectorHeatmap({ showLink = true }: { showLink?: boolean 
                     <ul className="grid flex-1 auto-rows-fr grid-cols-2 gap-1.5 p-4 pt-2 sm:grid-cols-3 md:grid-cols-4">
                         {[...tiles].sort((a, b) => b.change - a.change).map(t => {
                             const strength = Math.min(Math.abs(t.change) / FULL_AT, 1)
-                            const colour = t.change >= 0 ? "var(--q-positive)" : "var(--q-risk)"
+                            const colour = t.change >= 0 ? "145 60% 45%" : "0 78% 60%"  // light enough that dark text passes 4.5:1 at full colour; on the dark theme pale tiles keep light text
                             return (
-                                <li key={t.name} className={cn("flex min-h-16 flex-col justify-between rounded-md p-2.5", strength > 0.45 ? "text-white dark:text-background" : "text-foreground")}
-                                    style={{ backgroundColor: `hsl(${colour} / ${0.1 + strength * 0.75})` }}>
+                                <li key={t.name} className={cn("flex min-h-16 flex-col justify-between rounded-md p-2.5", strength > 0.85 ? "text-[hsl(220_5%_11%)]"
+                                    : strength > 0.5 ? "text-[hsl(220_5%_11%)] dark:text-foreground" : "text-foreground")}
+                                    style={{ backgroundColor: `hsl(${colour} / ${0.12 + strength * 0.88})` }}>
                                     <span className="line-clamp-2 text-[11px] font-semibold uppercase leading-tight">{t.name}</span>
                                     <span className="font-display text-base font-semibold tabular-nums">{pct(t.change)}</span>
                                 </li>
