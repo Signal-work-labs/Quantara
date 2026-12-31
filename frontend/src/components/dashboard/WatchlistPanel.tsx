@@ -9,6 +9,10 @@ import { useWatchlist } from "@/hooks/useWatchlist"
 import { useDataHealth, useSessionLabel } from "@/hooks/useDataHealth"
 import { riskWord } from "@/components/dashboard/riskWord"
 import { cleanTickerDisplay } from "@/lib/currency"
+import { tone } from "@/lib/money"
+import { cn } from "@/lib/utils"
+import StockBadge from "@/components/ui/StockBadge"
+import Sparkline from "@/components/ui/Sparkline"
 
 const exchange = (ticker: string) => (ticker.endsWith(".NS") ? "NSE" : ticker.endsWith(".BO") ? "BSE" : "US")
 
@@ -24,18 +28,24 @@ export default function WatchlistPanel() {
                 <EmptyState icon={Star} title="Nothing starred yet">Star a stock on its page or in Find stocks to follow it here.</EmptyState>
             ) : (
                 <Table className="mt-2">
-                    <THead><tr><Th>Instrument</Th><Th className="hidden sm:table-cell">Source & freshness</Th><Th numeric>Price</Th><Th numeric>{day === "Today" ? "1D change" : `Change, ${day}`}</Th><Th numeric className="hidden md:table-cell">Risk</Th></tr></THead>
+                    <THead><tr><Th>Instrument</Th><Th className="hidden sm:table-cell">Source & freshness</Th><Th numeric>Price</Th><Th className="hidden w-24 lg:table-cell"><span className="sr-only">Last month</span></Th><Th numeric>{day === "Today" ? "1D change" : `Change, ${day}`}</Th><Th numeric className="hidden md:table-cell">Risk</Th></tr></THead>
                     <TBody>
                         {items.map(w => (
                             <Tr key={w.ticker}>
                                 <Td>
-                                    <Link to={`/research/${w.ticker}`} className="font-display font-semibold text-foreground hover:text-primary">{w.name || cleanTickerDisplay(w.ticker)}</Link>
-                                    <span className="block tabular-nums text-xs text-muted-foreground">{exchange(w.ticker)} · {cleanTickerDisplay(w.ticker)}</span>
+                                    <span className="flex items-center gap-3">
+                                        <StockBadge ticker={w.ticker} name={w.name} />
+                                        <span className="min-w-0">
+                                            <Link to={`/research/${w.ticker}`} className="font-display font-semibold text-foreground hover:text-primary">{w.name || cleanTickerDisplay(w.ticker)}</Link>
+                                            <span className="block tabular-nums text-xs text-muted-foreground">{exchange(w.ticker)} · {cleanTickerDisplay(w.ticker)}</span>
+                                        </span>
+                                    </span>
                                 </Td>
                                 <Td className="hidden whitespace-nowrap tabular-nums text-xs text-muted-foreground sm:table-cell">
                                     {exchange(w.ticker)} · {w.price_stale ? <span className="text-q-warning">Last verified</span> : open ? "Latest price" : "Last close"}
                                 </Td>
-                                <Td numeric>{w.price}</Td>
+                                <Td numeric className={cn("font-medium", tone(w.change_pct))}>{w.price}</Td>
+                                <Td className="hidden lg:table-cell"><Sparkline ticker={w.ticker} /></Td>
                                 <Td numeric>{w.change_pct != null && <Change value={w.change_pct} />}</Td>
                                 <Td numeric className="hidden text-xs md:table-cell">{riskWord(w.risk)}{w.risk !== null && <span className="text-muted-foreground"> · {Math.round(w.risk)}</span>}</Td>
                             </Tr>
