@@ -287,7 +287,7 @@ async def get_stock_correlations(
     )
     hedges = [h for h in HEDGE_INSTRUMENTS["india" if is_indian else "us"] if h["ticker"] != ticker_upper]
     hedge_tickers = {h["ticker"] for h in hedges}
-    candidates = [
+    candidates: list[dict[str, Any]] = [
         {
             "ticker": p.ticker,
             "name": p.name or p.ticker,
