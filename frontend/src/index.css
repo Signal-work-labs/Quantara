@@ -7,37 +7,37 @@
 /* Geist (SIL Open Font License), self-hosted, only for the "Quantara" wordmark so the logo stays as it was */
 @font-face { font-family: "Geist"; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
 
-/* Deep navy for actions and active states on a cool paper canvas, white cards with hairline outlines; green, red and
-   amber only for gains, losses and stale data. --brand keeps the logo its original teal. */
+/* A bright teal for actions and active states on a pure white page, white cards with outlines; green, red and amber for gains,
+   losses and stale data, and vivid series colours so charts read at a glance. --brand keeps the logo its original teal. */
 @layer base {
   :root {
-    --background: 220 23% 96%;
+    --background: 0 0% 100%;
     --foreground: 220 5% 11%;
     --card: 0 0% 100%;
     --card-foreground: 220 5% 11%;
     --popover: 0 0% 100%;
     --popover-foreground: 220 5% 11%;
-    --primary: 175 80% 24%;
+    --primary: 170 84% 26%;
     --primary-foreground: 0 0% 100%;
     --secondary: 220 16% 93%;
     --secondary-foreground: 220 5% 11%;
     --muted: 220 18% 95%;
     --muted-foreground: 218 11% 32%;
-    --accent: 175 45% 93%;
-    --accent-foreground: 175 80% 18%;
+    --accent: 168 60% 92%;
+    --accent-foreground: 170 84% 20%;
     --destructive: 0 75% 42%;
     --destructive-foreground: 0 0% 100%;
-    --border: 220 14% 86%;
+    --border: 220 16% 89%;
     --input: 222 4% 47%; /* outline, not outline-variant: form fields need 3:1 against the card */
-    --ring: 175 80% 24%;
+    --ring: 170 84% 26%;
     --radius: 0.75rem;
     --brand: 175 77% 26%;
 
-    --q-positive: 143 64% 24%;
+    --q-positive: 145 70% 29%;
     --q-warning: 26 90% 37%;
     --q-risk: 0 74% 42%;
-    --q-primary-accent: 175 80% 24%;
-    --q-surface: 220 23% 96%;
+    --q-primary-accent: 170 84% 26%;
+    --q-surface: 0 0% 100%;
     --q-border: 220 14% 86%;
 
     /* Section colours: icons and chips only, so each area is easy to find. Text on them stays foreground. */
@@ -46,12 +46,12 @@
     --sec-wealth: 30 85% 33%;
 
     /* Series colours for charts and split bars, in order; none means good or bad. */
-    --chart-1: 175 80% 24%;
-    --chart-2: 211 75% 42%;
-    --chart-3: 30 85% 40%;
-    --chart-4: 195 70% 32%;
-    --chart-5: 265 30% 48%;
-    --chart-6: 220 10% 52%;
+    --chart-1: 170 84% 32%;
+    --chart-2: 217 85% 52%;
+    --chart-3: 32 95% 50%;
+    --chart-4: 190 85% 40%;
+    --chart-5: 262 60% 58%;
+    --chart-6: 330 70% 55%;
   }
 
   /* Neutral charcoal (zinc-like greys); colour only on actions, links and status. */
@@ -131,3 +131,8 @@
 /* Company initials badge (StockBadge): one hue per company, tinted so it reads in both themes. */
 .stock-badge { background-color: hsl(var(--badge-h) 60% 45% / 0.14); color: hsl(var(--badge-h) 65% 30%); }
 .dark .stock-badge { background-color: hsl(var(--badge-h) 50% 55% / 0.18); color: hsl(var(--badge-h) 60% 72%); }
+
+/* The brand-coloured hero card (Home's Your money): text is white; gains and losses keep their sign and arrow. */
+.on-brand :is(.text-foreground, .text-muted-foreground, .text-q-risk-low, .text-q-risk-high) { color: inherit; }
+.on-brand .text-muted-foreground { opacity: 0.8; }
+.on-brand a { color: inherit; }

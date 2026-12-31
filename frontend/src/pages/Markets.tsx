@@ -155,7 +155,7 @@ export default function Markets() {
                     {data.indices && (
                         <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                             {data.indices.map(i => (
-                                <li key={i.name} className="rounded-xl border border-border bg-card p-4">
+                                <li key={i.name} className={cn("rounded-xl border border-border bg-card p-4", !i.name.includes("VIX") && i.change_pct ? (i.change_pct > 0 ? "bg-gradient-to-b from-q-risk-low/10 to-card to-70%" : "bg-gradient-to-b from-q-risk-high/10 to-card to-70%") : "")}>
                                     <div className="flex items-start justify-between gap-2">
                                         <span className="min-w-0 font-display text-sm font-semibold uppercase leading-tight text-foreground">{i.name}</span>
                                         {i.change_pct != null && <Change value={i.change_pct} className={cn("shrink-0 rounded px-1.5 py-0.5 tabular-nums text-xs", chipTone(i.change_pct))} />}

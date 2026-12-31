@@ -32,21 +32,20 @@ function ValueTrend() {
     })
     const points = (Array.isArray(data) ? data : []).find(s => s.currency === "INR")?.points ?? []
     if (points.length < 2) return null
-    const up = points[points.length - 1].value >= points[0].value
-    const colour = up ? "hsl(var(--q-positive))" : "hsl(var(--q-risk))"
+    const colour = "#ffffff"  // drawn on the brand-coloured hero
     return (
-        <figure className="h-36" aria-label={`Value since ${shortDay(points[0].day)}`}>
+        <figure className="-mx-1 h-36" aria-label={`Value since ${shortDay(points[0].day)}`}>
             <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={points} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
                     <defs>
                         <linearGradient id="net-worth-fill" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor={colour} stopOpacity={0.3} />
+                            <stop offset="0%" stopColor={colour} stopOpacity={0.35} />
                             <stop offset="100%" stopColor={colour} stopOpacity={0} />
                         </linearGradient>
                     </defs>
-                    <XAxis dataKey="day" tickFormatter={shortDay} tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} minTickGap={40} />
+                    <XAxis dataKey="day" tickFormatter={shortDay} tick={{ fontSize: 10, fill: "rgba(255,255,255,0.75)" }} axisLine={false} tickLine={false} minTickGap={40} />
                     <YAxis hide domain={["auto", "auto"]} />
-                    <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", fontSize: "12px" }}
+                    <Tooltip contentStyle={{ backgroundColor: "hsl(var(--card))", borderColor: "hsl(var(--border))", color: "hsl(var(--foreground))", fontSize: "12px" }}
                         labelFormatter={d => shortDay(String(d))} formatter={v => [money(Number(v), "INR"), "Value"]} />
                     <Area type="monotone" dataKey="value" stroke={colour} strokeWidth={2} fill="url(#net-worth-fill)" isAnimationActive={false} />
                 </AreaChart>
@@ -91,17 +90,20 @@ export default function NetWorth() {
                     </EmptyState>
                 ) : (
                     <div className="space-y-6 px-4 pb-5 pt-2">
+                        {/* The headline sits on the brand colour, so it reads first on the page */}
+                        <div className="on-brand -mx-1 space-y-4 rounded-xl bg-gradient-to-br from-[hsl(175_80%_18%)] via-[hsl(170_80%_23%)] to-[hsl(162_72%_28%)] p-5 text-white shadow-md">
                         <div className="flex flex-wrap items-end gap-x-10 gap-y-4">
                             <Stat size="lg" label="Value now" value={<Amount value={main.market_value} currency={main.currency} />}
-                                sub={<span className="inline-flex items-center gap-1.5"><Amount value={main.day_change} currency={main.currency} signed />
+                                sub={<span className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2.5 py-0.5 font-medium"><Amount value={main.day_change} currency={main.currency} signed />
                                     <Change value={dayPct(main.market_value, main.day_change)} arrow /><span className="text-muted-foreground">{day === "Today" ? "today" : `on ${day}`}</span></span>} />
                             <Stat label="Gain or loss so far" value={<Amount value={main.unrealized_pnl} currency={main.currency} signed />} sub={<Change value={main.unrealized_pnl_pct} />} />
                             <Stat label="Invested" value={<Amount value={main.cost_value} currency={main.currency} />} />
                             {extra > 0 && invested > 0 && <Stat label="Net worth" value={<Amount value={invested + extra} />}
                                 sub={<span className="text-muted-foreground">with <Link to="/portfolios#other-assets" className="underline">{money(extra, "INR")} in other savings</Link></span>} />}
                         </div>
-                        {asOf && <p className="-mt-3 text-xs text-muted-foreground">Prices as of {quoteTime(asOf)}</p>}
+                        {asOf && <p className="-mt-2 text-xs text-muted-foreground">Prices as of {quoteTime(asOf)}</p>}
                         <ValueTrend />
+                        </div>
                         {mix && (
                             <div className="border-t border-border pt-3">
                                 <div className="flex items-baseline justify-between text-xs">
