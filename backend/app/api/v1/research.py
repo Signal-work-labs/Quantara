@@ -481,12 +481,13 @@ class ResolvedTicker(BaseModel):
 
 
 @router.get("/stocks/resolve", response_model=ResolvedTicker)
-async def resolve_stock(q: str, current_user: CurrentUser, db: DBSession) -> ResolvedTicker:
-    """The listed ticker meant by a typed symbol or name ("ITC" -> ITC.NS, "infosys" -> INFY.NS)."""
+async def resolve_stock(q: str, current_user: CurrentUser, db: DBSession, exact: bool = False) -> ResolvedTicker:
+    """The listed ticker meant by a typed symbol or name ("ITC" -> ITC.NS, "infosys" -> INFY.NS).
+    `exact=true` matches tickers and ISINs only, never a company name (for tickers in URLs)."""
     from app.models.listed_security import ListedSecurity
     from app.services.stock_lookup import resolve_ticker
 
-    ticker = await resolve_ticker(db, q)
+    ticker = await resolve_ticker(db, q, by_name=not exact)
     if ticker is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"No listed security matches {q!r}")
     listed = await db.get(ListedSecurity, ticker)

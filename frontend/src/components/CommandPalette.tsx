@@ -130,7 +130,7 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
             title: `Research Thesis: ${trimmed}`,
             subtitle: `Deep dive into SEC fundamentals, thesis & sentiment for ${trimmed}`,
             badge: "STOCK DETAIL",
-            href: `/research/${trimmed}`,
+            href: `/research/${encodeURIComponent(trimmed)}?name=1`,
             icon: BarChart3
         })
         selectableItems.push({
@@ -139,7 +139,7 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
             title: `Risk Analysis: ${trimmed}`,
             subtitle: `Factor decomposition, peer correlation & drawdown for ${trimmed}`,
             badge: "RISK MODEL",
-            href: `/risk/${trimmed}`,
+            href: `/risk/${encodeURIComponent(trimmed)}?name=1`,
             icon: ShieldAlert
         })
 
