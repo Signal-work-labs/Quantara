@@ -27,6 +27,10 @@ class QuarterlyResult(Base):
     borrowings: Mapped[float | None] = mapped_column(Float, nullable=True)
     assets: Mapped[float | None] = mapped_column(Float, nullable=True)
     current_liabilities: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cash: Mapped[float | None] = mapped_column(Float, nullable=True, comment="Cash and cash equivalents")
+    # Year to date from the cash-flow statement: 6 months at a half-year end, 12 at the year end
+    operating_cash_flow: Mapped[float | None] = mapped_column(Float, nullable=True)
+    capex: Mapped[float | None] = mapped_column(Float, nullable=True, comment="Spent on property, plant and equipment")
     filed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     pdf_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)

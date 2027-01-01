@@ -318,10 +318,14 @@ def test_xbrl_reads_the_balance_sheet_and_bank_figures():
 <in-bse-fin:ProfitOrLossAttributableToOwnersOfParent contextRef="OneD">138</in-bse-fin:ProfitOrLossAttributableToOwnersOfParent>
 <in-bse-fin:Equity contextRef="OneI">1200</in-bse-fin:Equity><in-bse-fin:EquityAttributableToOwnersOfParent contextRef="OneI">1190</in-bse-fin:EquityAttributableToOwnersOfParent>
 <in-bse-fin:BorrowingsCurrent contextRef="OneI">10</in-bse-fin:BorrowingsCurrent><in-bse-fin:BorrowingsNoncurrent contextRef="OneI">30</in-bse-fin:BorrowingsNoncurrent>
-<in-bse-fin:Assets contextRef="OneI">1900</in-bse-fin:Assets><in-bse-fin:CurrentLiabilities contextRef="OneI">580</in-bse-fin:CurrentLiabilities></x>"""
+<in-bse-fin:Assets contextRef="OneI">1900</in-bse-fin:Assets><in-bse-fin:CurrentLiabilities contextRef="OneI">580</in-bse-fin:CurrentLiabilities>
+<in-bse-fin:CashAndCashEquivalents contextRef="OneI">70</in-bse-fin:CashAndCashEquivalents>
+<in-bse-fin:CashFlowsFromUsedInOperatingActivities contextRef="FourD">250</in-bse-fin:CashFlowsFromUsedInOperatingActivities>
+<in-bse-fin:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities contextRef="FourD">90</in-bse-fin:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities></x>"""
     got = parse_result_xbrl(ind_as)
     assert (got["pbt"], got["finance_costs"], got["owners_profit"]) == (186.0, 3.0, 138.0)
     assert (got["equity"], got["owners_equity"], got["borrowings"], got["assets"], got["current_liabilities"]) == (1200.0, 1190.0, 40.0, 1900.0, 580.0)
+    assert (got["cash"], got["operating_cash_flow"], got["capex"]) == (70.0, 250.0, 90.0)
     bank = """<x><in-bse-bank:Capital contextRef="OneI">15</in-bse-bank:Capital><in-bse-bank:ReservesAndSurplus contextRef="OneI">600</in-bse-bank:ReservesAndSurplus>
 <in-bse-bank:Borrowings contextRef="OneI">590</in-bse-bank:Borrowings>
 <in-bse-bank:BasicEarningsPerShareBeforeExtraordinaryItems contextRef="OneD">13.43</in-bse-bank:BasicEarningsPerShareBeforeExtraordinaryItems></x>"""
@@ -343,12 +347,13 @@ def test_nse_metrics_roe_debt_and_roce_from_the_latest_balance_sheet():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("pbt,eps", [(None, 4.5), (240.0, None)])  # before PBT was read; before the banks' EPS tag
-async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_second_alert(db_session, monkeypatch, pbt, eps):
+# Stored before PBT was read; before the banks' EPS tag; a balance sheet stored before its cash flow was read
+@pytest.mark.parametrize("pbt,eps,assets", [(None, 4.5, None), (240.0, None, None), (240.0, 4.5, 1900.0)])
+async def test_rows_stored_before_the_balance_sheet_are_read_again_without_a_second_alert(db_session, monkeypatch, pbt, eps, assets):
     filed = (utcnow() - timedelta(days=1)).strftime("%d-%b-%Y %H:%M:%S")
     db_session.add_all([Stock(ticker="TCS.NS", name="TCS"),
                         QuarterlyResult(ticker="TCS.NS", quarter_end=date(2026, 9, 30), consolidated=True, revenue=1.0, profit=1.0,
-                                        pbt=pbt, eps=eps, filed_at=utcnow() - timedelta(days=1))])
+                                        pbt=pbt, eps=eps, assets=assets, filed_at=utcnow() - timedelta(days=1))])
     await db_session.commit()
     sent: list = []
 
@@ -451,11 +456,13 @@ def test_growth_starts_from_the_audited_year_about_three_years_back():
 
 @pytest.mark.asyncio
 async def test_results_history_compares_each_quarter_with_a_year_before_on_one_basis(client, db_session):
-    def q(end, revenue, profit, consolidated=True):
-        return QuarterlyResult(ticker="EXRES.NS", quarter_end=end, consolidated=consolidated, revenue=revenue, profit=profit)
+    def q(end, revenue, profit, consolidated=True, **sheet):
+        return QuarterlyResult(ticker="EXRES.NS", quarter_end=end, consolidated=consolidated, revenue=revenue, profit=profit, **sheet)
     db_session.add_all([
+        q(date(2025, 3, 31), 900e7, 90e7, assets=5000e7, equity=2100e7, owners_equity=2000e7, borrowings=500e7, cash=300e7,
+          operating_cash_flow=400e7, capex=150e7),  # the year end: its cash flow is the whole year
         q(date(2025, 6, 30), 1, 1, consolidated=False),  # an older standalone filing: left out
-        q(date(2025, 9, 30), 1000e7, 100e7),
+        q(date(2025, 9, 30), 1000e7, 100e7, assets=5200e7, equity=2200e7, borrowings=600e7, operating_cash_flow=180e7),
         q(date(2025, 12, 31), 1100e7, -50e7),
         q(date(2026, 9, 30), 1200e7, 150e7),
         AnnualResult(ticker="EXRES.NS", year_end=date(2024, 3, 31), consolidated=True, revenue=3000e7, profit=300e7),
@@ -469,9 +476,13 @@ async def test_results_history_compares_each_quarter_with_a_year_before_on_one_b
 
     body = (await client.get("/api/v1/stocks/exres.ns/results", headers=headers)).json()
     assert body["consolidated"] is True
-    assert [x["quarter_end"] for x in body["quarters"]] == ["2025-09-30", "2025-12-31", "2026-09-30"]
-    first, loss, latest = body["quarters"]
+    assert [x["quarter_end"] for x in body["quarters"]] == ["2025-03-31", "2025-09-30", "2025-12-31", "2026-09-30"]
+    _, first, loss, latest = body["quarters"]
     assert (first["margin_pct"], first["revenue_yoy_pct"]) == (10.0, None)
+    year, half = body["balance_sheets"]  # Jun and Dec quarters carry no balance sheet
+    assert (year["period_end"], year["equity"], year["debt_to_equity"], year["free_cash_flow"], year["cash_flow_months"]) == (
+        "2025-03-31", 2000e7, 0.25, 250e7, 12)
+    assert (half["equity"], half["debt_to_equity"], half["free_cash_flow"], half["cash_flow_months"]) == (2200e7, 0.27, None, 6)
     assert loss["margin_pct"] == -4.5
     assert (latest["margin_pct"], latest["revenue_yoy_pct"], latest["profit_yoy_pct"]) == (12.5, 20.0, 50.0)
     assert [(y["year_end"], y["margin_pct"], y["revenue_yoy_pct"], y["profit_yoy_pct"]) for y in body["years"]] == [
