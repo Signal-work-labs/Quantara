@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
 
 from app.api.v1.audit import create_audit_log
+from app.api.v1.journal import journal_detail
 from app.core.clock import utcnow
 from app.core.config import settings
 from app.core.dependencies import (
@@ -27,6 +28,7 @@ from app.models.event_reminder import EventReminder
 from app.models.portfolio import Portfolio, PortfolioPosition
 from app.models.price_alert import PriceAlert
 from app.models.recommendation import Recommendation
+from app.models.research_journal import ResearchJournal
 from app.models.user import User
 from app.models.watchlist import WatchlistItem
 from app.services.notify import email_configured
@@ -352,6 +354,10 @@ async def export_my_data(current_user: CurrentUser, db: DBSession) -> JSONRespon
     alerts = (await db.execute(select(PriceAlert).where(PriceAlert.user_id == user_id))).scalars().all()
     recs = (await db.execute(select(Recommendation).where(Recommendation.user_id == user_id))).scalars().all()
     reminders = (await db.execute(select(EventReminder).where(EventReminder.user_id == user_id))).scalars().all()
+    journals = (
+        (await db.execute(select(ResearchJournal).where(ResearchJournal.user_id == user_id))).scalars().all()
+        if not current_user.get("is_demo") else []
+    )
     logs = (await db.execute(select(AuditLog).where(AuditLog.user_id == user_id))).scalars().all()
 
     payload = {
@@ -402,6 +408,7 @@ async def export_my_data(current_user: CurrentUser, db: DBSession) -> JSONRespon
             {"ticker": r.ticker, "final_score": r.final_score, "created_at": _iso(r.created_at)}
             for r in recs
         ],
+        "research_journal": [journal_detail(entry).model_dump(mode="json") for entry in journals],
         "activity_log": [
             {"action": log.action, "status": log.status, "timestamp": _iso(log.timestamp)}
             for log in logs

@@ -68,7 +68,7 @@ export default function YourDataCard() {
                 {confirming && (
                     <form onSubmit={handleDelete} className="space-y-3 rounded-lg border border-q-risk-high/30 bg-q-risk-high/5 p-4">
                         <p className="text-sm text-foreground">
-                            This permanently deletes your account, portfolios, watchlist, alerts and activity history. It cannot be undone.
+                            This permanently deletes your account, portfolios, watchlist, research journal, alerts and activity history. It cannot be undone.
                         </p>
                         <Field label="Confirm with your password" className="max-w-sm">
                             <Input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} />

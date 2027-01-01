@@ -8,7 +8,7 @@ import httpx
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -29,6 +29,7 @@ from app.models.portfolio import (
 )
 from app.models.price_alert import PriceAlert
 from app.models.recommendation import Recommendation
+from app.models.research_journal import ResearchJournal
 from app.models.saved_screen import SavedScreen
 from app.models.shared_chat import SharedChat
 from app.models.stock import Stock
@@ -45,8 +46,9 @@ def _install(conn):
     scripts = ScriptDirectory.from_config(Config("alembic.ini"))
     with Operations.context(MigrationContext.configure(conn)):
         scripts.get_revision("20261227_0052").module.upgrade()
-    for statement in scripts.get_revision("20261227_0053").module.POLICY:  # the table itself comes from the models
-        conn.exec_driver_sql(statement)
+    for revision in ("20261227_0053", "20270101_0057"):
+        for statement in scripts.get_revision(revision).module.POLICY:  # tables come from models
+            conn.exec_driver_sql(statement)
 
 
 @pytest.fixture
@@ -112,6 +114,10 @@ async def _seed(db):
                     as_of=date.today(),
                 ),
                 SavedScreen(user_id=user.id, name=f"{label}-screen", filters={}),
+                ResearchJournal(user_id=user.id, ticker="TEST", revisions=[{
+                    "title": f"{label}-journal", "thesis": "Synthetic thesis", "decision": "researching",
+                    "recorded_at": "2026-12-30T12:00:00", "version": 1,
+                }]),
                 WatchlistItem(user_id=user.id, ticker=stock.ticker),
                 PriceAlert(
                     user_id=user.id, ticker=stock.ticker, direction="above", target_price=12
@@ -143,7 +149,7 @@ async def test_database_enforces_ownership_even_without_application_filters(
     scoped_sessions, db_session
 ):
     first, second = await _seed(db_session)
-    models = (Portfolio, OtherAsset, SavedScreen, WatchlistItem, PriceAlert, EventReminder, Recommendation)
+    models = (Portfolio, OtherAsset, SavedScreen, WatchlistItem, PriceAlert, EventReminder, Recommendation, ResearchJournal)
     children = (PortfolioPosition, PortfolioFund, PortfolioTrade, PortfolioValue)
     covered = {m.__tablename__ for m in (*models, *children, SharedChat)}
     # Future account/portfolio-owned tables require explicit classification.
@@ -203,6 +209,11 @@ async def test_database_enforces_ownership_even_without_application_filters(
         assert getattr(exc.value.orig, "sqlstate", None) == "42501"
         await db.rollback()
         assert (await db.execute(select(Portfolio.user_id))).scalar_one() == first
+        db.add(ResearchJournal(user_id=second, ticker="TEST", revisions=[]))
+        with pytest.raises(DBAPIError) as exc:
+            await db.commit()
+        assert getattr(exc.value.orig, "sqlstate", None) == "42501"
+        await db.rollback()
         with pytest.raises(RuntimeError, match="switch identity"):
             await bind_request_user(db, second)
     # Same single-connection pool, but a fresh request cannot inherit either identity.
@@ -410,3 +421,73 @@ async def test_authentication_fails_closed_if_production_session_is_unscoped(
     monkeypatch.setattr(settings, "environment", "production")
     with pytest.raises(RuntimeError, match="requires a scoped database session"):
         await bind_request_user(db_session, 1)
+
+
+@pytest.mark.asyncio
+async def test_private_journal_workflow_and_export(scoped_sessions, db_session, monkeypatch):
+    first, second = await _seed(db_session)
+    monkeypatch.setattr(settings, "environment", "production")
+    transport = httpx.ASGITransport(app=app)
+    async with (
+        httpx.AsyncClient(transport=transport, base_url="https://test") as a,
+        httpx.AsyncClient(transport=transport, base_url="https://test") as b,
+    ):
+        async def login(c, email):
+            result = await _request(c, "POST", "/api/v1/auth/login", 200, json={"email": email, "password": "password"})
+            return {"Authorization": f"Bearer {result.json()['access_token']}"}
+
+        ah = await login(a, "test@quantara.com")
+        bh = await login(b, "second@example.com")
+        path = "/api/v1/journal/"
+        payload = {
+            "title": "Test valuation", "ticker": "test.ns", "thesis": "Initial hypothesis",
+            "decision": "watching", "evidence": "Synthetic filing, operating cash flow 100",
+            "evidence_as_of": "2026-12-30", "risks": "Weak margins", "review_on": "2027-01-15",
+        }
+        # Explicit owner from token, no writable owner or client-provided history.
+        await _request(a, "POST", path, 422, headers=ah, json={**payload, "user_id": second})
+        await _request(a, "POST", path, 422, headers=ah, json={**payload, "revisions": []})
+        await _request(a, "POST", path, 422, headers=ah, json={**payload, "evidence_as_of": None})
+        await _request(a, "POST", path, 422, headers=ah, json={**payload, "evidence_as_of": "2099-01-01"})
+        await _request(a, "POST", path, 422, headers=ah, json={**payload, "thesis": " "})
+        await _request(a, "POST", path, 422, headers=ah, json={**payload, "ticker": "../other"})
+        entry = (await _request(a, "POST", path, 201, headers=ah, json=payload)).json()
+        eid = entry["id"]
+        direct = f"{path}{eid}"
+        assert entry["ticker"] == "TEST.NS" and entry["version"] == 1
+        from app.api.v1 import journal
+        monkeypatch.setattr(journal, "MAX_ENTRIES", 2)
+        await _request(a, "POST", path, 409, headers=ah, json=payload)
+        assert "user_id" not in entry and entry["revisions"][0]["thesis"] == payload["thesis"]
+        assert {x["title"] for x in (await _request(b, "GET", path, 200, headers=bh)).json()} == {"beta-journal"}
+        assert all("revisions" not in x for x in (await _request(a, "GET", path, 200, headers=ah)).json())
+        await _request(b, "GET", direct, 404, headers=bh)
+        revision = {k: v for k, v in payload.items() if k != "ticker"}
+        revision.update(expected_version=1, thesis="Updated hypothesis", reason="New fictional evidence")
+        await _request(b, "POST", f"{direct}/revisions", 404, headers=bh, json=revision)
+        await _request(b, "DELETE", f"{direct}?expected_version=1", 404, headers=bh)
+        newer = (await _request(a, "POST", f"{direct}/revisions", 200, headers=ah, json=revision)).json()
+        assert newer["version"] == 2 and len(newer["revisions"]) == 2
+        assert newer["revisions"][0] == entry["revisions"][0]
+        assert newer["revisions"][1]["thesis"] == revision["thesis"]
+        summary = next(x for x in (await _request(a, "GET", path, 200, headers=ah)).json() if x["id"] == eid)
+        assert summary["version"] == 2 and "revisions" not in summary
+        monkeypatch.setattr(journal, "MAX_REVISIONS", 2)
+        await _request(a, "POST", f"{direct}/revisions", 409, headers=ah, json={**revision, "expected_version": 2})
+        await _request(a, "POST", f"{direct}/revisions", 409, headers=ah, json=revision)
+        await _request(a, "DELETE", f"{direct}?expected_version=1", 409, headers=ah)
+        assert (await _request(a, "GET", direct, 200, headers=ah)).json() == newer
+        export_a = (await _request(a, "GET", "/api/v1/users/me/export", 200, headers=ah)).json()
+        export_b = (await _request(b, "GET", "/api/v1/users/me/export", 200, headers=bh)).json()
+        assert newer in export_a["research_journal"]
+        assert {x["title"] for x in export_b["research_journal"]} == {"beta-journal"}
+        # Demo accounts share a login; the journal is not exposed even to that account.
+        monkeypatch.setattr(settings, "demo_email", "second@example.com")
+        await _request(b, "GET", path, 403, headers=bh)
+        assert (await _request(b, "GET", "/api/v1/users/me/export", 200, headers=bh)).json()["research_journal"] == []
+        monkeypatch.setattr(settings, "demo_email", "")
+        await _request(a, "DELETE", f"{direct}?expected_version=2", 204, headers=ah)
+        await _request(a, "GET", direct, 404, headers=ah)
+        await _request(b, "DELETE", "/api/v1/users/me", 204, headers=bh, json={"password": "password"})
+        assert (await db_session.execute(select(func.count()).select_from(ResearchJournal).where(ResearchJournal.user_id == second))).scalar_one() == 0
+        assert (await db_session.execute(select(func.count()).select_from(ResearchJournal).where(ResearchJournal.user_id == first))).scalar_one() == 1

@@ -19,6 +19,7 @@ const queryClient = new QueryClient({
 })
 
 const Dashboard = lazy(() => import("@/pages/Dashboard"))
+const ResearchJournal = lazy(() => import("@/pages/ResearchJournal"))
 const ResearchExplorer = lazy(() => import("@/pages/ResearchExplorer"))
 const StockDetail = lazy(() => import("@/pages/StockDetail"))
 const Signals = lazy(() => import("@/pages/Signals"))
@@ -90,6 +91,8 @@ function App() {
               <Suspense fallback={<PageSkeleton />}>
                 <Routes>
                   <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+                  <Route path="/journal" element={<ProtectedRoute><ResearchJournal /></ProtectedRoute>} />
+                  <Route path="/journal/:entryId" element={<ProtectedRoute><ResearchJournal /></ProtectedRoute>} />
                   <Route path="/research" element={<ProtectedRoute><StockDetail /></ProtectedRoute>} />
                   <Route path="/research/:ticker" element={<ProtectedRoute><TickerGate><StockDetail /></TickerGate></ProtectedRoute>} />
                   <Route path="/explorer" element={<ProtectedRoute><ResearchExplorer /></ProtectedRoute>} />
