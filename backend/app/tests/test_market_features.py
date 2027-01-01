@@ -396,6 +396,7 @@ async def test_with_the_bot_each_linked_user_gets_their_own_digest_and_only_fail
     monkeypatch.setattr(event_alerts, "event_feeds", nothing)
     monkeypatch.setattr(event_alerts, "build_daily_digest", built)
     monkeypatch.setattr(event_alerts, "portfolio_section", section)
+    monkeypatch.setattr(event_alerts, "screen_section", lambda *a: nothing())
     keys = ["digest:sent:2030-01-08:8", "digest:sent:2030-01-08:9"]
     redis = Redis.from_url(settings.redis_url)
     await redis.delete(*keys)

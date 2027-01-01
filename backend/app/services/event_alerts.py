@@ -29,6 +29,7 @@ from app.services.notify import (
     slack_configured,
 )
 from app.services.nse_market import event_feeds
+from app.services.screen_alerts import screen_section
 
 logger = get_logger(__name__)
 
@@ -273,7 +274,8 @@ async def send_daily_digest_if_due(now: datetime | None = None) -> bool:
             indices, events = await asyncio.gather(_market_indices(), event_feeds(today))
             shared = await build_daily_digest(db, indices, events, today)
             for uid in due:
-                mine = await portfolio_section(db, uid, today) if uid is not None else None
+                mine = "\n\n".join(filter(None, [await portfolio_section(db, uid, today),
+                                                   await screen_section(db, redis, uid, today)])) if uid is not None else None
                 text = f"{shared}\n\n{mine}" if mine else shared
                 # Claimed only once built, so a failed build retries next check; NX keeps it to one send across workers
                 if not await redis.set(keys[uid], "1", nx=True, ex=3 * 86400):
