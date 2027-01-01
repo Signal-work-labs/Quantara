@@ -948,11 +948,25 @@ class ResultYear(BaseModel):
     profit_yoy_pct: float | None
 
 
+class BalanceSheet(BaseModel):
+    period_end: str
+    assets: float | None = Field(description="Total assets, rupees")
+    equity: float | None = Field(description="Shareholders' equity (the owners' share when filed)")
+    borrowings: float | None
+    cash: float | None
+    debt_to_equity: float | None
+    operating_cash_flow: float | None = Field(description="Cash from operations, year to date")
+    capex: float | None = Field(description="Spent on property, plant and equipment, year to date")
+    free_cash_flow: float | None
+    cash_flow_months: Literal[6, 12] | None = Field(description="What the cash-flow figures cover: the half year or the year")
+
+
 class ResultsHistory(BaseModel):
     ticker: str
     consolidated: bool
     quarters: list[ResultQuarter] = Field(description="Oldest first, all on the latest filing's basis")
     years: list[ResultYear] = Field(default=[], description="Audited years, oldest first, on the same basis")
+    balance_sheets: list[BalanceSheet] = Field(default=[], description="Half-year and year ends, oldest first, same basis")
 
 
 @router.get("/stocks/{ticker}/results", response_model=ResultsHistory)
@@ -994,7 +1008,22 @@ async def get_results_history(ticker: str, current_user: CurrentUser, db: DBSess
             revenue_yoy_pct=growth(y.revenue, before.revenue if before else None),
             profit_yoy_pct=growth(y.profit, before.profit if before else None),
         ))
-    return ResultsHistory(ticker=ticker.upper(), consolidated=basis, quarters=quarters, years=years)
+    year_ends = {y.year_end for y in annual}
+    sheets = []
+    for r in rows:
+        if r.assets is None:
+            continue  # a quarter without a balance sheet (Jun, Dec)
+        equity = r.owners_equity if r.owners_equity is not None else r.equity
+        ocf = r.operating_cash_flow
+        sheets.append(BalanceSheet(
+            period_end=r.quarter_end.isoformat(), assets=r.assets, equity=equity, borrowings=r.borrowings, cash=r.cash,
+            debt_to_equity=round(r.borrowings / equity, 2) if r.borrowings is not None and equity and equity > 0 else None,
+            operating_cash_flow=ocf, capex=r.capex,
+            free_cash_flow=ocf - r.capex if ocf is not None and r.capex is not None else None,
+            # A year-end quarter also stored the whole year (full_year_end); otherwise it is the half year
+            cash_flow_months=None if ocf is None else 12 if r.quarter_end in year_ends else 6,
+        ))
+    return ResultsHistory(ticker=ticker.upper(), consolidated=basis, quarters=quarters, years=years, balance_sheets=sheets)
 
 
 class CommentaryLine(BaseModel):

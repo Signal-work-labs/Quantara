@@ -176,6 +176,10 @@ def parse_result_xbrl(xml: str) -> dict:
         # Only the Ind AS split: a bank's "Borrowings" sit beside deposits, so a bank D/E would mislead
         "borrowings": _total(at_end("BorrowingsCurrent"), at_end("BorrowingsNoncurrent")),
         "assets": at_end("Assets"), "current_liabilities": at_end("CurrentLiabilities"),
+        "cash": at_end("CashAndCashEquivalents", "CashAndCashEquivalentsCashFlowStatement"),
+        # Year to date (FourD): half-year and year-end filings carry the cash-flow statement
+        "operating_cash_flow": _value(xml, ("CashFlowsFromUsedInOperatingActivities",), "FourD"),
+        "capex": _value(xml, ("PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",), "FourD"),
     }
 
 
@@ -432,12 +436,15 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
         if isinstance(actions, list):
             stock.dividend_ps_ttm = dividends_ttm(actions, utcnow().date())
         if filings:
-            rows_before = (await db.execute(select(QuarterlyResult.quarter_end, QuarterlyResult.pbt, QuarterlyResult.eps)
-                                       .where(QuarterlyResult.ticker == stock.ticker))).tuples().all()
-            stored_before = {q for q, _, _ in rows_before}
-            # A row without PBT or EPS was stored before those (or the banking EPS tag) were read: fetch it again.
-            # shortcut: a filing that truly lacks either is fetched every day; add a parsed-at column if that grows
-            have = {q for q, pbt, eps in rows_before if pbt is not None and eps is not None}
+            rows_before = (await db.execute(select(
+                QuarterlyResult.quarter_end, QuarterlyResult.pbt, QuarterlyResult.eps,
+                QuarterlyResult.assets, QuarterlyResult.operating_cash_flow,
+            ).where(QuarterlyResult.ticker == stock.ticker))).tuples().all()
+            stored_before = {q for q, *_ in rows_before}
+            # A row without PBT or EPS, or a balance sheet without its cash flow, was stored before those were read:
+            # fetch it again. shortcut: a filing that truly lacks one is fetched every day; add a parsed-at column if that grows
+            have = {q for q, pbt, eps, assets, ocf in rows_before
+                    if pbt is not None and eps is not None and (assets is None or ocf is not None)}
             latest = max(filings)
             year_ago = next((q for q in filings if abs((latest - q).days - 365) <= 10), None)
             previous = next((q for q in sorted(filings, reverse=True) if q < latest), None)
