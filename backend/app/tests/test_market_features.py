@@ -139,6 +139,18 @@ def test_movers_by_size_only_rank_within_each_size():
     assert [m.ticker for m in by_size["mid"].gainers] == ["TINY.NS"] and by_size["small"].gainers == []
 
 
+
+def test_market_mood_averages_breadth_trend_highs_and_momentum():
+    now = utcnow()
+    # 60 stocks: 45 up on the day, 30 above their 200-day average, 20 near highs vs 10 near lows, middle RSI 60
+    stocks = [Stock(ticker=f"S{i}.NS", price=101 if i < 45 else 99, previous_close=100, price_updated_at=now,
+                    sma200_gap_pct=5 if i < 30 else -5, from_high_52w_pct=-2 if i < 20 else -30,
+                    from_low_52w_pct=3 if i >= 50 else 40, rsi_14=60) for i in range(60)]
+    mood = market.market_mood(stocks)
+    assert [p.score for p in mood.parts] == [75, 50, 67, 75]
+    assert mood.score == 67 and mood.zone == "Greed" and mood.stocks == 60
+    assert market.market_mood(stocks[:10]) is None  # too few to read the market
+
 @pytest.mark.asyncio
 async def test_a_saved_screen_is_followed_forward_against_the_nifty(client, db_session, second_browser, monkeypatch):
     levels = iter([20000.0, 21000.0])

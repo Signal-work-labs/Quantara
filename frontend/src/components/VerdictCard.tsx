@@ -4,6 +4,7 @@ import apiClient from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { dataCallLabel, investor } from "@/lib/verdict"
 import { fullDay } from "@/lib/format"
+import Scorecard, { type ScoreArea } from "@/components/stock/Scorecard"
 
 interface Verdict {
     verdict: "Buy" | "Hold" | "Avoid" | "Unrated"
@@ -27,6 +28,7 @@ interface Verdict {
     }[]
     adjustments?: { reason: string; points: number }[]
     you?: ForYou | null
+    scorecard?: ScoreArea[]
 }
 
 /** The verdict against what the viewer already owns, all portfolios together, counting what their funds hold. */
@@ -148,6 +150,7 @@ export default function VerdictCard({ ticker, version }: { ticker: string; versi
                 </ul>
             ) : null}
             {data && verdict !== "Unrated" && <ScoreKey />}
+            {Array.isArray(data?.scorecard) && data.scorecard.some(a => a.grade !== "No data") && <Scorecard areas={data.scorecard} />}
             {(data?.pros?.length || data?.cons?.length) ? (
                 <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                     <div>

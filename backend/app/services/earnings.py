@@ -35,6 +35,11 @@ ALERT_WITHIN = timedelta(days=3)
 KEEP_QUARTERS = 8  # two trailing years: also gives P/E history the quarters before the latest year
 # NSE's older results API (ends Dec 2024) holds the audited years before integrated filings began in 2025
 ANNUAL_PATH = "api/corporates-financial-results?index=equities&symbol={symbol}&period=Annual"
+# Older audited years, filled in once per stock: each is one XBRL download, so a pass spends at most this many
+ANNUAL_DOWNLOADS_PER_PASS = 100
+MAX_ANNUAL_YEARS = 12  # a stock starts its fill-in only when the pass can pay for all of it
+# A row on this date, with no figures, records that a stock's years were filled in (readers skip rows without revenue)
+FILLED_IN = date(1900, 1, 1)
 ACTIONS_PATH = "api/corporates-corporateActions?index=equities&symbol={symbol}"
 _DIVIDEND = re.compile(r"dividend\s*-?\s*r[es]\.?\s*([\d.]+)", re.I)
 _REVENUE_TAGS = ("RevenueFromOperations", "Income", "TotalIncome", "InterestEarned")
@@ -130,6 +135,27 @@ def _value(xml: str, tags: tuple[str, ...], context: str = "OneD") -> float | No
             except ValueError:
                 continue
     return None
+
+
+_FOUR_D = re.compile(r"""<[\w-]*:?context id=["']FourD["']>(.*?)</[\w-]*:?context>""", re.S)
+
+
+def full_year_end(xml: str) -> date | None:
+    """The year end when the filing's year-to-date column (FourD) spans a whole year, as a year's last quarter does;
+    earlier quarters carry 6 or 9 months there."""
+    m = _FOUR_D.search(xml)
+    if not m:
+        return None
+    period = dict(re.findall(r"<[\w-]*:?(startDate|endDate)>\s*([\d-]+)\s*<", m.group(1)))
+    try:
+        start, end = date.fromisoformat(period["startDate"]), date.fromisoformat(period["endDate"])
+    except (KeyError, ValueError):
+        return None
+    return end if 355 <= (end - start).days <= 375 else None
+
+
+def _year_values(xml: str) -> dict[str, float | None]:
+    return {"revenue": _value(xml, _REVENUE_TAGS, "FourD"), "profit": _value(xml, _PROFIT_TAGS, "FourD")}
 
 
 def _total(*values: float | None) -> float | None:
@@ -234,26 +260,65 @@ async def apply_nse_metrics(db: AsyncSession, stock: Stock) -> None:
         setattr(stock, field, value)
 
 
-async def _store_base_year(db: AsyncSession, ticker: str, latest: date, consolidated: bool) -> None:
-    """Store the audited year 3-year growth starts from, once; a row with no revenue records that it wasn't found."""
-    have = (await db.execute(select(AnnualResult.year_end).where(
-        AnnualResult.ticker == ticker, AnnualResult.consolidated == consolidated))).scalars().all()
-    if base_year(list(have), latest) is not None:
-        return
+async def _download_xml(ticker: str, url: str) -> str | None:
+    try:
+        body, _, _ = await filing_provider._download(url, allowed_hosts=NSE_FILING_HOSTS, max_bytes=MAX_XBRL_BYTES)
+    except filing_provider.FilingError as e:
+        logger.warning(f"Annual XBRL unavailable for {ticker}: {e}")
+        return None
+    return body.decode("utf-8-sig", errors="replace")
+
+
+async def _put_year(db: AsyncSession, ticker: str, year_end: date, consolidated: bool, values: dict) -> None:
+    row = {"ticker": ticker, "year_end": year_end, "consolidated": consolidated, **values}
+    await db.execute(insert(AnnualResult).values(row).on_conflict_do_update(
+        index_elements=["ticker", "year_end", "consolidated"], set_=values))
+
+
+async def _store_annual_years(db: AsyncSession, ticker: str, latest: date, consolidated: bool,
+                              filings: dict[date, dict], budget: int) -> int:
+    """Store the audited year 3-year growth starts from (a row with no revenue records that it wasn't found), and
+    once per stock, while `budget` downloads last, every other year: NSE's older annual list (to FY2024) and the
+    year-end quarters of integrated filings (FY2025 on), which carry the whole year. Returns downloads spent on the
+    fill-in."""
+    have = set((await db.execute(select(AnnualResult.year_end).where(
+        AnnualResult.ticker == ticker, AnnualResult.consolidated == consolidated))).scalars().all())
+    need_base = base_year(list(have), latest) is None
+    # shortcut: a failed download leaves that year out for good; add a retry if the logs show many
+    fill_in = FILLED_IN not in have and budget >= MAX_ANNUAL_YEARS
+    if not need_base and not fill_in:
+        return 0
     data = await nse_market.nse_json(ANNUAL_PATH.format(symbol=quote(ticker.removesuffix(".NS"), safe="")), ttl=0)
     links = pick_annual(data if isinstance(data, list) else [], consolidated)
-    year = base_year(list(links), latest)
-    values: dict = {"revenue": None, "profit": None}
-    if year is not None:
-        try:
-            body, _, _ = await filing_provider._download(links[year], allowed_hosts=NSE_FILING_HOSTS, max_bytes=MAX_XBRL_BYTES)
-        except filing_provider.FilingError as e:
-            logger.warning(f"Annual XBRL unavailable for {ticker} {year}: {e}")
-            return  # tried again at the next check
-        xml = body.decode("utf-8-sig", errors="replace")
-        values = {"revenue": _value(xml, _REVENUE_TAGS, "FourD"), "profit": _value(xml, _PROFIT_TAGS, "FourD")}
-    row = {"ticker": ticker, "year_end": year or latest.replace(year=latest.year - 3), "consolidated": consolidated, **values}
-    await db.execute(insert(AnnualResult).values(row).on_conflict_do_nothing())
+    if need_base:
+        year = base_year(list(links), latest)
+        values: dict = {"revenue": None, "profit": None}
+        if year is not None:
+            xml = await _download_xml(ticker, links[year])
+            if xml is None:
+                return 0  # tried again at the next check
+            values = _year_values(xml)
+        base = year or latest.replace(year=latest.year - 3)
+        await db.execute(insert(AnnualResult).values(
+            {"ticker": ticker, "year_end": base, "consolidated": consolidated, **values}).on_conflict_do_nothing())
+        have.add(base)
+    if not fill_in:
+        return 0
+    year_end = next(iter(links), date(2000, 3, 31))  # the company's year end; most close theirs on 31 March
+    urls = {y: u for y, u in links.items() if y not in have}
+    urls |= {q: f["xbrl"] for q, f in filings.items()
+             if (q.month, q.day) == (year_end.month, year_end.day) and q not in have and q not in urls
+             and isinstance(f.get("xbrl"), str) and (f.get("consolidated") == "Consolidated") == consolidated}
+    spent = 0
+    for year, url in sorted(urls.items(), reverse=True)[:MAX_ANNUAL_YEARS]:
+        xml = await _download_xml(ticker, url)
+        spent += 1
+        if xml is None:
+            continue
+        if year in links or full_year_end(xml) == year:
+            await _put_year(db, ticker, year, consolidated, _year_values(xml))
+    await _put_year(db, ticker, FILLED_IN, consolidated, {"revenue": None, "profit": None})
+    return spent
 
 
 def _pdf(url: str | None) -> str | None:
@@ -272,10 +337,14 @@ async def _store(db: AsyncSession, ticker: str, quarter: date, filing: dict) -> 
     except filing_provider.FilingError as e:
         logger.warning(f"Results XBRL unavailable for {ticker} {quarter}: {e}")
         return False
-    values = parse_result_xbrl(body.decode("utf-8-sig", errors="replace"))
+    xml = body.decode("utf-8-sig", errors="replace")
+    values = parse_result_xbrl(xml)
     if values["revenue"] is None and values["profit"] is None:
         return False
-    row = {"ticker": ticker, "quarter_end": quarter, "consolidated": filing.get("consolidated") == "Consolidated",
+    consolidated = filing.get("consolidated") == "Consolidated"
+    if full_year_end(xml) == quarter:  # a year's last quarter: keep the whole year too
+        await _put_year(db, ticker, quarter, consolidated, _year_values(xml))
+    row = {"ticker": ticker, "quarter_end": quarter, "consolidated": consolidated,
            "filed_at": _when(filing.get("creation_Date")), "pdf_url": _pdf(filing.get("pdf_attach")), **values}
     await db.execute(insert(QuarterlyResult).values(row).on_conflict_do_update(
         index_elements=["ticker", "quarter_end"], set_={k: v for k, v in row.items() if k not in ("ticker", "quarter_end")}
@@ -351,6 +420,7 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
         .order_by(Stock.results_checked_at.asc().nulls_first()).limit(limit)
     )).scalars().all()
     stored = 0
+    budget = ANNUAL_DOWNLOADS_PER_PASS
     new: dict[str, tuple[date, date | None, date | None]] = {}
     for stock in due:
         symbol = quote(stock.ticker.removesuffix(".NS"), safe="")  # M&M: a bare & ends the query value
@@ -379,7 +449,7 @@ async def refresh_results(db: AsyncSession, limit: int = CHECKS_PER_PASS) -> int
                     new[stock.ticker] = (latest, previous, year_ago)
             basis = await db.get(QuarterlyResult, (stock.ticker, latest))
             if basis is not None:
-                await _store_base_year(db, stock.ticker, latest, basis.consolidated)
+                budget -= await _store_annual_years(db, stock.ticker, latest, basis.consolidated, filings, budget)
         await apply_nse_metrics(db, stock)  # also without filings: the dividend yield needs only corporate actions
         await db.commit()
         await asyncio.sleep(PAUSE_SECONDS)
