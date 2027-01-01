@@ -58,6 +58,7 @@ async def test_fund_page_ranks_among_peers_and_shows_holdings(client, db_session
 
     from app.api.v1 import funds as funds_api
     from app.models.mutual_fund import FundHolding
+    from app.services import fund_holdings
 
     today = date.today()
     db_session.add_all([MutualFund(scheme_code=710000 + i, name=f"Example Mid {i} Fund - Direct Plan - Growth",
@@ -82,9 +83,39 @@ async def test_fund_page_ranks_among_peers_and_shows_holdings(client, db_session
     data = (await client.get("/api/v1/funds/710003", headers=headers)).json()
     assert data["fund"]["return_3y_pct"] == 13.0 and data["peers"] == 5 and data["peer_median_3y"] == 12.0 and data["rank_3y"] == 2
     assert [p["nav"] for p in data["history"]] == [12.0, 13.0]  # five years at most
-    assert [h["name"] for h in data["holdings"]][0] == "Example Bank"
-    assert data["sectors"][0] == {"name": "Financial Services", "weight": 12.0}
-    assert {"name": "cash", "weight": 3.0} in data["kinds"]
+
+    async def not_on_groww(client, fund):
+        return None
+
+    monkeypatch.setattr(fund_holdings, "fetch_scheme", not_on_groww)
+    held = (await client.get("/api/v1/funds/710003/holdings", headers=headers)).json()
+    assert [h["name"] for h in held["holdings"]][0] == "Example Bank" and len(held["holdings"]) == 4  # not found: keeps what it had
+    assert held["sectors"][0] == {"name": "Financial Services", "weight": 12.0}
+    assert {"name": "cash", "weight": 3.0} in held["kinds"]
     await client.get("/api/v1/funds/710003", headers=headers)
     assert calls == [710003]  # the history is cached
     assert (await client.get("/api/v1/funds/999999", headers=headers)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_opening_a_fund_nobody_holds_fetches_its_holdings_once_a_week(client, db_session, monkeypatch):
+    from app.services import fund_holdings
+
+    db_session.add(MutualFund(scheme_code=720001, name="Example Value Fund - Direct Plan - Growth", nav=10.0, nav_date=date.today()))
+    await db_session.commit()
+    calls = []
+
+    async def groww(client, fund):
+        calls.append(fund.scheme_code)
+        return "example-value-fund", {"scheme_code": fund.scheme_code, "holdings": [
+            {"company_name": "Example Bank Ltd", "nature_name": "EQUITY", "sector_name": "Financial", "corpus_per": 7.5,
+             "portfolio_date": "2026-11-29T18:30:00.000Z"},
+            {"company_name": "TREPS", "nature_name": "CASH", "sector_name": None, "corpus_per": 2.0}]}
+
+    monkeypatch.setattr(fund_holdings, "fetch_scheme", groww)
+    headers = await _auth_headers(client)
+    data = (await client.get("/api/v1/funds/720001/holdings", headers=headers)).json()
+    assert [h["name"] for h in data["holdings"]] == ["Example Bank Ltd", "TREPS"] and data["as_of"] == "2026-11-30"
+    await client.get("/api/v1/funds/720001/holdings", headers=headers)
+    assert calls == [720001]  # checked this week: not fetched again
+    assert (await client.get("/api/v1/funds/999999/holdings", headers=headers)).status_code == 404

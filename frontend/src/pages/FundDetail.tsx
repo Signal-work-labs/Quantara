@@ -7,6 +7,7 @@ import apiClient from "@/lib/api"
 import PageHeader from "@/components/PageHeader"
 import Panel, { PanelMessage, PanelSkeleton } from "@/components/Panel"
 import { Change } from "@/components/ui/data"
+import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
 import { Segmented } from "@/components/ui/tabs"
 import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
@@ -23,11 +24,14 @@ interface FundRow {
 interface FundDetailData {
     fund: FundRow; isin: string | null; peers: number; peer_median_3y: number | null; rank_3y: number | null
     history: { date: string; nav: number }[] | null
-    holdings_as_of: string | null
+}
+interface FundHoldingsData {
+    as_of: string | null
     holdings: { name: string; ticker: string | null; kind: string; sector: string | null; weight: number }[]
     sectors: { name: string; weight: number }[]
     kinds: { name: string; weight: number }[]
 }
+const SHOWN = 15
 
 const RANGES = [{ value: "1", label: "1Y" }, { value: "3", label: "3Y" }, { value: "5", label: "5Y" }] as const
 const KIND_WORD: Record<string, string> = { equity: "Stocks", debt: "Bonds", cash: "Cash", gold: "Gold", other: "Other" }
@@ -80,6 +84,77 @@ function Stat({ label, children, className }: { label: React.ReactNode; children
     )
 }
 
+/** What the fund owns. Its own request: the first look at a fund nobody holds fetches the portfolio, which takes a few seconds. */
+function Holdings({ schemeCode }: { schemeCode: string }) {
+    const [all, setAll] = useState(false)
+    const { data, isLoading } = useQuery({
+        queryKey: ["fund", schemeCode, "holdings"],
+        queryFn: async () => (await apiClient.get<FundHoldingsData>(`/funds/${schemeCode}/holdings`)).data,
+        staleTime: 60 * 60 * 1000,
+        retry: false,
+    })
+    const holdings = Array.isArray(data?.holdings) ? data.holdings : []
+    const stocks = holdings.filter(h => h.kind === "equity").length
+    const kinds = Array.isArray(data?.kinds) ? data.kinds : []
+    const sectors = Array.isArray(data?.sectors) ? data.sectors : []
+    const shown = all ? holdings : holdings.slice(0, SHOWN)
+    return (
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
+            <Panel id="holdings" className="lg:col-span-2" title="What it holds"
+                description={holdings.length > 0 ? `${stocks > 0 ? `${stocks} stock${stocks === 1 ? "" : "s"}` : `${holdings.length} holdings`}${data?.as_of ? `, from the fund's portfolio of ${day(data.as_of)}` : ""}` : undefined}>
+                {isLoading ? <PanelMessage>Getting the fund's latest portfolio…</PanelMessage>
+                    : holdings.length === 0 ? <PanelMessage>We couldn't find this fund's portfolio. Fund houses publish them monthly; we'll look again in a week.</PanelMessage> : (
+                    <>
+                        <Table>
+                            <THead><tr><Th>Holding</Th><Th>Sector</Th><Th numeric>Share of fund</Th></tr></THead>
+                            <TBody>
+                                {shown.map(h => (
+                                    <Tr key={`${h.name}-${h.weight}`}>
+                                        <Td rowHeader className="max-w-[18rem]">
+                                            <span className="flex items-center gap-2">
+                                                {h.kind === "equity" && <StockBadge ticker={h.ticker ?? h.name} name={h.name} size="sm" />}
+                                                {h.ticker
+                                                    ? <Link to={`/research/${h.ticker}`} className="truncate font-medium text-foreground hover:text-primary hover:underline">{h.name}</Link>
+                                                    : <span className="truncate text-foreground">{h.name}</span>}
+                                            </span>
+                                        </Td>
+                                        <Td className="text-muted-foreground">{h.sector ?? KIND_WORD[h.kind] ?? h.kind}</Td>
+                                        <Td numeric>
+                                            <span className="inline-flex items-center justify-end gap-2">
+                                                <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:inline-block" aria-hidden="true">
+                                                    <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(h.weight * 8, 100)}%` }} />
+                                                </span>
+                                                {h.weight.toFixed(2)}%
+                                            </span>
+                                        </Td>
+                                    </Tr>
+                                ))}
+                            </TBody>
+                        </Table>
+                        {holdings.length > SHOWN && (
+                            <div className="p-3 text-center">
+                                <Button variant="outline" size="sm" onClick={() => setAll(a => !a)}>{all ? `Show the top ${SHOWN}` : `Show all ${holdings.length}`}</Button>
+                            </div>
+                        )}
+                    </>
+                )}
+            </Panel>
+            <div className="space-y-6">
+                {kinds.length > 0 && (
+                    <Panel id="mix" title="What it owns">
+                        <Donut label="Stocks, bonds and cash" segments={kinds.map(k => ({ name: KIND_WORD[k.name] ?? k.name, share: k.weight }))} />
+                    </Panel>
+                )}
+                {sectors.length > 0 && (
+                    <Panel id="sectors" title="Sectors" description="Of the stocks it holds">
+                        <Donut label="Sectors" segments={sectors.map(s => ({ name: s.name, share: s.weight }))} />
+                    </Panel>
+                )}
+            </div>
+        </div>
+    )
+}
+
 /** One mutual fund: NAV over time, returns against its peers, and what it holds. */
 export default function FundDetail() {
     const { schemeCode = "" } = useParams()
@@ -95,7 +170,6 @@ export default function FundDetail() {
     if (isLoading || !data?.fund) return <div className="space-y-6">{back}<PanelSkeleton /></div>
     const { fund } = data
     const type = fundType(fund.group).label
-    const holdings = Array.isArray(data.holdings) ? data.holdings : []
     return (
         <div className="space-y-6">
             {back}
@@ -132,51 +206,7 @@ export default function FundDetail() {
                 </Panel>
             )}
 
-            <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-                <Panel id="holdings" className="lg:col-span-2" title="Biggest holdings"
-                    description={data.holdings_as_of ? `From the fund's portfolio of ${day(data.holdings_as_of)}` : undefined}>
-                    {holdings.length === 0 ? <PanelMessage>We don't have this fund's portfolio yet.</PanelMessage> : (
-                        <Table>
-                            <THead><tr><Th>Holding</Th><Th>Sector</Th><Th numeric>Share of fund</Th></tr></THead>
-                            <TBody>
-                                {holdings.map(h => (
-                                    <Tr key={`${h.name}-${h.weight}`}>
-                                        <Td rowHeader className="max-w-[18rem]">
-                                            <span className="flex items-center gap-2">
-                                                {h.kind === "equity" && <StockBadge ticker={h.ticker ?? h.name} name={h.name} size="sm" />}
-                                                {h.ticker
-                                                    ? <Link to={`/research/${h.ticker}`} className="truncate font-medium text-foreground hover:text-primary hover:underline">{h.name}</Link>
-                                                    : <span className="truncate text-foreground">{h.name}</span>}
-                                            </span>
-                                        </Td>
-                                        <Td className="text-muted-foreground">{h.sector ?? KIND_WORD[h.kind] ?? h.kind}</Td>
-                                        <Td numeric>
-                                            <span className="inline-flex items-center justify-end gap-2">
-                                                <span className="hidden h-1.5 w-16 overflow-hidden rounded-full bg-muted sm:inline-block" aria-hidden="true">
-                                                    <span className="block h-full rounded-full bg-primary" style={{ width: `${Math.min(h.weight * 8, 100)}%` }} />
-                                                </span>
-                                                {h.weight.toFixed(1)}%
-                                            </span>
-                                        </Td>
-                                    </Tr>
-                                ))}
-                            </TBody>
-                        </Table>
-                    )}
-                </Panel>
-                <div className="space-y-6">
-                    {data.kinds.length > 0 && (
-                        <Panel id="mix" title="What it owns">
-                            <Donut label="Stocks, bonds and cash" segments={data.kinds.map(k => ({ name: KIND_WORD[k.name] ?? k.name, share: k.weight }))} />
-                        </Panel>
-                    )}
-                    {data.sectors.length > 0 && (
-                        <Panel id="sectors" title="Sectors" description="Of the stocks it holds">
-                            <Donut label="Sectors" segments={data.sectors.map(s => ({ name: s.name, share: s.weight }))} />
-                        </Panel>
-                    )}
-                </div>
-            </div>
+            <Holdings schemeCode={schemeCode} />
         </div>
     )
 }
