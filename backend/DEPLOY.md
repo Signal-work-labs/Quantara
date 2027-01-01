@@ -281,3 +281,15 @@ checkout, or install them as part of an approved release; do not advance the
 live checkout just to install the launcher. Resume only after verifying the
 exact candidate checks and compatible schema. Follow the existing backup
 and rollback gate; a migration or unhealthy baseline still requires review.
+
+### Research journal migration (20270101_0057)
+
+This additive migration creates `research_journals` with an owner-only request
+role policy and account-delete cascade. Apply via the normal pre-deployment
+backup and migration gate before starting the new API. During a code/image
+rollback, keep the additive migration installed; the previous app version
+ignores the table. Do **not** downgrade 0057 against a database containing journal
+data (the downgrade drops the table). Before any explicitly approved schema
+downgrade, verify a database backup and inform users to export their notes.
+The journal is included in the authenticated account export; review dates are
+in-app only and notes are never automatically fetched, scored or transmitted.

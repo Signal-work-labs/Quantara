@@ -22,6 +22,7 @@ from app.models.price_alert import PriceAlert
 from app.models.quarterly_result import AnnualResult, QuarterlyEps, QuarterlyResult
 from app.models.recommendation import Recommendation
 from app.models.research import ResearchReport
+from app.models.research_journal import ResearchJournal
 from app.models.saved_screen import SavedScreen
 from app.models.shared_chat import SharedChat
 from app.models.shareholding import Shareholding
@@ -38,6 +39,7 @@ __all__ = [
     "Stock",
     "Signal",
     "ResearchReport",
+    "ResearchJournal",
     "AnnualResult",
     "QuarterlyEps",
     "QuarterlyResult",

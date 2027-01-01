@@ -1,5 +1,5 @@
 import {
-    Briefcase, Calculator, CalendarCheck, CalendarDays, ChartLine, FileText, FlaskConical, Gauge, GitCompareArrows, Globe, Handshake,
+    BookOpen, Briefcase, Calculator, CalendarCheck, CalendarDays, ChartLine, FileText, FlaskConical, Gauge, GitCompareArrows, Globe, Handshake,
     LayoutDashboard, ListChecks, ListFilter, MessagesSquare, Mic, PiggyBank, Radar, Receipt, Rocket, Search, ShieldAlert, Umbrella, Wallet,
 } from "lucide-react"
 import type { ComponentType } from "react"
@@ -34,7 +34,7 @@ export const SECTIONS: NavSection[] = [
         name: "Research", href: "/explorer", icon: Search, tab: true, group: "Research", also: ["/research"], pages: [
             { name: "Find stocks", href: "/explorer", icon: ListFilter }, { name: "Mutual funds", href: "/funds", icon: PiggyBank },
             { name: "Compare", href: "/compare", icon: GitCompareArrows }, { name: "Risk breakdown", href: "/risk", icon: ShieldAlert },
-            { name: "Signals", href: "/signals", icon: Radar },
+            { name: "Signals", href: "/signals", icon: Radar }, { name: "Research journal", href: "/journal", icon: BookOpen },
         ],
     },
     { name: "Chats", href: "/gallery", icon: MessagesSquare, pages: [], group: "Research" },

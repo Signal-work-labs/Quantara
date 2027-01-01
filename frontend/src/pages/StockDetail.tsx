@@ -117,6 +117,7 @@ export default function StockDetail() {
                     </span>
                 </nav>
                 <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline" size="sm"><Link to={`/journal?new=1&ticker=${encodeURIComponent(ticker)}`}>Record research</Link></Button>
                     <Button asChild variant="outline" size="sm"><Link to={`/compare?tickers=${encodeURIComponent(ticker)}`}>Compare</Link></Button>
                     <Button asChild variant="outline" size="sm"><Link to={`/risk/${ticker}`}>Risk breakdown</Link></Button>
                 </div>
