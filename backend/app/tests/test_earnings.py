@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 
 import httpx
 import pytest
+from sqlalchemy import select
 
 from app.api.v1.market import parse_announcements
 from app.core.clock import utcnow
@@ -26,6 +27,22 @@ def _xbrl(revenue: float, profit: float) -> str:
 <in-bse-fin:RevenueFromOperations contextRef="FourD" unitRef="INR" decimals="-5">{revenue * 2}</in-bse-fin:RevenueFromOperations>
 <in-bse-fin:ProfitLossForPeriod contextRef="OneD" unitRef="INR" decimals="-5">{profit}</in-bse-fin:ProfitLossForPeriod>
 <in-bse-fin:BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations contextRef="OneD" unitRef="INRPerShare" decimals="2">4.5</in-bse-fin:BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations></xbrli:xbrl>"""
+
+
+def _year_xbrl(start: str, end: str, revenue: float, profit: float) -> str:
+    """A filing whose year-to-date column (FourD) runs from `start` to `end`."""
+    return f"""<xbrli:xbrl><xbrli:context id="FourD"><xbrli:entity><xbrli:identifier scheme="x">1</xbrli:identifier></xbrli:entity>
+<xbrli:period><xbrli:startDate>{start}</xbrli:startDate><xbrli:endDate>{end}</xbrli:endDate></xbrli:period></xbrli:context>
+<in-bse-fin:RevenueFromOperations contextRef="OneD" unitRef="INR" decimals="-5">{revenue / 4}</in-bse-fin:RevenueFromOperations>
+<in-bse-fin:RevenueFromOperations contextRef="FourD" unitRef="INR" decimals="-5">{revenue}</in-bse-fin:RevenueFromOperations>
+<in-bse-fin:ProfitLossForPeriod contextRef="OneD" unitRef="INR" decimals="-5">{profit / 4}</in-bse-fin:ProfitLossForPeriod>
+<in-bse-fin:ProfitLossForPeriod contextRef="FourD" unitRef="INR" decimals="-5">{profit}</in-bse-fin:ProfitLossForPeriod></xbrli:xbrl>"""
+
+
+def test_only_a_year_end_quarter_counts_as_the_whole_year():
+    assert earnings.full_year_end(_year_xbrl("2025-04-01", "2026-03-31", 4000, 400)) == date(2026, 3, 31)
+    assert earnings.full_year_end(_year_xbrl("2025-04-01", "2025-12-31", 3000, 300)) is None  # nine months to date
+    assert earnings.full_year_end(_xbrl(1000, 100)) is None  # no FourD context
 
 
 def _filing(qe: str, basis: str, created: str, xbrl: str) -> dict:
@@ -95,6 +112,58 @@ async def test_refresh_stores_latest_previous_and_year_ago_then_reports_growth(d
     assert stock.dividend_ps_ttm == 34.0 and stock.dividend_yield_pct == 2.0  # 10 + 24 in the year, on 1,700
     fy23 = await db_session.get(AnnualResult, ("TCS.NS", date(2023, 3, 31), True))
     assert fy23.revenue == 3000.0 and fy23.profit is None  # the year's figures (FourD); profit has only a quarter here
+
+
+@pytest.mark.asyncio
+async def test_a_stock_fills_in_its_audited_years_once_within_the_pass_budget(db_session, monkeypatch):
+    db_session.add_all([Stock(ticker="FILL.NS", name="Fill", price=100.0),
+                        AnnualResult(ticker="FILL.NS", year_end=date(2023, 3, 31), consolidated=True, revenue=3000.0, profit=300.0)])
+    await db_session.commit()
+    files = {"q-sep": _xbrl(1200.0, 120.0), "q-mar": _year_xbrl("2025-04-01", "2026-03-31", 4400.0, 440.0),
+             "fy22.xml": _year_xbrl("2021-04-01", "2022-03-31", 2500.0, 250.0),
+             "fy24.xml": _year_xbrl("2023-04-01", "2024-03-31", 3500.0, 350.0)}
+    asked: list[str] = []
+
+    async def listing(path: str, ttl: float = 0):
+        asked.append(path)
+        if "corporateActions" in path:
+            return []
+        if "period=Annual" in path:
+            return [{"toDate": f"31-Mar-{y}", "consolidated": "Consolidated", "xbrl": f"https://nsearchives.nseindia.in/fy{y % 100}.xml",
+                     "broadCastDate": f"12-May-{y} 10:00:00"} for y in (2022, 2023, 2024)]
+        return {"data": [_filing("30-SEP-2026", "Consolidated", "09-Oct-2026 06:36:12", "q-sep"),
+                         _filing("31-MAR-2026", "Consolidated", "09-May-2026 06:36:12", "q-mar")]}
+
+    async def handle(self, request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text=files[str(request.url).rsplit("/", 1)[-1]], request=request)
+
+    async def addresses(_):
+        return ("93.184.215.14",)
+
+    monkeypatch.setattr(nse_market, "nse_json", listing)
+    monkeypatch.setattr(earnings.filing_provider, "_public_addresses", addresses)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", handle)
+    monkeypatch.setattr(earnings, "PAUSE_SECONDS", 0)
+    monkeypatch.setattr(earnings, "ANNUAL_DOWNLOADS_PER_PASS", earnings.MAX_ANNUAL_YEARS - 1)
+    await earnings.refresh_results(db_session)
+    assert not any("period=Annual" in p for p in asked)  # not enough budget left to fill in: not started
+
+    monkeypatch.setattr(earnings, "ANNUAL_DOWNLOADS_PER_PASS", 100)
+    (await db_session.get(Stock, "FILL.NS")).results_checked_at = None
+    await db_session.commit()
+    await earnings.refresh_results(db_session)
+    years = (await db_session.execute(select(AnnualResult.year_end, AnnualResult.revenue)
+                                      .where(AnnualResult.ticker == "FILL.NS", AnnualResult.revenue.is_not(None))
+                                      .order_by(AnnualResult.year_end))).tuples().all()
+    # FY22 and FY24 from NSE's annual list, FY26 from the March quarter's whole-year column, FY23 as it was
+    assert years == [(date(2022, 3, 31), 2500.0), (date(2023, 3, 31), 3000.0), (date(2024, 3, 31), 3500.0), (date(2026, 3, 31), 4400.0)]
+    assert await db_session.get(AnnualResult, ("FILL.NS", earnings.FILLED_IN, True)) is not None
+
+    asked.clear()
+    (await db_session.get(Stock, "FILL.NS")).results_checked_at = None
+    await db_session.commit()
+    await earnings.refresh_results(db_session)
+    assert not any("period=Annual" in p for p in asked)  # filled in: NSE's annual list isn't asked again
 
 
 @pytest.mark.asyncio
@@ -389,6 +458,10 @@ async def test_results_history_compares_each_quarter_with_a_year_before_on_one_b
         q(date(2025, 9, 30), 1000e7, 100e7),
         q(date(2025, 12, 31), 1100e7, -50e7),
         q(date(2026, 9, 30), 1200e7, 150e7),
+        AnnualResult(ticker="EXRES.NS", year_end=date(2024, 3, 31), consolidated=True, revenue=3000e7, profit=300e7),
+        AnnualResult(ticker="EXRES.NS", year_end=date(2025, 3, 31), consolidated=True, revenue=3600e7, profit=270e7),
+        AnnualResult(ticker="EXRES.NS", year_end=date(2026, 3, 31), consolidated=False, revenue=1.0, profit=1.0),  # other basis
+        AnnualResult(ticker="EXRES.NS", year_end=date(2022, 3, 31), consolidated=True, revenue=None, profit=None),  # not found
     ])
     await db_session.commit()
     login = await client.post("/api/v1/auth/login", json={"email": "test@quantara.com", "password": "password"})
@@ -401,4 +474,6 @@ async def test_results_history_compares_each_quarter_with_a_year_before_on_one_b
     assert (first["margin_pct"], first["revenue_yoy_pct"]) == (10.0, None)
     assert loss["margin_pct"] == -4.5
     assert (latest["margin_pct"], latest["revenue_yoy_pct"], latest["profit_yoy_pct"]) == (12.5, 20.0, 50.0)
+    assert [(y["year_end"], y["margin_pct"], y["revenue_yoy_pct"], y["profit_yoy_pct"]) for y in body["years"]] == [
+        ("2024-03-31", 10.0, None, None), ("2025-03-31", 7.5, 20.0, -10.0)]
     assert (await client.get("/api/v1/stocks/AAPL/results", headers=headers)).status_code == 404
