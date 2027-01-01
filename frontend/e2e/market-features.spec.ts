@@ -887,17 +887,22 @@ test('a screen described in words fills the formula and sort, and runs', async (
     .toBe('roe > 15 and debt_to_equity < 0.5 -roe');
 });
 
-test('a name no exchange lists shows "not listed yet" and leads to upcoming IPOs', async ({ page }) => {
+test('a ticker no exchange lists shows "no stock called" and leads to upcoming IPOs', async ({ page }) => {
   await signedIn(page);
-  await page.route('**/api/v1/stocks/resolve**', route => route.fulfill({ status: 404, json: { detail: 'No listed security' } }));
+  let asked: URLSearchParams | undefined;
+  await page.route('**/api/v1/stocks/resolve**', route => {
+    asked = new URL(route.request().url()).searchParams;
+    return route.fulfill({ status: 404, json: { detail: 'No listed security' } });
+  });
   await page.route('**/api/v1/market/events', route => route.fulfill({ json: {
     earnings: [], corporate_actions: [],
     ipos: [{ symbol: 'STEEL', company: 'Steel Co Limited', status: 'Upcoming', start_date: '2026-11-10', end_date: '2026-11-12', listing_date: null, price: 'Rs.78 to Rs.82', segment: 'EQ', subscribed_times: null }],
   } }));
   await page.goto('/research/EXAMPLEPRIVATE');
-  const popup = page.getByRole('dialog', { name: 'Stock Not Listed Yet' });
-  await expect(popup).toContainText("This stock isn't listed on the market yet.");
-  await expect(page.getByRole('heading', { name: 'EXAMPLEPRIVATE' })).toHaveCount(0);
+  const popup = page.getByRole('dialog', { name: 'No stock called EXAMPLEPRIVATE' });
+  await expect(popup).toContainText('No exchange lists this ticker.');
+  expect(asked?.get('exact')).toBe('true'); // a URL ticker never falls back to a company name
+  await expect(page.getByRole('heading', { name: 'EXAMPLEPRIVATE', exact: true })).toHaveCount(0);
   await popup.getByRole('link', { name: 'Explore Upcoming IPOs' }).click();
   await expect(page).toHaveURL(/\/ipos$/);
   await expect(page.getByText('Steel Co Limited')).toBeVisible();

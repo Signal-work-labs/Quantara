@@ -5,7 +5,7 @@ import time
 from typing import Any
 
 import pandas as pd
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 
 from app.core.dependencies import CurrentUser, DBSession
@@ -90,6 +90,11 @@ async def get_stock_risk_analysis(
     """
     # Fetch actual financial data and execute deterministic risk engine
     from app.services.llm_orchestrator import AnalysisState, has_price_history, run_risk_pipeline
+    from app.services.stock_lookup import resolve_ticker
+
+    # A ticker no exchange lists would fall through to the default inputs and get a made-up score
+    if await resolve_ticker(db, ticker.upper()) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{ticker.upper()} isn't listed on any exchange")
 
     state: AnalysisState | None = None
     try:

@@ -46,11 +46,12 @@ def close_name_matches(query: str, listings: list[tuple[str, str]], limit: int) 
     return [t for n in names for t in by_name[n]][:limit]
 
 
-async def resolve_ticker(db: AsyncSession, text: str) -> str | None:
+async def resolve_ticker(db: AsyncSession, text: str, by_name: bool = True) -> str | None:
     """The listed ticker a user means by `text`: an exact listing, a bare symbol, or a company name.
 
     A bare symbol tries NSE, then BSE, then US; a name picks the best-named listing (same exchange
     order). Returns `text` as typed when the directory isn't loaded yet, None when nothing matches.
+    `by_name=False` (a ticker in a URL) skips the name match, so a typo can't open another company.
     """
     raw = text.strip()
     symbol = raw.upper()
@@ -73,6 +74,8 @@ async def resolve_ticker(db: AsyncSession, text: str) -> str | None:
             return candidate
     if await db.get(Stock, symbol) is not None:  # tracked but in no exchange list (e.g. an index fund)
         return symbol
+    if not by_name:
+        return None
     name_starts = ListedSecurity.name.ilike(f"{raw}%")
     best: str | None = await db.scalar(
         select(ListedSecurity.ticker)

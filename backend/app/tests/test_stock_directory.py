@@ -232,8 +232,13 @@ async def test_typed_tickers_resolve_to_the_indian_listing_first(client, db_sess
     resolved = (await client.get("/api/v1/stocks/resolve?q=itc", headers=headers)).json()
     assert resolved == {"ticker": "ITC.NS", "name": "ITC Limited", "exchange": "NSE"}
     assert (await client.get("/api/v1/stocks/resolve?q=zzzz", headers=headers)).status_code == 404
+    # A ticker in a URL never falls back to a name: a typo opens "not listed", not another company
+    assert (await client.get("/api/v1/stocks/resolve?q=infosys&exact=true", headers=headers)).status_code == 404
+    assert (await client.get("/api/v1/stocks/resolve?q=itc&exact=true", headers=headers)).json()["ticker"] == "ITC.NS"
     # No research (a paid, made-up report) for a name no exchange lists, such as one before its IPO
     assert (await client.get("/api/v1/stocks/ZZZZ/research", headers=headers)).status_code == 404
+    # Nor a risk score built from default inputs, which the stock page reads as "not found"
+    assert (await client.get("/api/v1/stocks/ZZZZ/risk", headers=headers)).status_code == 404
 
     # Search: a whole-word name match beats a US bank; "itc" inside "Fitch" comes last
     page = (await client.get("/api/v1/stocks/search?query=state bank", headers=headers)).json()

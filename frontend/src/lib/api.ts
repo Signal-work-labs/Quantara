@@ -128,10 +128,11 @@ export async function postStream(path: string, body: unknown, onText: (chunk: st
 /**
  * The listed ticker meant by a typed symbol or name ("ITC" -> "ITC.NS", "infosys" -> "INFY.NS");
  * null when nothing is listed under it, the input as typed if the lookup itself fails.
+ * `exact` (a ticker from a URL) never matches a company name, so a typo isn't read as another company.
  */
-export async function resolveTicker(text: string): Promise<string | null> {
+export async function resolveTicker(text: string, exact = false): Promise<string | null> {
     try {
-        return (await api.get<{ ticker: string }>('/stocks/resolve', { params: { q: text.trim() } })).data.ticker;
+        return (await api.get<{ ticker: string }>('/stocks/resolve', { params: exact ? { q: text.trim(), exact } : { q: text.trim() } })).data.ticker;
     } catch (err) {
         return axios.isAxiosError(err) && err.response?.status === 404 ? null : text.trim().toUpperCase();
     }
