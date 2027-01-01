@@ -286,12 +286,14 @@ def test_generate_drawdown_series_fallback():
 
 
 @pytest.mark.asyncio
-async def test_get_stock_risk_analysis_endpoint():
+async def test_get_stock_risk_analysis_endpoint(monkeypatch):
     """Test get_stock_risk_analysis endpoint returns drawdown series and risk components."""
     from unittest.mock import AsyncMock
 
     from app.api.v1.risk import get_stock_risk_analysis
+    from app.services import stock_lookup
 
+    monkeypatch.setattr(stock_lookup, "resolve_ticker", AsyncMock(side_effect=lambda db, t: t))  # treat it as listed
     mock_db = AsyncMock()
     current_user = {"id": "1", "email": "analyst@quantara.com", "sec_user_agent": None}
 
@@ -372,6 +374,9 @@ async def test_risk_endpoint_reports_assumed_inputs_when_data_unavailable(monkey
         raise ConnectionError("offline")
 
     monkeypatch.setattr(LLMOrchestrator, "_retrieve_data", _offline)
+    from app.services import stock_lookup
+
+    monkeypatch.setattr(stock_lookup, "resolve_ticker", AsyncMock(side_effect=lambda db, t: t))  # treat it as listed
     resp = await get_stock_risk_analysis(
         ticker="ZZZZ",
         current_user={"id": "1", "email": "a@b.com", "sec_user_agent": None},

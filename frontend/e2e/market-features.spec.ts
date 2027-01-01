@@ -902,7 +902,7 @@ test('a ticker no exchange lists shows "no stock called" and leads to upcoming I
   const popup = page.getByRole('dialog', { name: 'No stock called EXAMPLEPRIVATE' });
   await expect(popup).toContainText('No exchange lists this ticker.');
   expect(asked?.get('exact')).toBe('true'); // a URL ticker never falls back to a company name
-  await expect(page.getByRole('heading', { name: 'EXAMPLEPRIVATE' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'EXAMPLEPRIVATE', exact: true })).toHaveCount(0);
   await popup.getByRole('link', { name: 'Explore Upcoming IPOs' }).click();
   await expect(page).toHaveURL(/\/ipos$/);
   await expect(page.getByText('Steel Co Limited')).toBeVisible();
