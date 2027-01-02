@@ -96,3 +96,40 @@ def test_a_verdict_change_names_the_part_that_moved_the_score_most():
     assert moved_most(snap(60, 50), snap(72, 60)) == ", mostly the research outlook 60 → 72"
     assert moved_most(snap(60, 50), snap(60, 51)) == ""  # 0.3 of a point: nothing stands out
     assert moved_most(VerdictSnapshot(), snap(72, 60)) == ""  # taken before the parts were stored
+
+
+@pytest.mark.asyncio
+async def test_numbers_only_verdicts_are_recorded_for_the_largest_nse_stocks(db_session, monkeypatch):
+    from datetime import datetime
+
+    from app.services import verdict_tracking
+
+    monkeypatch.setattr(verdict_tracking, "DATA_UNIVERSE", 2)
+    fresh, stale = datetime.utcnow(), datetime.utcnow() - timedelta(days=30)
+    numbers = {"roe_pct": 25.0, "pe_ratio": 15.0, "revenue_growth_pct": 20.0, "debt_to_equity": 0.2, "return_1y_pct": 10.0}
+    db_session.add_all([
+        Stock(ticker="BIG.NS", price=100.0, price_updated_at=fresh, market_cap=9e12, **numbers),
+        Stock(ticker="MID.NS", price=50.0, price_updated_at=fresh, market_cap=5e12, **numbers),
+        Stock(ticker="TINY.NS", price=5.0, price_updated_at=fresh, market_cap=1e9, **numbers),  # outside the top 2
+        Stock(ticker="OLD.NS", price=80.0, price_updated_at=stale, market_cap=8e12, **numbers),  # no recent price
+        Stock(ticker="AAPL", price=200.0, price_updated_at=fresh, market_cap=3e13, **numbers),  # not NSE
+        # Also has a report: its AI verdict and its numbers-only verdict are both kept, apart
+        Stock(ticker="GOOD", sector="Technology", price=100.0, research_score=80.0, risk_score=50.0),
+    ])
+    await db_session.commit()
+
+    assert await snapshot_verdicts(db_session, DAY0) == 3 + 2
+    assert await snapshot_verdicts(db_session, DAY0) == 0  # later passes that day add nothing
+    rows = (await db_session.execute(select(VerdictSnapshot.ticker, VerdictSnapshot.basis, VerdictSnapshot.risk_level)
+                                     .where(VerdictSnapshot.basis == "data"))).all()
+    assert sorted(rows) == [("BIG.NS", "data", "Moderate"), ("MID.NS", "data", "Moderate")]
+
+    # Each basis has its own record
+    later = DAY0 + timedelta(days=30)
+    db_session.add(VerdictSnapshot(day=later, ticker="BIG.NS", risk_level="Moderate", basis="data", verdict="Buy",
+                                   final_score=70, price=110.0))
+    await db_session.commit()
+    data = await track_record(db_session, "Aggressive", 30, today=later, basis="data")
+    assert data["basis"] == "data" and data["risk_level"] == "Moderate"  # the only profile recorded
+    assert [(v["verdict"], v["stocks"], v["avg_return_pct"]) for v in data["verdicts"]] == [("Buy", 1, 10.0)]
+    assert (await track_record(db_session, "Moderate", 30, today=later))["verdicts"] == []  # AI: no later price

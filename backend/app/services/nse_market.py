@@ -248,6 +248,13 @@ async def event_feeds(today: date) -> dict:
     }
 
 
+async def nifty50_tickers() -> set[str] | None:
+    """The Nifty 50's current members ("RELIANCE.NS"), or None when NSE's file can't be read."""
+    text = await _index_file("ind_nifty50list.csv")
+    members = {m["ticker"] for m in parse_index_members(text)} if text else set()
+    return members or None
+
+
 async def theme_members() -> dict[str, list[dict]]:
     """Theme name -> members; a theme whose NSE file can't be read is left out."""
     names = list(THEMES)

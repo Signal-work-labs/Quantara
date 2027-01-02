@@ -79,6 +79,7 @@ async def get_current_user(
 
 # The demo is shared by everyone who opens it, so nothing it does may change its data; these change nothing lasting
 DEMO_WRITES = frozenset({"/api/v1/chat/", "/api/v1/chat/stream", "/api/v1/watchlist/alerts/seen",
+                         "/api/v1/usage/view",  # a page-visit count, not the demo's data
                          # POSTs that only work something out (their inputs are too big for a URL) and save nothing
                          "/api/v1/portfolio/simulate", "/api/v1/protection/compare", "/api/v1/protection/calculators/life",
                          "/api/v1/protection/calculators/risk", "/api/v1/protection/calculators/health"})
