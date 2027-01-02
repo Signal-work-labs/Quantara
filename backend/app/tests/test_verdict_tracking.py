@@ -131,5 +131,5 @@ async def test_numbers_only_verdicts_are_recorded_for_the_largest_nse_stocks(db_
     await db_session.commit()
     data = await track_record(db_session, "Aggressive", 30, today=later, basis="data")
     assert data["basis"] == "data" and data["risk_level"] == "Moderate"  # the only profile recorded
-    assert [(v["verdict"], v["stocks"], v["avg_return_pct"]) for v in data["verdicts"]] == [("Buy", 1, 10.0)]
+    assert [(v["verdict"], v["stocks"], v["avg_return_pct"]) for v in data["verdicts"]] == [("Hold", 1, 10.0)]  # its day-0 call
     assert (await track_record(db_session, "Moderate", 30, today=later))["verdicts"] == []  # AI: no later price
