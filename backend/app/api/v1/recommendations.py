@@ -1,6 +1,6 @@
 from collections.abc import Sequence
 from datetime import date, timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -323,6 +323,9 @@ class VerdictOutcome(BaseModel):
 class TrackRecordResponse(BaseModel):
     """How stocks given each verdict did afterwards; empty until the first horizon has passed."""
 
+    basis: Literal["ai", "data"] = "ai"  # AI research-report verdicts, or numbers-only ones (the 500 largest NSE stocks)
+    universe: Literal["all", "nifty50"] = "all"
+
     risk_level: str
     horizon_days: int
     tracking_since: date | None
@@ -336,11 +339,17 @@ async def get_track_record(
     current_user: CurrentUser,
     db: DBSession,
     horizon_days: Annotated[int, Query()] = 30,
+    basis: Literal["ai", "data"] = "ai",
+    universe: Literal["all", "nifty50"] = "all",
 ) -> TrackRecordResponse:
-    """Returns `horizon_days` after each daily verdict for the user's risk profile."""
+    """Returns `horizon_days` after each daily verdict for the user's risk profile (numbers-only: Moderate)."""
+    from app.services.nse_market import nifty50_tickers
     from app.services.verdict_tracking import track_record
 
     if horizon_days not in (30, 90, 180):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "horizon_days must be 30, 90 or 180")
-    record = await track_record(db, current_user.get("risk_level") or "Moderate", horizon_days)
-    return TrackRecordResponse(**record)
+    tickers = None
+    if universe == "nifty50" and (tickers := await nifty50_tickers()) is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "NSE's Nifty 50 list couldn't be read; try again later")
+    record = await track_record(db, current_user.get("risk_level") or "Moderate", horizon_days, basis=basis, tickers=tickers)
+    return TrackRecordResponse(**record, universe=universe)

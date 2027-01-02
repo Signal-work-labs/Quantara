@@ -11,12 +11,14 @@ from app.core.database import Base
 
 class VerdictSnapshot(Base):
     __tablename__ = "verdict_snapshots"
-    __table_args__ = (UniqueConstraint("day", "ticker", "risk_level", name="uq_verdict_snapshot_day"),)
+    __table_args__ = (UniqueConstraint("day", "ticker", "risk_level", "basis", name="uq_verdict_snapshot_day"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
     ticker: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
     risk_level: Mapped[str] = mapped_column(String(20), nullable=False)
+    basis: Mapped[str] = mapped_column(String(4), nullable=False, default="ai", server_default="ai",
+                                       comment="ai: from the research report; data: numbers only")
     verdict: Mapped[str] = mapped_column(String(10), nullable=False)
     final_score: Mapped[float] = mapped_column(Float, nullable=False)
     price: Mapped[float] = mapped_column(Float, nullable=False)

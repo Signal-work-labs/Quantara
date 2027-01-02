@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/ui/feedback"
 import { Input } from "@/components/ui/field"
 import { Segmented } from "@/components/ui/tabs"
+import { Table, TBody, Td, Th, THead, Tr } from "@/components/ui/table"
 import { useUserProfile } from "@/hooks/useUserProfile"
 
 interface AccessRequest { id: number; email: string; note: string; created_at: string }
@@ -21,9 +22,10 @@ export default function Admin() {
     }
     return (
         <div className="p-4 md:p-6 space-y-6 max-w-4xl mx-auto">
-            <PageHeader title="Admin" description="Approve access requests and choose what each user's plan includes." />
+            <PageHeader title="Admin" description="Approve access requests, choose what each user's plan includes, and see which pages get used." />
             <Requests />
             <Users />
+            <Usage />
         </div>
     )
 }
@@ -150,6 +152,39 @@ function Users() {
                     ))}
                 </ul>
             )}
+        </Panel>
+    )
+}
+
+interface UsageReport {
+    days: number
+    pages: { page: string; visits: number; people: number }[]
+}
+
+const USAGE_DAYS = [7, 30, 90] as const
+
+/** Which pages people open, so features are kept or cut on evidence. */
+function Usage() {
+    const [days, setDays] = useState<(typeof USAGE_DAYS)[number]>(30)
+    const { data, isLoading, isError, refetch } = useQuery({
+        queryKey: ["admin", "usage", days],
+        queryFn: async () => (await api.get<UsageReport>("/usage", { params: { days } })).data,
+    })
+    return (
+        <Panel id="usage" title="Page visits" description="How often each page was opened, and by how many people. Counted since this was added; the demo counts as one person."
+            action={<Segmented label="Period" size="xs" value={String(days)} onValueChange={v => setDays(Number(v) as (typeof USAGE_DAYS)[number])}
+                items={USAGE_DAYS.map(d => ({ value: String(d), label: `${d} days` }))} />}>
+            {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert onRetry={() => void refetch()}>Couldn't load page visits.</PanelMessage>
+                : !data?.pages?.length ? <PanelMessage>No visits recorded in this period yet.</PanelMessage> : (
+                    <Table bleed>
+                        <THead><tr><Th>Page</Th><Th numeric>Visits</Th><Th numeric>People</Th></tr></THead>
+                        <TBody>
+                            {data.pages.map(p => (
+                                <Tr key={p.page}><Td className="font-mono text-xs">/{p.page === "home" ? "" : p.page}</Td><Td numeric>{p.visits}</Td><Td numeric>{p.people}</Td></Tr>
+                            ))}
+                        </TBody>
+                    </Table>
+                )}
         </Panel>
     )
 }

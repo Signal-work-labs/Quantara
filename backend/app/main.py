@@ -268,6 +268,7 @@ from app.api.v1 import (
     screens,
     signals,
     tax,
+    usage,
     users,
     watchlist,
 )
@@ -298,6 +299,7 @@ app.include_router(tax.router, prefix="/api/v1/tax", tags=["tax"])
 app.include_router(protection.router, prefix="/api/v1/protection", tags=["protection"])
 app.include_router(mcp.router, prefix="/api/v1/mcp", tags=["mcp"])
 app.include_router(oauth.router, prefix="/api/v1/oauth", tags=["oauth"])
+app.include_router(usage.router, prefix="/api/v1/usage", tags=["usage"])
 app.include_router(oauth.well_known)
 
 

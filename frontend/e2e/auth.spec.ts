@@ -197,6 +197,8 @@ test('Google sign-in: button only when the server has it, and finishing it signs
   await page.route('**/api/v1/auth/google/enabled', route => route.fulfill({ json: { enabled: true } }));
   await page.goto('/login?google=not_allowed');
   await expect(page.getByText("This Google account doesn't have access to Quantara.")).toBeVisible();
+  // A refused Google address is pointed at the way in
+  await expect(page.getByRole('alert').getByRole('link', { name: 'Request access' })).toHaveAttribute('href', '/request-access');
   await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeVisible();
   await expect(page).toHaveURL(/\/login$/);  // the result is cleared from the address bar
 

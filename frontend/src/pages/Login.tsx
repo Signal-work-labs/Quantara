@@ -146,7 +146,9 @@ export default function Login() {
                     <Button type="button" variant="outline" className="w-full" onClick={() => void signInWithDevice()}
                         disabled={isLoading || !email || !password}>Use a device passkey</Button>
                 )}
-                {error && <AuthError>{error}</AuthError>}
+                {error && <AuthError>{error}{error === GOOGLE_ERRORS.not_allowed && (
+                    <> <Link to="/request-access" className="font-medium underline">Request access</Link> with this Google address and you'll get in once it's approved.</>
+                )}</AuthError>}
                 <Button type="submit" className="w-full" disabled={isLoading}>{isLoading ? "Signing in…" : "Sign in"}</Button>
                 {googleEnabled && (
                     <Button type="button" variant="outline" className="w-full" disabled={isLoading}

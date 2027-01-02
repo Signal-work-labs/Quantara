@@ -28,6 +28,14 @@ interface TrackRecord {
 }
 
 const HORIZONS = [30, 90, 180] as const
+// Which verdicts: from AI research reports (stocks with one), or from the numbers alone (recorded daily for the
+// 500 largest NSE stocks, moderate profile), optionally only today's Nifty 50 members
+const SETS = {
+    ai: { label: "AI reports", params: { basis: "ai" }, what: "stocks with research reports" },
+    top500: { label: "Numbers, top 500", params: { basis: "data" }, what: "the 500 largest NSE stocks, numbers-only verdicts" },
+    nifty50: { label: "Numbers, Nifty 50", params: { basis: "data", universe: "nifty50" }, what: "Nifty 50 stocks, numbers-only verdicts" },
+} as const
+type SetKey = keyof typeof SETS
 // Below this many different stocks a verdict's average is mostly luck
 const MIN_STOCKS = 10
 const pct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`
@@ -36,18 +44,23 @@ const day = (iso: string) => new Date(iso).toLocaleDateString([], { day: "numeri
 /** How stocks given each verdict did afterwards, so the verdicts can be trusted or retuned on evidence. */
 export default function TrackRecordCard() {
     const [horizon, setHorizon] = useState<(typeof HORIZONS)[number]>(30)
+    const [set, setSet] = useState<SetKey>("ai")
     const { data, isLoading, isError } = useQuery({
-        queryKey: ["trackRecord", horizon],
+        queryKey: ["trackRecord", horizon, set],
         queryFn: async () =>
-            (await apiClient.get<TrackRecord>("/recommendations/track-record", { params: { horizon_days: horizon } })).data,
+            (await apiClient.get<TrackRecord>("/recommendations/track-record", { params: { horizon_days: horizon, ...SETS[set].params } })).data,
     })
 
     return (
         <Panel id="track-record-heading" title="How past verdicts did" info="For each past Buy, Hold or Avoid call, the stock's price change over the chosen period after the call, averaged. Past results do not predict future returns."
-            description={`Average return after each Buy, Hold or Avoid call${data?.risk_level ? ` (${data.risk_level.toLowerCase()} profile)` : ""}`}
+            description={`Average return after each Buy, Hold or Avoid call on ${SETS[set].what}${data?.risk_level ? ` (${data.risk_level.toLowerCase()} profile)` : ""}`}
             action={
-                <Segmented label="Time after the verdict" size="xs" value={String(horizon)} onValueChange={v => setHorizon(Number(v) as (typeof HORIZONS)[number])}
-                    items={HORIZONS.map(h => ({ value: String(h), label: `${h} days` }))} />
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Segmented label="Which verdicts" size="xs" value={set} onValueChange={v => setSet(v as SetKey)}
+                        items={(Object.keys(SETS) as SetKey[]).map(k => ({ value: k, label: SETS[k].label }))} />
+                    <Segmented label="Time after the verdict" size="xs" value={String(horizon)} onValueChange={v => setHorizon(Number(v) as (typeof HORIZONS)[number])}
+                        items={HORIZONS.map(h => ({ value: String(h), label: `${h} days` }))} />
+                </div>
             }>
             <div className="px-4 py-3 text-sm">
                 {isLoading ? (
@@ -58,7 +71,8 @@ export default function TrackRecordCard() {
                     <p className="text-muted-foreground">
                         {data.tracking_since && data.first_results_on
                             ? `Recording verdicts daily since ${day(data.tracking_since)}. First ${horizon}-day results on ${day(data.first_results_on)}.`
-                            : "Verdicts are recorded daily once stocks have research reports; results follow after the chosen period."}
+                            : set === "ai" ? "Verdicts are recorded daily once stocks have research reports; results follow after the chosen period."
+                                : "Numbers-only verdicts are recorded daily from the next price update; results follow after the chosen period."}
                     </p>
                 ) : (
                     <>

@@ -15,8 +15,15 @@ import { useUserProfile } from "@/hooks/useUserProfile"
 import { useTheme } from "@/context/use-theme"
 import { onPage, SECTIONS, sectionOf, type NavSection } from "@/layouts/nav"
 import { cn } from "@/lib/utils"
+import apiClient from "@/lib/api"
 
 const PUBLIC_ROUTES = ["/login", "/register", "/request-access"]
+
+/** The page's name for the visit count: its first path part, plus "/:id" for any page under it ("research/:id"). */
+function pageName(path: string): string {
+    const [first, ...rest] = path.toLowerCase().split("/").filter(Boolean)
+    return first ? `${first}${rest.length ? "/:id" : ""}` : "home"
+}
 // Each sidebar group keeps its own icon colour, so the three areas are told apart at a glance.
 const GROUP_COLOUR = { Market: "text-sec-market", Research: "text-sec-research", Wealth: "text-sec-wealth" } as const
 
@@ -135,6 +142,12 @@ export default function MainLayout({ children }: { children: ReactNode }) {
     const [commandOpen, setCommandOpen] = useState(false)
     const [chatOpen, setChatOpen] = useState(false)
     const labels = sidebarOpen || mobileNavOpen
+
+    // Counts which pages get opened (the admin page shows it); a failed count is never the user's problem
+    const signedIn = !!user && !PUBLIC_ROUTES.includes(path)
+    useEffect(() => {
+        if (signedIn) apiClient.post("/usage/view", { page: pageName(path) }).catch(() => {})
+    }, [path, signedIn])
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
