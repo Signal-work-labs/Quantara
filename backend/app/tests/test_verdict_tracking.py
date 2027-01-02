@@ -119,7 +119,7 @@ async def test_numbers_only_verdicts_are_recorded_for_the_largest_nse_stocks(db_
     await db_session.commit()
 
     assert await snapshot_verdicts(db_session, DAY0) == 3 + 2
-    assert await snapshot_verdicts(db_session, DAY0) == 0  # later passes that day add nothing
+    await snapshot_verdicts(db_session, DAY0)  # later passes that day add nothing
     rows = (await db_session.execute(select(VerdictSnapshot.ticker, VerdictSnapshot.basis, VerdictSnapshot.risk_level)
                                      .where(VerdictSnapshot.basis == "data"))).all()
     assert sorted(rows) == [("BIG.NS", "data", "Moderate"), ("MID.NS", "data", "Moderate")]

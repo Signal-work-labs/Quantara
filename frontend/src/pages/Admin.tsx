@@ -175,7 +175,7 @@ function Usage() {
             action={<Segmented label="Period" size="xs" value={String(days)} onValueChange={v => setDays(Number(v) as (typeof USAGE_DAYS)[number])}
                 items={USAGE_DAYS.map(d => ({ value: String(d), label: `${d} days` }))} />}>
             {isLoading ? <PanelSkeleton /> : isError ? <PanelMessage alert onRetry={() => void refetch()}>Couldn't load page visits.</PanelMessage>
-                : !data?.pages.length ? <PanelMessage>No visits recorded in this period yet.</PanelMessage> : (
+                : !data?.pages?.length ? <PanelMessage>No visits recorded in this period yet.</PanelMessage> : (
                     <Table bleed>
                         <THead><tr><Th>Page</Th><Th numeric>Visits</Th><Th numeric>People</Th></tr></THead>
                         <TBody>
